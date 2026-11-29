@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.16
+// @version      3.17
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @grant        GM_setValue
@@ -497,6 +497,17 @@
   // duoc reset moi lan quet, dung de bao cao tong ket sau khi quet xong (xem scanAndExport).
   let danhSachCanKiemTraLatin = [];
 
+  // Don dang "Payment Processing" (Etsy chua xu ly xong thanh toan, chua nen gui/in): KHONG xuat, ma don duoc
+  // gom lai o day de bao cho nguoi dung (reset moi lan quet).
+  let donPaymentProcessing = [];
+
+  // Trang thai hien o nhan "Payment Processing" (span#payment-status-msg / nut popover cung ten) ngay trong khoi don.
+  function dangPaymentProcessing(container) {
+    return Array.from(container.querySelectorAll('[id="payment-status-msg"], span.strong, button.strong')).some(
+      (el) => el.textContent.trim().toLowerCase() === 'payment processing'
+    );
+  }
+
   // Ap dung chuyenSangLatin cho 1 truong dia chi, ghi lai vao danhSachCanKiemTraLatin neu
   // can kiem tra, roi tra ve gia tri Latin de dien vao o tuong ung.
   function chuanHoaTruongDiaChi(orderNumber, tenTruong, giaTri) {
@@ -726,6 +737,7 @@
   function extractOrdersFromPage() {
     // Reset danh sach can kiem tra lai (chu khong phai Latin) truoc moi lan quet moi.
     danhSachCanKiemTraLatin = [];
+    donPaymentProcessing = [];
 
     const orderLinks = Array.from(
       document.querySelectorAll('a[href*="/your/orders/sold"]')
@@ -744,6 +756,10 @@
       seenContainers.add(container);
 
       const orderNumber = getOrderNumber(link);
+      if (dangPaymentProcessing(container)) {
+        if (!donPaymentProcessing.includes(orderNumber)) donPaymentProcessing.push(orderNumber);
+        return; // khong xuat don dang Payment Processing
+      }
       const addr = extractAddress(container);
       // Chuyen sang Latin cac truong dia chi co the co chu khong phai Latin (ten nguoi mua o
       // Nga, Hy Lap, Han Quoc, A Rap...) - xem chuyenSangLatin() o tren. Truong nao thuc su
@@ -1233,6 +1249,12 @@
     if (!kiemTraXLSXSanSang()) return;
 
     const newRows = extractOrdersFromPage();
+    const dsPP = donPaymentProcessing.slice();
+    if (newRows.length === 0 && dsPP.length) {
+      hienThongBao(`⚠️ Không có đơn nào để xuất: cả ${dsPP.length} đơn trên trang đều đang Payment Processing.`, '#D97706');
+      hienBangPaymentProcessing(dsPP);
+      return;
+    }
     if (newRows.length === 0) {
       hienThongBao('⚠️ Không tìm thấy đơn hàng nào trên trang hiện tại. Kiểm tra Console (F12) để xem log.', '#DC2626');
       console.log('[Etsy Scraper] Khong tim thay orderLinks. Kiem tra lai selector.');
@@ -1275,6 +1297,7 @@
       datNutDangChay(btnScanEarnings, false);
       datNutDangChay(btnScanOnly, false);
       setRunningState(false);
+      if (dsPP.length) hienBangPaymentProcessing(dsPP);
     }
   }
 
@@ -1401,6 +1424,59 @@
     messageBox._timer = setTimeout(() => {
       messageBox.style.display = 'none';
     }, 5000);
+  }
+
+  // Bang bao cac don bi bo qua vi dang Payment Processing: "Ma don - Payment Processing" (co nut copy).
+  function hienBangPaymentProcessing(ds) {
+    const cu = document.getElementById('eos-pp-modal');
+    if (cu) cu.remove();
+    const nen = document.createElement('div');
+    nen.id = 'eos-pp-modal';
+    nen.style.cssText =
+      'position:fixed; inset:0; z-index:2147483647; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; font-family:sans-serif;';
+    const hop = document.createElement('div');
+    hop.style.cssText =
+      'background:#fff; border-radius:10px; width:min(420px,92vw); max-height:80vh; display:flex; flex-direction:column; box-shadow:0 10px 30px rgba(0,0,0,.35); overflow:hidden;';
+    const dau = document.createElement('div');
+    dau.style.cssText = 'background:linear-gradient(135deg,#D97706,#F59E0B); color:#fff; padding:10px 12px; font-weight:700; font-size:14px;';
+    dau.textContent = `Đã bỏ qua ${ds.length} đơn đang Payment Processing`;
+    const than = document.createElement('div');
+    than.style.cssText = 'padding:8px 12px; overflow-y:auto; font-size:13px; color:#111;';
+    const goiY = document.createElement('div');
+    goiY.style.cssText = 'color:#6B7280; font-size:12px; margin-bottom:6px;';
+    goiY.textContent = 'Các đơn này chưa được xuất vào Excel. Quét lại sau khi Etsy xử lý xong thanh toán.';
+    than.appendChild(goiY);
+    ds.forEach((ma) => {
+      const dong = document.createElement('div');
+      dong.style.cssText = 'padding:5px 2px; border-top:1px solid #E5E7EB; font-family:ui-monospace,monospace; user-select:text;';
+      dong.textContent = `${ma} - Payment Processing`;
+      than.appendChild(dong);
+    });
+    const chan = document.createElement('div');
+    chan.style.cssText = 'display:flex; gap:6px; padding:10px 12px; border-top:1px solid #E5E7EB;';
+    const taoNutBang = (nhan, mau) => {
+      const b = document.createElement('button');
+      b.textContent = nhan;
+      b.className = 'eos-btn';
+      b.style.cssText = `flex:1; background:${mau};`;
+      return b;
+    };
+    const nutChep = taoNutBang('📋 Copy danh sách', '#2563EB');
+    nutChep.onclick = () => {
+      const text = ds.map((ma) => `${ma} - Payment Processing`).join('\n');
+      if (typeof GM_setClipboard !== 'undefined') GM_setClipboard(text, 'text');
+      nutChep.textContent = '✓ Đã copy';
+    };
+    const nutDong = taoNutBang('Đóng', '#1a7f37');
+    nutDong.onclick = () => nen.remove();
+    chan.appendChild(nutChep);
+    chan.appendChild(nutDong);
+    hop.appendChild(dau);
+    hop.appendChild(than);
+    hop.appendChild(chan);
+    nen.appendChild(hop);
+    nen.addEventListener('click', (e) => { if (e.target === nen) nen.remove(); });
+    (document.getElementById('etsy-order-scraper-panel') || document.body).appendChild(nen);
   }
 
   function docTrangThaiPanel() {

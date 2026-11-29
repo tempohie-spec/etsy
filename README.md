@@ -2528,6 +2528,14 @@ sau lỗi giống hệt cho đến khi F5. Console có `net::ERR_CONNECTION_CLOS
    thời điểm **ngẫu nhiên** trong 2 giây đó. Các bước khác — quét đơn, tra tracking, nghỉ giữa các đơn (2 giây sau mỗi
    đơn đã điền, 0,15 giây với đơn bỏ qua) — **giữ nguyên như trước**. Bấm Dừng trong lúc chờ vẫn thoát ngay.
 
+## Bỏ qua đơn "Payment Processing" khi quét và báo mã đơn (v3.17)
+
+Đơn Etsy đang ở trạng thái **Payment Processing** (chưa xử lý xong thanh toán, chưa nên gửi/in) **không được xuất**
+vào Excel/clipboard (cả nút "Quét đơn" lẫn "Quét đơn + Earnings"). Sau khi quét xong hiện **1 bảng** liệt kê từng đơn bị
+bỏ qua dạng `Mã đơn - Payment Processing`, có nút **📋 Copy danh sách** và **Đóng**. Nếu cả trang đều là đơn Payment
+Processing thì không xuất gì, chỉ hiện bảng này. Nhận diện bằng nhãn trạng thái `Payment Processing` ngay trong khối
+đơn (`span#payment-status-msg` / nút popover cùng tên); các đơn khác không bị ảnh hưởng.
+
 ## Đóng bảng "Order details" sau mỗi đơn
 
 Bảng "Order details" mà Etsy hiện ra khi bấm vào mã đơn là một **overlay nổi đè lên danh
