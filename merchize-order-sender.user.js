@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.76
+// @version      1.77
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -23,7 +23,7 @@
   'use strict';
 
   // ====== CAU HINH ======
-  const SCRIPT_VERSION = '1.76';
+  const SCRIPT_VERSION = '1.77';
   // Link ban moi nhat tren GitHub (nhanh main). Nhanh bi xoa / doi ten thi sua link nay va 2 dong
   // @updateURL / @downloadURL o dau file.
   const LINK_CAP_NHAT = 'https://raw.githubusercontent.com/tempohie-spec/etsy/main/merchize-order-sender.user.js';
@@ -1343,6 +1343,14 @@
     const tatCa = gomDonTatCa.filter((d) => !d.daGuiTruoc).map((d0) => {
       const skuTay = d0.rows.map(({ r }) => cell(r, COL.merchizeSku));
       let d = d0;
+      // Don ngoai US chi di Merchize (khong di ZooTop): chi dinh #ZooTop / SKU ZooTop cho don ngoai US la loi.
+      const quocGiaDon = maQuocGia(cell(d0.rows[0].r, COL.country));
+      if (quocGiaDon && quocGiaDon !== 'US') {
+        if (d0.chiDinh === 'ZooTop' || skuTay.some((k) => k && daBiet.zoo.has(k))) {
+          return { ...d0, skuTay, zooSkus: null, loiChiDinh: 'đơn ngoài US chỉ đi Merchize: bỏ chỉ định #ZooTop / SKU ZooTop (hoặc ghi #Merchize)' };
+        }
+        return { ...d0, chiDinh: 'Merchize', skuTay, zooSkus: null };
+      }
       if (skuTay.some(Boolean)) {
         // Nha cung cap theo SKU tu dien (hoac theo chi dinh o AC neu co).
         const theoSku = new Set(skuTay.filter(Boolean).map((k) => (daBiet.zoo.has(k) ? 'ZooTop' : daBiet.mz.has(k) ? 'Merchize' : '?')));
@@ -1704,7 +1712,7 @@
       lienKet('Variant DTF (B Product Name, E Color, F Size, G SKU)', linkSheet(ZOOTOP_FILE_SKU, ZOOTOP_BANG_SKU[1].gid));
       lienKet('Variant DTG (B Product Name, E Color, F Size, G SKU)', linkSheet(ZOOTOP_FILE_SKU, ZOOTOP_BANG_SKU[2].gid));
       Object.entries(ZOOTOP_TEN).forEach(([t, m]) => dong(`• ${t} → DTF: "${m.DTF}" | DTG: "${m.DTG}"`));
-      dong('Đơn ngoài US: chỉ tra bảng quốc tế (B mã loại-kiểu in, E Color, F Size, H SKU), không dùng các tab trên.');
+      dong('Đơn ngoài US: không đi ZooTop, chỉ gửi Merchize.');
       lienKet('Bảng SKU quốc tế', linkSheet(ZOOTOP_QT.file, ZOOTOP_QT.gid));
       Object.entries(ZOOTOP_QT_MA).forEach(([t, m]) => dong(`• ${t} → ${m}`));
       dong(`shipping_type: ${ZOOTOP_SHIPPING_TYPE}. Màu không phân biệt hoa thường, size XXL = 2XL.`);
