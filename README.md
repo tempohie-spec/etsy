@@ -2834,6 +2834,10 @@ Merchize có thể tách 1 đơn Etsy thành nhiều đơn với mã Etsy + 1 ch
 - Với đơn tách: AD ghi các mã RX cách nhau `, `; AE ghi tracking của các đơn con (cách nhau `, `); AF ghi hãng vận chuyển; Y ghi tổng cost các đơn con. Đơn con nào có tracking sau thì lần chạy sau tự bổ sung (đơn tách được tra lại trong 10 ngày).
 - Dữ liệu lấy từ 100 đơn mới nhất của store (đã dùng sẵn cho ma RX và cost), webhook vẫn chỉ khớp chính xác mã đơn.
 
+## Đơn ngoài US chỉ đi Merchize (v1.77)
+
+Từ v1.77 đơn có nước nhận ngoài US không còn đi ZooTop: bấm "3. Gửi đơn" (kể cả Bước 1 và Bước 2) các đơn này đều gửi thẳng lên Merchize, không tra bảng SKU quốc tế ZooTop. Đơn ngoài US mà AC ghi `#ZooTop`, hoặc cột AB điền SKU của ZooTop, sẽ báo lỗi `đơn ngoài US chỉ đi Merchize` (đổi sang `#Merchize` hoặc xóa chỉ định). Đơn US không đổi. Đơn ngoài US mặc định in DTG nên không có gợi ý đổi kiểu in. (Các mục về bảng SKU ngoài US của ZooTop ở phần dưới chỉ còn là lịch sử.)
+
 ## Bảng SKU ngoài US mới + gợi ý kiểu in (v1.63)
 
 - **Đơn ZooTop ngoài US** chỉ tra [bảng SKU quốc tế](https://docs.google.com/spreadsheets/d/1mCPCCleDu4GuYZhmWr_-BAPdkUiuhvo2rqKYk9hELtI/edit?gid=1986553200) (tab gid 1986553200, Made In US), không dùng các tab SKU thường nữa. Mẫu có sẵn: Gildan 5000 (`G5000`), Comfort 1717 (`C1717`), sweatshirt Gildan 18000, hoodie Gildan 18500, size S đến 3XL. Cột B: `<mã>-DTG` là DTG, `<mã>-DTF` hoặc `<mã>` (không hậu tố) là DTF. Mẫu/size khác (Bella, Youth, XS, 4XL, 5XL...) báo lỗi.
