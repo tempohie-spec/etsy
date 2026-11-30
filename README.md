@@ -2536,6 +2536,18 @@ bỏ qua dạng `Mã đơn - Payment Processing`, có nút **📋 Copy danh sác
 Processing thì không xuất gì, chỉ hiện bảng này. Nhận diện bằng nhãn trạng thái `Payment Processing` ngay trong khối
 đơn (`span#payment-status-msg` / nút popover cùng tên); các đơn khác không bị ảnh hưởng.
 
+## Sửa lỗi quét Earnings bấm nhầm nút Get Help (v3.17.1)
+
+**Hiện tượng**: đang quét "Quét đơn + Earnings" thì khung **Etsy Seller Support / Get Help** ở góc dưới phải bị mở ra.
+
+**Nguyên nhân (nghi nhất, đã tái hiện bằng test)**: để đóng bảng chi tiết đơn, script bấm nút có chữ ẩn "Close" — nhưng lấy
+nút **đầu tiên trên cả trang**. Khung Get Help cũng có nút "Close" (nút bật/tắt) và nằm trước bảng đơn trong DOM nên bị bấm
+nhầm → khung mở ra thay vì đóng bảng đơn.
+
+**Sửa**: chỉ xét các nút Close đang **hiển thị** và chọn nút **gần tab "Earnings" nhất** (cùng khối bảng chi tiết đơn),
+không còn bấm các nút Close khác trên trang. Chưa thử trên Etsy thật; nếu vẫn thấy Get Help mở ra thì gửi lại ảnh/HTML
+của nút Close để kiểm tra tiếp.
+
 ## Đóng bảng "Order details" sau mỗi đơn
 
 Bảng "Order details" mà Etsy hiện ra khi bấm vào mã đơn là một **overlay nổi đè lên danh

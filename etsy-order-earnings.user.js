@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.17
+// @version      3.17.1
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @grant        GM_setValue
@@ -1025,15 +1025,52 @@
   }
 
   // Nut dong overlay: <button ...><svg class="etsy-icon">...</svg><span class="screen-reader-only">Close</span></button>
-  function findCloseOrderDetailButton() {
-    const spans = document.querySelectorAll('span.screen-reader-only');
-    for (const span of spans) {
-      if (span.textContent.trim().toLowerCase() === 'close') {
-        const btn = span.closest('button');
-        if (btn) return btn;
-      }
+  //
+  // QUAN TRONG: trang Etsy con NHIEU nut "Close" khac (vd khung "Etsy Seller Support / Get Help" o goc duoi phai
+  // cung co nut dong "Close"). Truoc day lay nut "Close" DAU TIEN tren ca trang -> co the bam nham nut cua khung
+  // Get Help (nut bat/tat nen lam khung Get Help MO RA thay vi dong bang don). Nay chi lay nut Close dang hien thi
+  // va GAN NHAT tab "Earnings" cua bang chi tiet don (cung bang voi tab do).
+  function tatCaNutDong() {
+    const out = [];
+    document.querySelectorAll('span.screen-reader-only').forEach((span) => {
+      if (span.textContent.trim().toLowerCase() !== 'close') return;
+      const btn = span.closest('button');
+      if (btn && isVisible(btn)) out.push(btn);
+    });
+    return out;
+  }
+
+  function tabEarningsDangHien() {
+    const candidates = document.querySelectorAll('a, button, div, span, li');
+    for (const el of candidates) {
+      if (el.children.length === 0 && el.textContent && el.textContent.trim() === SEL.earningsTabText && isVisible(el)) return el;
     }
     return null;
+  }
+
+  // Do sau cua to tien chung gan nhat cua 2 phan tu (cang sau = cang cung 1 khoi nho).
+  function doSauToTienChung(a, b) {
+    const chuoiA = [];
+    for (let n = a; n; n = n.parentElement) chuoiA.unshift(n);
+    const chuoiB = [];
+    for (let n = b; n; n = n.parentElement) chuoiB.unshift(n);
+    let d = 0;
+    while (d < chuoiA.length && d < chuoiB.length && chuoiA[d] === chuoiB[d]) d++;
+    return d;
+  }
+
+  function findCloseOrderDetailButton() {
+    const dsNut = tatCaNutDong();
+    if (!dsNut.length) return null;
+    const tab = tabEarningsDangHien();
+    if (!tab) return dsNut.length === 1 ? dsNut[0] : null; // chua thay tab: chi nhan khi chi co dung 1 nut Close
+    let tot = null;
+    let sauNhat = -1;
+    dsNut.forEach((btn) => {
+      const d = doSauToTienChung(btn, tab);
+      if (d > sauNhat) { sauNhat = d; tot = btn; }
+    });
+    return tot;
   }
 
   function pressEscape() {
