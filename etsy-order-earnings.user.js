@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.17.1
+// @version      3.18
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @grant        GM_setValue
@@ -1132,6 +1132,152 @@
     return amount;
   }
 
+  // ====== LAY EARNINGS THANG QUA API NOI BO CUA ETSY (nhanh hon nhieu so voi bam giao dien) ======
+  // Khi mo tab Earnings, Etsy goi:
+  //   GET /api/v3/ajax/shop/<shopId>/mission-control/orders/earnings/<orderId>/details/all
+  // tra JSON co 1 doi tuong {amount: 2875, divisor: 100, ...} la so tien "You earned". Goi thang API nay (cookie dang
+  // nhap san co) thi khong can mo bang / bam tab / cho hieu ung dem / dong bang: ~0,3s/don thay vi ~3s.
+  //
+  // CHONG SAI: khong biet chac duong dan cua so "earned" trong JSON nen "HOC" duong dan o don DAU TIEN: lay don do
+  // bang cach bam giao dien nhu cu (so that tren man hinh), roi tim trong JSON doi tuong {amount, divisor} nao cho ra
+  // DUNG so do. Khop thi cac don sau dung API (tra ve cung duong dan); khong khop / API loi >= 3 lan / bi chan
+  // (429) thi tu dong quay lai cach bam giao dien. Moi lan xuat hoc lai tu dau (khong luu duong dan giua cac lan).
+  let earningsApi = { path: null, shopId: null, loi: 0, thuHoc: 0, tat: false };
+
+  function datLaiEarningsApi() {
+    earningsApi = { path: null, shopId: null, loi: 0, thuHoc: 0, tat: false };
+  }
+
+  function earningsApiSanSang() {
+    return !!earningsApi.path && !earningsApi.tat;
+  }
+
+  // Ma shop dung trong URL API: lay tu cac yeu cau /api/v3/ajax/shop/<id>/ ma trang da goi, hoac tu duong dan anh
+  // san pham (i.etsystatic.com/<id>/c|r/...).
+  function timShopIdEtsy() {
+    try {
+      const entries = performance.getEntriesByType('resource') || [];
+      for (const e of entries) {
+        const m = /\/api\/v3\/ajax\/shop\/(\d+)\//.exec(e.name || '');
+        if (m) return m[1];
+      }
+    } catch (e) { /* khong co Performance API */ }
+    const imgs = document.querySelectorAll('img[src*="etsystatic.com/"]');
+    for (const img of imgs) {
+      const m = /etsystatic\.com\/(\d{6,})\/[rc]\//.exec(img.getAttribute('src') || '');
+      if (m) return m[1];
+    }
+    return null;
+  }
+
+  // Ma CSRF (chi dung khi API tra 401/403 khi khong co): thu vai cho Etsy hay de.
+  function timCsrfEtsy() {
+    try {
+      const meta = document.querySelector('meta[name="csrf_nonce"], meta[name="csrf-token"]');
+      if (meta && meta.content) return meta.content;
+      const ctx = window.Etsy && window.Etsy.Context && window.Etsy.Context.data;
+      if (ctx && ctx.csrf_nonce) return ctx.csrf_nonce;
+    } catch (e) { /* bo qua */ }
+    return null;
+  }
+
+  async function layJsonEarnings(orderId) {
+    if (!earningsApi.shopId) earningsApi.shopId = timShopIdEtsy();
+    if (!earningsApi.shopId) throw new Error('khong xac dinh duoc ma shop');
+    const url = `/api/v3/ajax/shop/${earningsApi.shopId}/mission-control/orders/earnings/${encodeURIComponent(orderId)}/details/all`;
+    const goi = async (csrf) => {
+      const ctrl = new AbortController();
+      const hen = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        const headers = { Accept: '*/*', 'Content-Type': 'application/json' };
+        if (csrf) headers['x-csrf-token'] = csrf;
+        return await fetch(url, { method: 'GET', credentials: 'same-origin', headers, signal: ctrl.signal });
+      } finally {
+        clearTimeout(hen);
+      }
+    };
+    let res = await goi(null);
+    if ((res.status === 401 || res.status === 403) && timCsrfEtsy()) res = await goi(timCsrfEtsy());
+    if (res.status === 429) {
+      earningsApi.tat = true; // bi gioi han toc do -> thoi dung API trong lan nay
+      throw new Error('API Earnings bi gioi han toc do (429)');
+    }
+    if (!res.ok) throw new Error('API Earnings tra ve HTTP ' + res.status);
+    const json = await res.json();
+    if (json && json.error) throw new Error('API Earnings bao loi');
+    return json;
+  }
+
+  function tienTuDoiTuong(o) {
+    if (!o || typeof o !== 'object') return null;
+    const amount = Number(o.amount);
+    const divisor = Number(o.divisor);
+    if (!Number.isFinite(amount) || !Number.isFinite(divisor) || divisor <= 0) return null;
+    return (amount / divisor).toFixed(Math.max(0, Math.round(Math.log10(divisor))));
+  }
+
+  // Tim moi doi tuong {amount, divisor} trong JSON -> [{ path: [...], value: "28.75" }]
+  function timUngVienTien(node, path = [], out = []) {
+    if (!node || typeof node !== 'object' || path.length > 12) return out;
+    const v = tienTuDoiTuong(node);
+    if (v !== null) out.push({ path, value: v });
+    Object.keys(node).forEach((k) => {
+      if (node[k] && typeof node[k] === 'object') timUngVienTien(node[k], path.concat(k), out);
+    });
+    return out;
+  }
+
+  function layTheoDuongDan(json, path) {
+    let n = json;
+    for (const k of path) {
+      if (n == null || typeof n !== 'object') return null;
+      n = n[k];
+    }
+    return tienTuDoiTuong(n);
+  }
+
+  // Hoc duong dan: don vua doc bang giao dien co so that giaTriUi -> tim doi tuong trong JSON cho ra dung so do.
+  async function hocDuongDanEarnings(orderId, giaTriUi) {
+    const json = await layJsonEarnings(orderId);
+    const khop = timUngVienTien(json).filter((u) => u.value === giaTriUi);
+    if (!khop.length) throw new Error(`JSON khong co so khop ${giaTriUi}`);
+    const uuTien = khop.find((u) => u.path[u.path.length - 1] === 'total') || khop[0];
+    earningsApi.path = uuTien.path;
+    console.log('[Etsy Scraper] Earnings qua API: dung duong dan', uuTien.path.join('.') || '(goc)', '- cac don sau lay thang bang API.');
+  }
+
+  async function layEarningsQuaApi(orderId) {
+    const json = await layJsonEarnings(orderId);
+    const v = layTheoDuongDan(json, earningsApi.path);
+    if (v === null) throw new Error('JSON khong co truong tien o duong dan da hoc');
+    return v;
+  }
+
+  // Uu tien API (neu da hoc duoc duong dan), khong duoc thi bam giao dien (layBangGiaoDien) roi hoc duong dan.
+  // -> { raw, value }  (raw = chuoi "$..." doc tu giao dien, giu nguyen raw cu khi di bang API)
+  async function layEarningsUuTienApi(orderId, previousRaw, layBangGiaoDien) {
+    if (earningsApiSanSang()) {
+      try {
+        return { raw: previousRaw, value: await layEarningsQuaApi(orderId), quaApi: true };
+      } catch (err) {
+        earningsApi.loi++;
+        if (earningsApi.loi >= 3) earningsApi.tat = true;
+        console.warn('[Etsy Scraper] Earnings qua API loi cho don ' + orderId + ', dung cach bam giao dien:', err.message);
+      }
+    }
+    const kq = await layBangGiaoDien(orderId, previousRaw);
+    if (!earningsApi.path && !earningsApi.tat && earningsApi.thuHoc < 3 && kq.value) {
+      earningsApi.thuHoc++;
+      try {
+        await hocDuongDanEarnings(orderId, kq.value);
+      } catch (err) {
+        console.warn('[Etsy Scraper] Chua hoc duoc duong dan Earnings qua API (lan ' + earningsApi.thuHoc + '):', err.message);
+        if (earningsApi.thuHoc >= 3) earningsApi.tat = true;
+      }
+    }
+    return kq;
+  }
+
   // Chuan hoa ma don thanh chuoi, bo khoang trang thua, de tranh truong hop 1 vai dong
   // co orderNumber le kieu so / co khoang trang an... khien so khop bi lech (Set/Map
   // dung so sanh chuoi tuyet doi, "123" va "123 " la 2 gia tri khac nhau).
@@ -1150,6 +1296,7 @@
     // Gia tri "$xx.xx" tho da doc duoc o don TRUOC - truyen sang waitForEarningsAmount de
     // tranh doc nham gia tri Earnings cua don truoc con sot lai trong DOM (xem isVisible).
     let previousRaw = null;
+    datLaiEarningsApi();
 
     for (let i = 0; i < uniqueOrderNumbers.length; i++) {
       if (cancelRequested) {
@@ -1157,12 +1304,13 @@
         break;
       }
       const orderId = uniqueOrderNumbers[i];
-      await choTabHienThi();
+      // Di bang API thi khong can tab dang hien thi; bam giao dien thi can (xem choTabHienThi).
+      if (!earningsApiSanSang()) await choTabHienThi();
       if (typeof onProgress === 'function') {
-        onProgress(`⏳ (${i + 1}/${uniqueOrderNumbers.length}) Đang lấy Earnings đơn #${orderId}...`);
+        onProgress(`⏳ (${i + 1}/${uniqueOrderNumbers.length}) Đang lấy Earnings đơn #${orderId}${earningsApiSanSang() ? ' ⚡' : ''}...`);
       }
       try {
-        const result = await getEarningsByClickingOrder(orderId, previousRaw);
+        const result = await layEarningsUuTienApi(orderId, previousRaw, getEarningsByClickingOrder);
         earningsByOrder.set(orderId, result.value);
         previousRaw = result.raw;
       } catch (err) {
@@ -1171,7 +1319,7 @@
       }
       // Nghi ngan giua cac don, tranh gui request qua nhanh lien tuc, khong can lau nhu truoc
       // vi cac buoc trong getEarningsByClickingOrder da tu doi (waitFor) du roi.
-      await sleep(100);
+      await sleep(earningsApiSanSang() ? 30 : 100);
     }
 
     console.log('[Etsy Scraper] Bảng Earnings theo mã đơn:', Object.fromEntries(earningsByOrder));
@@ -1365,6 +1513,7 @@
     let stopped = false;
     // Gia tri "$xx.xx" tho da doc duoc o don TRUOC - xem ghi chu o fillEarningsForRowsByClick.
     let previousRaw = null;
+    datLaiEarningsApi();
     try {
       for (let i = 0; i < ids.length; i++) {
         if (cancelRequested) {
@@ -1379,10 +1528,10 @@
         }
         daXuLyMaDon.add(id);
 
-        await choTabHienThi();
-        hienThongBao(`⏳ (${i + 1}/${ids.length}) Đang lấy Earnings đơn #${id}...`, '#2563EB');
+        if (!earningsApiSanSang()) await choTabHienThi();
+        hienThongBao(`⏳ (${i + 1}/${ids.length}) Đang lấy Earnings đơn #${id}${earningsApiSanSang() ? ' ⚡' : ''}...`, '#2563EB');
         try {
-          const result = await getEarningsForOrderBySearch(id, previousRaw);
+          const result = await layEarningsUuTienApi(id, previousRaw, getEarningsForOrderBySearch);
           results.push({ 'Mã đơn': id, Earnings: result.value });
           previousRaw = result.raw;
         } catch (err) {
@@ -1390,7 +1539,7 @@
           results.push({ 'Mã đơn': id, Earnings: 'LỖI: ' + err.message });
         }
         // Xem ghi chu o fillEarningsForRowsByClick - cac buoc ben trong da tu doi du roi.
-        await sleep(100);
+        await sleep(earningsApiSanSang() ? 30 : 100);
       }
 
       if (results.length === 0) {
