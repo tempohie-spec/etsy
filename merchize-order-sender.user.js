@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.77
+// @version      1.78
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -23,7 +23,7 @@
   'use strict';
 
   // ====== CAU HINH ======
-  const SCRIPT_VERSION = '1.77';
+  const SCRIPT_VERSION = '1.78';
   // Link ban moi nhat tren GitHub (nhanh main). Nhanh bi xoa / doi ten thi sua link nay va 2 dong
   // @updateURL / @downloadURL o dau file.
   const LINK_CAP_NHAT = 'https://raw.githubusercontent.com/tempohie-spec/etsy/main/merchize-order-sender.user.js';
@@ -1125,101 +1125,265 @@
     nutDong.addEventListener('click', dongBang);
   }
 
-  // Hop thoai chon don nao doi kieu in. Tra ve Set ma don duoc tich (mac dinh khong tich), hoac null neu nguoi dung tat bang.
+  // Hop thoai chon don nao doi kieu in (giao dien v1.78): bang gon + nhom theo muc tiet kiem, co nut chuyen sang the anh lon.
+  // Tra ve Set ma don duoc chon (kem .nho = Set ma don tich "Nho"), hoac null neu nguoi dung tat bang.
+  const MUC_NEN_DOI = 1;   // tiet kiem tu 1$: nhom "Nen doi" (mac dinh duoc tich)
+  const MUC_CAN_NHAC = 0.5; // 0.5$ den duoi 1$: nhom "Can nhac"; duoi 0.5$: "It dang ke" (thu gon)
   async function hoiDoiKieuIn(goiY) {
     return new Promise((resolve) => {
+      let cheDoXem = 'bang';
+      try { cheDoXem = GM_getValue('mz_kieu_xem', 'bang') === 'the' ? 'the' : 'bang'; } catch (e) { cheDoXem = 'bang'; }
+      let boLoc = 'tat'; // 'tat' | 'ZooTop' | 'Merchize'
+      let nguongChon = MUC_NEN_DOI;
+      const moNhom = { 1: true, 2: true, 3: false };
+      const tenNhom = {
+        1: `Nên đổi: tiết kiệm từ ${MUC_NEN_DOI}$`,
+        2: `Cân nhắc: tiết kiệm ${MUC_CAN_NHAC}$ đến dưới ${MUC_NEN_DOI}$`,
+        3: `Ít đáng kể: dưới ${MUC_CAN_NHAC}$`
+      };
+      const muc = goiY.map((g) => ({
+        g,
+        chon: g.tietKiem != null && g.tietKiem >= MUC_NEN_DOI,
+        nho: false,
+        nhom: g.tietKiem == null ? 2 : g.tietKiem >= MUC_NEN_DOI ? 1 : g.tietKiem >= MUC_CAN_NHAC ? 2 : 3
+      }));
+      const tien = (v) => (v == null ? 'n/a' : v.toFixed(2) + '$');
+      const lamTron = (v) => Math.round(v * 100) / 100;
+
       const lop = el('div', `position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:${MAX_Z};display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif;`);
-      const hop = el('div', 'background:#fff;border-radius:8px;padding:14px;width:520px;max-width:92vw;max-height:80vh;overflow:auto;box-shadow:0 4px 16px rgba(0,0,0,.5);font-size:13px;color:#222;');
-      // Tieu de + nut tat bang (X): tat bang = khong gui don nao.
-      const hangTieuDe = el('div', 'display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;');
-      hangTieuDe.appendChild(el('div', 'font-weight:bold;', `Gợi ý đổi kiểu in để tối ưu chi phí (${goiY.length} đơn)`));
-      const nutTat = el('button', 'border:none;background:transparent;font-size:18px;line-height:1;cursor:pointer;color:#666;padding:0 4px;', '✕');
-      nutTat.title = 'Tắt bảng (chưa gửi đơn nào)';
-      hangTieuDe.appendChild(nutTat);
-      hop.appendChild(hangTieuDe);
-      // "Chon tat ca" o dau cot tich cac don.
-      const dongTatCa = el('label', 'display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer;font-weight:bold;');
-      const cbTatCa = document.createElement('input');
-      cbTatCa.type = 'checkbox';
-      cbTatCa.style.flex = 'none';
-      const cotTatCa = el('div', 'display:flex;justify-content:center;flex:none;width:34px;margin-right:2px;');
-      cbTatCa.style.margin = '0';
-      cotTatCa.appendChild(cbTatCa);
-      dongTatCa.appendChild(cotTatCa);
-      dongTatCa.appendChild(document.createTextNode('Chọn tất cả'));
-      hop.appendChild(dongTatCa);
-      const o = goiY.map((g) => {
-        const dong = el('label', 'display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #eee;cursor:pointer;');
-        const cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.style.margin = '0';
-        const gia = (v) => (v == null ? 'n/a' : v.toFixed(2) + '$');
-        // O tich + chu DTF / DTG (kieu in dich) ngay duoi o tich khi don duoc tich.
-        const cot = el('div', 'display:flex;flex-direction:column;align-items:center;gap:2px;flex:none;width:34px;margin-right:2px;');
-        const nhan = el('span', 'font-size:11px;font-weight:bold;color:#2e7d32;min-height:13px;line-height:13px;');
-        cot.appendChild(cb);
-        cot.appendChild(nhan);
-        dong.appendChild(cot);
-        // Anh mockup (cot D) cua TAT CA cac dong trong don (bo link trung); bam vao anh de mo anh lon o tab moi.
-        const cacLink = Array.from(new Set(g.don.rows.map(({ r }) => cell(r, COL.mockUpFront)).filter(laLink)));
-        if (cacLink.length) {
-          const khungAnh = el('div', 'display:flex;flex-wrap:wrap;gap:4px;flex:none;max-width:' + (cacLink.length > 1 ? '230px' : '76px') + ';');
-          const cua = cacLink.length > 1 ? 56 : 72;
-          cacLink.slice(0, 8).forEach((link) => {
-            const anh = document.createElement('img');
-            anh.src = link;
-            anh.alt = 'mockup';
-            anh.title = 'Bấm để xem ảnh lớn';
-            anh.style.cssText = `width:${cua}px;height:${cua}px;object-fit:contain;flex:none;border:1px solid #ddd;border-radius:4px;background:#fafafa;cursor:zoom-in;`;
-            anh.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); window.open(link, '_blank', 'noopener'); });
-            khungAnh.appendChild(anh);
-          });
-          if (cacLink.length > 8) khungAnh.appendChild(el('span', 'font-size:11px;color:#666;align-self:center;', `+${cacLink.length - 8}`));
-          dong.appendChild(khungAnh);
-        }
-        const cotChu = el('div', 'flex:1;');
-        cotChu.appendChild(el('div', '', `${g.ncc ? '[' + g.ncc + '] ' : ''}${g.don.orderNumber}: ${g.hienTai} → ${g.moi}${g.tietKiem != null ? `, tiết kiệm ${g.tietKiem.toFixed(2)}$` : ''}   (DTG ${gia(g.giaDtg)}, DTF ${gia(g.giaDtf)})`));
-        // Nho kieu in cua link mockup: lan sau don co mockup nay tu dung kieu in ban chon (tich doi = DTF/DTG moi, khong tich = giu kieu hien tai).
-        const nhanNho = el('label', 'display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#555;margin-top:3px;cursor:pointer;');
-        const cbNho = document.createElement('input');
-        cbNho.type = 'checkbox';
-        cbNho.style.margin = '0';
-        nhanNho.appendChild(cbNho);
-        nhanNho.appendChild(document.createTextNode('Nhớ kiểu in của mockup này'));
-        cotChu.appendChild(nhanNho);
-        dong.appendChild(cotChu);
-        hop.appendChild(dong);
-        return { g, cb, nhan, cbNho };
-      });
-      // Duoi o tich: chua tich = kieu in hien tai (xam), tich = kieu in dich (xanh).
-      const datNhan = () => o.forEach(({ g, cb, nhan }) => {
-        nhan.textContent = cb.checked ? g.moi : g.hienTai;
-        nhan.style.color = cb.checked ? '#2e7d32' : '#888';
-      });
-      datNhan();
-      const soNho = Object.keys(docKieuInDaNho()).length;
-      if (soNho) {
-        const moDs = el('button', 'border:none;background:transparent;color:#1565c0;font-size:11px;cursor:pointer;padding:6px 0 0;text-decoration:underline;', `Danh sách các mockup đã nhớ kiểu in (${soNho})`);
-        moDs.addEventListener('click', () => moDanhSachNho());
-        hop.appendChild(moDs);
-      }
-      const ap = nut('Chốt và Gửi đơn', '#4CAF50');
-      ap.style.marginTop = '10px';
-      ap.style.marginBottom = '0';
-      hop.appendChild(ap);
+      const hop = el('div', 'background:#fff;border-radius:10px;width:960px;max-width:96vw;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 4px 18px rgba(0,0,0,.5);font-size:13px;color:#222;');
+      const dau = el('div', 'padding:14px 16px 8px;flex:none;');
+      const than = el('div', 'padding:0 16px;overflow:auto;flex:1;min-height:0;');
+      const chan = el('div', 'padding:10px 16px 14px;flex:none;border-top:2px solid #e0e0e0;display:flex;align-items:center;justify-content:space-between;gap:12px;');
+      hop.appendChild(dau);
+      hop.appendChild(than);
+      hop.appendChild(chan);
       lop.appendChild(hop);
       document.body.appendChild(lop);
-      const xong = (set) => { lop.remove(); document.removeEventListener('keydown', khiNhanPhim, true); resolve(set); };
+
+      const nut2 = (chu, css) => el('button', `border:1px solid #bbb;border-radius:5px;background:#fafafa;cursor:pointer;padding:6px 10px;font-size:12px;margin-right:6px;${css || ''}`, chu);
+
+      // ---- phan dau: tieu de + thanh cong cu ----
+      const hangTieuDe = el('div', 'display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;');
+      const khoiChu = el('div', '');
+      khoiChu.appendChild(el('div', 'font-weight:bold;font-size:15px;', 'Gợi ý đổi kiểu in để tối ưu chi phí'));
+      const phuDe = el('div', 'color:#666;margin-top:2px;', '');
+      khoiChu.appendChild(phuDe);
+      const nutTat = el('button', 'border:none;background:transparent;font-size:18px;line-height:1;cursor:pointer;color:#666;padding:0 4px;', '✕');
+      nutTat.title = 'Tắt bảng (chưa gửi đơn nào)';
+      hangTieuDe.appendChild(khoiChu);
+      hangTieuDe.appendChild(nutTat);
+      dau.appendChild(hangTieuDe);
+      const thanhCu = el('div', 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;');
+      dau.appendChild(thanhCu);
+
+      // ---- cac phan tu dung chung ----
+      function taoAnh(m, kich, khiBam) {
+        const khung = el('div', 'display:flex;gap:4px;flex:none;');
+        cacLinkMockup(m.g.don).slice(0, 6).forEach((link) => {
+          const anh = document.createElement('img');
+          anh.src = link;
+          anh.alt = 'mockup';
+          anh.style.cssText = `width:${kich}px;height:${kich}px;object-fit:contain;flex:none;border:1px solid #ddd;border-radius:5px;background:#fafafa;cursor:pointer;`;
+          anh.addEventListener('click', (e) => { e.stopPropagation(); khiBam(link); });
+          khung.appendChild(anh);
+        });
+        return khung;
+      }
+      function taoNhan(m) {
+        const t = el('span', `display:inline-block;font-size:10px;font-weight:bold;padding:2px 7px;border-radius:9px;color:#fff;background:${m.g.ncc === 'ZooTop' ? '#7b1fa2' : '#ef6c00'};`, m.g.ncc || '');
+        return t;
+      }
+      function taoSeg(m) {
+        const seg = el('span', 'display:inline-flex;border:1px solid #bbb;border-radius:6px;overflow:hidden;font-weight:bold;font-size:12px;flex:none;');
+        ['DTG', 'DTF'].forEach((pm) => {
+          const laHienTai = m.g.hienTai.split('+').includes(pm);
+          const laDich = pm === m.g.moi;
+          let css = 'padding:6px 12px;cursor:pointer;background:#fff;color:#777;';
+          if (m.chon && laDich) css = 'padding:6px 12px;cursor:pointer;background:#2e7d32;color:#fff;';
+          else if (!m.chon && laHienTai) css = 'padding:6px 12px;cursor:pointer;background:#e8e8e8;color:#444;';
+          const b = el('span', css, pm);
+          b.title = laDich ? 'Đổi sang ' + pm : 'Giữ ' + pm;
+          b.addEventListener('click', (e) => { e.stopPropagation(); m.chon = laDich; ve(); });
+          seg.appendChild(b);
+        });
+        return seg;
+      }
+      function taoNho(m) {
+        const b = el('span', `font-size:11px;border:1px solid ${m.nho ? '#ef6c00' : '#ccc'};border-radius:4px;padding:3px 7px;cursor:pointer;color:${m.nho ? '#ef6c00' : '#888'};background:${m.nho ? '#fff3e0' : '#fff'};flex:none;`, 'Nhớ');
+        b.title = 'Nhớ kiểu in của mockup này: lần sau đơn có mockup này tự dùng kiểu in bạn chọn (tích đổi = kiểu in mới, không tích = giữ kiểu hiện tại)';
+        b.addEventListener('click', (e) => { e.stopPropagation(); m.nho = !m.nho; ve(); });
+        return b;
+      }
+      const hienThi = () => muc.filter((m) => boLoc === 'tat' || m.g.ncc === boLoc);
+
+      // ---- che do bang (A): moi don 1 hang ----
+      function hangBang(m) {
+        const h = el('div', 'display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #eee;');
+        const cotAnh = el('div', 'width:150px;flex:none;');
+        cotAnh.appendChild(taoAnh(m, 48, (link) => W.open(link, '_blank', 'noopener')));
+        h.appendChild(cotAnh);
+        const cotMa = el('div', 'width:140px;flex:none;');
+        cotMa.appendChild(el('div', 'font-weight:bold;', m.g.don.orderNumber));
+        cotMa.appendChild(taoNhan(m));
+        h.appendChild(cotMa);
+        h.appendChild(el('div', 'width:64px;flex:none;text-align:right;', tien(m.g.giaDtg)));
+        h.appendChild(el('div', 'width:64px;flex:none;text-align:right;', tien(m.g.giaDtf)));
+        const cotSeg = el('div', 'width:140px;flex:none;text-align:center;');
+        cotSeg.appendChild(taoSeg(m));
+        h.appendChild(cotSeg);
+        h.appendChild(el('div', `flex:1;font-weight:bold;color:${m.g.tietKiem != null && m.g.tietKiem >= MUC_CAN_NHAC ? '#2e7d32' : '#999'};`, m.g.tietKiem != null ? '-' + m.g.tietKiem.toFixed(2) + '$' : '—'));
+        h.appendChild(taoNho(m));
+        return h;
+      }
+
+      // ---- che do the anh lon (B) ----
+      function theAnh(m) {
+        const t = el('div', `border:2px solid ${m.chon ? '#2e7d32' : '#e0e0e0'};background:${m.chon ? '#f3faf3' : '#fff'};border-radius:10px;padding:10px;position:relative;cursor:pointer;`);
+        t.addEventListener('click', () => { m.chon = !m.chon; ve(); });
+        const tich = el('span', `position:absolute;top:8px;left:8px;width:22px;height:22px;border-radius:50%;border:2px solid ${m.chon ? '#2e7d32' : '#bbb'};background:${m.chon ? '#2e7d32' : '#fff'};color:#fff;font-size:13px;text-align:center;line-height:18px;z-index:1;`, m.chon ? '✓' : '');
+        t.appendChild(tich);
+        if (m.g.tietKiem != null) {
+          t.appendChild(el('span', `position:absolute;top:8px;right:8px;color:#fff;font-weight:bold;border-radius:12px;padding:3px 9px;font-size:12px;z-index:1;background:${m.g.tietKiem >= MUC_CAN_NHAC ? '#2e7d32' : '#9e9e9e'};`, '-' + m.g.tietKiem.toFixed(2) + '$'));
+        }
+        const anh = el('div', 'height:130px;display:flex;gap:4px;margin-bottom:8px;');
+        cacLinkMockup(m.g.don).slice(0, 4).forEach((link) => {
+          const i = document.createElement('img');
+          i.src = link;
+          i.alt = 'mockup';
+          i.style.cssText = 'flex:1;min-width:0;height:130px;object-fit:contain;border:1px solid #ddd;border-radius:6px;background:#fafafa;';
+          anh.appendChild(i);
+        });
+        t.appendChild(anh);
+        const dongMa = el('div', 'margin-bottom:3px;');
+        dongMa.appendChild(el('b', '', m.g.don.orderNumber + ' '));
+        dongMa.appendChild(taoNhan(m));
+        t.appendChild(dongMa);
+        t.appendChild(el('div', 'margin:3px 0 6px;', `DTG ${tien(m.g.giaDtg)} → DTF ${tien(m.g.giaDtf)}`));
+        const duoi = el('div', 'display:flex;align-items:center;justify-content:space-between;');
+        duoi.appendChild(taoSeg(m));
+        duoi.appendChild(taoNho(m));
+        t.appendChild(duoi);
+        return t;
+      }
+
+      // ---- ve lai toan bo ----
+      function ve() {
+        const ds = hienThi();
+        const tongToiDa = lamTron(muc.reduce((t, m) => t + (m.g.tietKiem || 0), 0));
+        phuDe.textContent = `${muc.length} đơn · tiết kiệm tối đa ${tongToiDa.toFixed(2)}$ nếu đổi hết`;
+
+        // thanh cong cu
+        while (thanhCu.firstChild) thanhCu.removeChild(thanhCu.firstChild);
+        [['tat', `Tất cả (${muc.length})`], ['ZooTop', `ZooTop (${muc.filter((m) => m.g.ncc === 'ZooTop').length})`], ['Merchize', `Merchize (${muc.filter((m) => m.g.ncc === 'Merchize').length})`]].forEach(([k, ten]) => {
+          const bat = boLoc === k;
+          const c = el('span', `border:1px solid #1976d2;border-radius:14px;padding:4px 10px;font-size:12px;cursor:pointer;color:${bat ? '#fff' : '#1976d2'};background:${bat ? '#1976d2' : '#fff'};`, ten);
+          c.addEventListener('click', () => { boLoc = k; ve(); });
+          thanhCu.appendChild(c);
+        });
+        const tatCaChon = muc.every((m) => m.chon);
+        const nChonTatCa = nut2(tatCaChon ? 'Bỏ chọn tất cả' : 'Chọn tất cả', 'margin-left:8px;');
+        nChonTatCa.addEventListener('click', () => { muc.forEach((m) => { m.chon = !tatCaChon; }); ve(); });
+        thanhCu.appendChild(nChonTatCa);
+        thanhCu.appendChild(el('span', 'font-size:12px;color:#555;', 'Chọn đơn tiết kiệm từ'));
+        const oNguong = document.createElement('input');
+        oNguong.type = 'number';
+        oNguong.step = '0.1';
+        oNguong.min = '0';
+        oNguong.value = String(nguongChon);
+        oNguong.style.cssText = 'width:56px;padding:4px;border:1px solid #bbb;border-radius:4px;font-size:12px;';
+        thanhCu.appendChild(oNguong);
+        thanhCu.appendChild(el('span', 'font-size:12px;color:#555;', '$ trở lên'));
+        const nNguong = nut2('Chọn');
+        nNguong.addEventListener('click', () => {
+          const v = Number(oNguong.value);
+          if (isNaN(v)) return;
+          nguongChon = v;
+          muc.forEach((m) => { m.chon = m.g.tietKiem != null && m.g.tietKiem >= v; });
+          ve();
+        });
+        thanhCu.appendChild(nNguong);
+        const cheDo = el('span', 'margin-left:auto;display:inline-flex;border:1px solid #bbb;border-radius:6px;overflow:hidden;font-size:12px;font-weight:bold;');
+        [['bang', 'Bảng'], ['the', 'Thẻ ảnh lớn']].forEach(([k, ten]) => {
+          const bat = cheDoXem === k;
+          const b = el('span', `padding:6px 12px;cursor:pointer;background:${bat ? '#1976d2' : '#fff'};color:${bat ? '#fff' : '#555'};`, ten);
+          b.addEventListener('click', () => { cheDoXem = k; try { GM_setValue('mz_kieu_xem', k); } catch (e) { /* bo qua */ } ve(); });
+          cheDo.appendChild(b);
+        });
+        thanhCu.appendChild(cheDo);
+
+        // than: cac nhom
+        const cuon = than.scrollTop;
+        while (than.firstChild) than.removeChild(than.firstChild);
+        if (cheDoXem === 'bang') {
+          const tieuDeCot = el('div', 'display:flex;gap:10px;font-size:11px;color:#666;padding:4px 0 4px 13px;');
+          [['Ảnh mockup', 150], ['Đơn', 140], ['DTG', 64], ['DTF', 64], ['Kiểu in (bấm để chọn)', 140]].forEach(([t, w]) => {
+            tieuDeCot.appendChild(el('div', `width:${w}px;flex:none;${t === 'DTG' || t === 'DTF' ? 'text-align:right;' : ''}`, t));
+          });
+          tieuDeCot.appendChild(el('div', 'flex:1;', 'Tiết kiệm'));
+          than.appendChild(tieuDeCot);
+        }
+        [1, 2, 3].forEach((n) => {
+          const trongNhom = ds.filter((m) => m.nhom === n);
+          if (!trongNhom.length) return;
+          const nhom = el('div', 'border:1px solid #e0e0e0;border-radius:8px;margin:0 0 10px;overflow:hidden;');
+          const dauNhom = el('div', 'display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#f5f5f5;font-weight:bold;cursor:pointer;');
+          const trai = el('span', 'display:flex;align-items:center;gap:8px;');
+          const cbNhom = document.createElement('input');
+          cbNhom.type = 'checkbox';
+          const soChon = trongNhom.filter((m) => m.chon).length;
+          cbNhom.checked = soChon === trongNhom.length;
+          cbNhom.indeterminate = soChon > 0 && soChon < trongNhom.length;
+          cbNhom.style.margin = '0';
+          cbNhom.addEventListener('click', (e) => { e.stopPropagation(); });
+          cbNhom.addEventListener('change', () => { trongNhom.forEach((m) => { m.chon = cbNhom.checked; }); ve(); });
+          trai.appendChild(cbNhom);
+          trai.appendChild(document.createTextNode(`${moNhom[n] ? '▾' : '▸'} ${tenNhom[n]} (${trongNhom.length} đơn)`));
+          dauNhom.appendChild(trai);
+          dauNhom.appendChild(el('span', 'color:#2e7d32;', '+' + lamTron(trongNhom.reduce((t, m) => t + (m.g.tietKiem || 0), 0)).toFixed(2) + '$'));
+          dauNhom.addEventListener('click', () => { moNhom[n] = !moNhom[n]; ve(); });
+          nhom.appendChild(dauNhom);
+          if (moNhom[n]) {
+            const nd = el('div', cheDoXem === 'the' ? 'display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:12px;' : 'padding:0 12px;');
+            trongNhom.forEach((m) => nd.appendChild(cheDoXem === 'the' ? theAnh(m) : hangBang(m)));
+            nhom.appendChild(nd);
+          }
+          than.appendChild(nhom);
+        });
+        if (!ds.length) than.appendChild(el('div', 'color:#666;padding:12px 0;', 'Không có đơn nào trong bộ lọc này.'));
+        than.scrollTop = cuon;
+
+        // chan
+        while (chan.firstChild) chan.removeChild(chan.firstChild);
+        const daChon = muc.filter((m) => m.chon);
+        const tong = lamTron(daChon.reduce((t, m) => t + (m.g.tietKiem || 0), 0));
+        const trai2 = el('div', '');
+        const dongTong = el('div', '');
+        dongTong.appendChild(el('b', '', `Đã chọn ${daChon.length}/${muc.length} đơn`));
+        dongTong.appendChild(document.createTextNode(' · tiết kiệm '));
+        dongTong.appendChild(el('b', 'color:#2e7d32;', tong.toFixed(2) + '$'));
+        trai2.appendChild(dongTong);
+        const soNho = Object.keys(docKieuInDaNho()).length;
+        if (soNho) {
+          const moDs = el('button', 'border:none;background:transparent;color:#1565c0;font-size:11px;cursor:pointer;padding:3px 0 0;text-decoration:underline;', `Danh sách các mockup đã nhớ kiểu in (${soNho})`);
+          moDs.addEventListener('click', () => moDanhSachNho());
+          trai2.appendChild(moDs);
+        }
+        chan.appendChild(trai2);
+        const ap = el('button', 'border:none;background:#4CAF50;color:#fff;font-weight:bold;border-radius:5px;padding:10px 20px;cursor:pointer;font-size:13px;', 'Chốt và Gửi đơn');
+        ap.addEventListener('click', () => {
+          const kq = new Set(muc.filter((m) => m.chon).map((m) => m.g.don.orderNumber));
+          kq.nho = new Set(muc.filter((m) => m.nho).map((m) => m.g.don.orderNumber));
+          xong(kq);
+        });
+        chan.appendChild(ap);
+      }
+
+      const xong = (kq) => { lop.remove(); document.removeEventListener('keydown', khiNhanPhim, true); resolve(kq); };
       const khiNhanPhim = (e) => { if (e.key === 'Escape' && !dangMoDanhSachNho) xong(null); };
       document.addEventListener('keydown', khiNhanPhim, true);
       nutTat.addEventListener('click', () => xong(null));
-      cbTatCa.addEventListener('change', () => { o.forEach(({ cb }) => { cb.checked = cbTatCa.checked; }); datNhan(); });
-      o.forEach(({ cb }) => cb.addEventListener('change', () => { cbTatCa.checked = o.every((x) => x.cb.checked); datNhan(); }));
-      ap.addEventListener('click', () => {
-        const kq = new Set(o.filter(({ cb }) => cb.checked).map(({ g }) => g.don.orderNumber));
-        kq.nho = new Set(o.filter(({ cbNho }) => cbNho.checked).map(({ g }) => g.don.orderNumber));
-        xong(kq);
-      });
+      ve();
     });
   }
 
