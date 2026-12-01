@@ -2548,6 +2548,20 @@ nhầm → khung mở ra thay vì đóng bảng đơn.
 không còn bấm các nút Close khác trên trang. Chưa thử trên Etsy thật; nếu vẫn thấy Get Help mở ra thì gửi lại ảnh/HTML
 của nút Close để kiểm tra tiếp.
 
+## Lấy Earnings nhanh bằng API nội bộ của Etsy (v3.18)
+
+Khi mở tab Earnings, Etsy gọi `GET /api/v3/ajax/shop/<shopId>/mission-control/orders/earnings/<orderId>/details/all`
+trả JSON chứa `{ amount: 2875, divisor: 100, … }` = số tiền "You earned" ($28.75). Từ v3.18 script gọi thẳng API này (dùng
+đăng nhập sẵn có của trang) thay vì mở bảng → bấm tab → chờ hiệu ứng đếm → đóng bảng: khoảng **0,3 giây/đơn** thay vì ~3 giây,
+và chạy được cả khi tab bị ẩn. Áp dụng cho cả "Quét đơn + Earnings" lẫn "Earnings theo mã đơn" (không cần tìm kiếm nữa).
+
+**Chống sai**: không biết chắc đường dẫn của số "earned" trong JSON nên script **tự học ở đơn đầu tiên**: đơn đó vẫn lấy bằng cách
+bấm giao diện như cũ (số thật trên màn hình), rồi tìm trong JSON đối tượng `{amount, divisor}` cho ra **đúng số đó**
+(log Console: `Earnings qua API: dùng đường dẫn …`). Khớp thì các đơn sau mới dùng API. Tự quay lại cách bấm giao diện khi: JSON
+không có số khớp ở đơn đầu, API lỗi ≥ 3 lần, bị giới hạn tốc độ (HTTP 429), hoặc không xác định được mã shop. Mỗi lần xuất học
+lại từ đầu. Mã shop lấy từ các yêu cầu `/api/v3/ajax/shop/<id>/` mà trang đã gọi (hoặc từ đường dẫn ảnh sản phẩm).
+Thanh thông báo hiện dấu ⚡ khi đang đi bằng API.
+
 ## Đóng bảng "Order details" sau mỗi đơn
 
 Bảng "Order details" mà Etsy hiện ra khi bấm vào mã đơn là một **overlay nổi đè lên danh
