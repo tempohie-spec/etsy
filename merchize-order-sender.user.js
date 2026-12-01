@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.78
+// @version      1.79
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -23,7 +23,7 @@
   'use strict';
 
   // ====== CAU HINH ======
-  const SCRIPT_VERSION = '1.78';
+  const SCRIPT_VERSION = '1.79';
   // Link ban moi nhat tren GitHub (nhanh main). Nhanh bi xoa / doi ten thi sua link nay va 2 dong
   // @updateURL / @downloadURL o dau file.
   const LINK_CAP_NHAT = 'https://raw.githubusercontent.com/tempohie-spec/etsy/main/merchize-order-sender.user.js';
@@ -940,6 +940,8 @@
   function docKieuInDaNho() {
     try { return JSON.parse(GM_getValue('mz_nho_kieu_in', '{}')) || {}; } catch (e) { return {}; }
   }
+  // Link anh lon khi bam vao anh mockup: il_794xN -> il_fullxN (anh Etsy kich thuoc day du).
+  const linkAnhLon = (link) => str(link).replace(/il_794xN/, 'il_fullxN');
   const cacLinkMockup = (don) => Array.from(new Set(don.rows.map(({ r }) => cell(r, COL.mockUpFront)).filter(laLink)));
   // Kieu in BAT BUOC cua ca don (don nhieu ao chung 1 kieu in): co 1 ao bat ky la DTG (theo bo nho kieu in cua link mockup,
   // hoac cac dong cot A dang lan DTG va DTF) thi ca don DTG; moi link mockup cua don deu da nho la DTF thi ca don DTF; khong thi ''.
@@ -1104,7 +1106,7 @@
         anh.alt = 'mockup';
         anh.title = 'Bấm để xem ảnh lớn';
         anh.style.cssText = 'width:56px;height:56px;object-fit:contain;flex:none;border:1px solid #ddd;border-radius:4px;background:#fafafa;cursor:zoom-in;';
-        anh.addEventListener('click', () => W.open(link, '_blank', 'noopener'));
+        anh.addEventListener('click', () => W.open(linkAnhLon(link), '_blank', 'noopener'));
         h.appendChild(anh);
         const lk = el('a', 'flex:1;min-width:0;font-size:11px;color:#1565c0;word-break:break-all;', link.length > 90 ? link.slice(0, 90) + '...' : link);
         lk.href = link;
@@ -1151,7 +1153,7 @@
       const lamTron = (v) => Math.round(v * 100) / 100;
 
       const lop = el('div', `position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:${MAX_Z};display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif;`);
-      const hop = el('div', 'background:#fff;border-radius:10px;width:960px;max-width:96vw;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 4px 18px rgba(0,0,0,.5);font-size:13px;color:#222;');
+      const hop = el('div', 'background:#fff;border-radius:10px;width:1040px;max-width:96vw;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 4px 18px rgba(0,0,0,.5);font-size:13px;color:#222;');
       const dau = el('div', 'padding:14px 16px 8px;flex:none;');
       const than = el('div', 'padding:0 16px;overflow:auto;flex:1;min-height:0;');
       const chan = el('div', 'padding:10px 16px 14px;flex:none;border-top:2px solid #e0e0e0;display:flex;align-items:center;justify-content:space-between;gap:12px;');
@@ -1219,17 +1221,17 @@
 
       // ---- che do bang (A): moi don 1 hang ----
       function hangBang(m) {
-        const h = el('div', 'display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #eee;');
-        const cotAnh = el('div', 'width:150px;flex:none;');
-        cotAnh.appendChild(taoAnh(m, 48, (link) => W.open(link, '_blank', 'noopener')));
+        const h = el('div', 'display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #eee;font-size:15px;');
+        const cotAnh = el('div', 'width:230px;flex:none;');
+        cotAnh.appendChild(taoAnh(m, 72, (link) => W.open(linkAnhLon(link), '_blank', 'noopener')));
         h.appendChild(cotAnh);
-        const cotMa = el('div', 'width:140px;flex:none;');
-        cotMa.appendChild(el('div', 'font-weight:bold;', m.g.don.orderNumber));
+        const cotMa = el('div', 'width:150px;flex:none;');
+        cotMa.appendChild(el('div', 'font-weight:bold;margin-bottom:3px;', m.g.don.orderNumber));
         cotMa.appendChild(taoNhan(m));
         h.appendChild(cotMa);
-        h.appendChild(el('div', 'width:64px;flex:none;text-align:right;', tien(m.g.giaDtg)));
-        h.appendChild(el('div', 'width:64px;flex:none;text-align:right;', tien(m.g.giaDtf)));
-        const cotSeg = el('div', 'width:140px;flex:none;text-align:center;');
+        h.appendChild(el('div', 'width:70px;flex:none;text-align:right;', tien(m.g.giaDtg)));
+        h.appendChild(el('div', 'width:70px;flex:none;text-align:right;', tien(m.g.giaDtf)));
+        const cotSeg = el('div', 'width:150px;flex:none;text-align:center;');
         cotSeg.appendChild(taoSeg(m));
         h.appendChild(cotSeg);
         h.appendChild(el('div', `flex:1;font-weight:bold;color:${m.g.tietKiem != null && m.g.tietKiem >= MUC_CAN_NHAC ? '#2e7d32' : '#999'};`, m.g.tietKiem != null ? '-' + m.g.tietKiem.toFixed(2) + '$' : '—'));
@@ -1316,8 +1318,8 @@
         const cuon = than.scrollTop;
         while (than.firstChild) than.removeChild(than.firstChild);
         if (cheDoXem === 'bang') {
-          const tieuDeCot = el('div', 'display:flex;gap:10px;font-size:11px;color:#666;padding:4px 0 4px 13px;');
-          [['Ảnh mockup', 150], ['Đơn', 140], ['DTG', 64], ['DTF', 64], ['Kiểu in (bấm để chọn)', 140]].forEach(([t, w]) => {
+          const tieuDeCot = el('div', 'display:flex;gap:12px;font-size:11px;color:#666;padding:4px 0 4px 13px;');
+          [['Ảnh mockup (bấm để xem ảnh lớn)', 230], ['Đơn', 150], ['DTG', 70], ['DTF', 70], ['Kiểu in (bấm để chọn)', 150]].forEach(([t, w]) => {
             tieuDeCot.appendChild(el('div', `width:${w}px;flex:none;${t === 'DTG' || t === 'DTF' ? 'text-align:right;' : ''}`, t));
           });
           tieuDeCot.appendChild(el('div', 'flex:1;', 'Tiết kiệm'));
