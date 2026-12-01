@@ -2837,6 +2837,7 @@ Hộp thoại "Gợi ý đổi kiểu in để tối ưu chi phí" được làm
 - **Thanh công cụ:** lọc Tất cả / ZooTop / Merchize, "Chọn tất cả" / "Bỏ chọn tất cả", "Chọn đơn tiết kiệm từ X$ trở lên".
 - **Thanh dưới cố định:** "Đã chọn k/N đơn, tiết kiệm X$", liên kết "Danh sách các mockup đã nhớ kiểu in", nút "Chốt và Gửi đơn". ✕ hoặc Esc để tắt bảng (không gửi đơn nào).
 - **Nhớ kiểu in:** nút `Nhớ` trên từng đơn (tích thì lần sau đơn có mockup đó tự dùng kiểu in đã chọn), như v1.73.
+- **v1.79:** hàng trong chế độ Bảng to hơn 1,5 lần (ảnh mockup 72px, chữ lớn hơn). Bấm vào ảnh mockup (ở Bảng và ở danh sách mockup đã nhớ) mở ảnh lớn: link ảnh Etsy `il_794xN` được đổi thành `il_fullxN`.
 
 ## Gợi ý kiểu in DTG / DTF cho đơn Merchize (v1.66)
 
