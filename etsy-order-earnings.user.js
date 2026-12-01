@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.18
+// @version      3.19
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @grant        GM_setValue
@@ -1239,6 +1239,14 @@
   // Hoc duong dan: don vua doc bang giao dien co so that giaTriUi -> tim doi tuong trong JSON cho ra dung so do.
   async function hocDuongDanEarnings(orderId, giaTriUi) {
     const json = await layJsonEarnings(orderId);
+    // JSON that cua Etsy (da xem): so "You earned" nam o khoa `total` NGOAI CUNG; cac khoa `total` long ben trong
+    // (fees_and_credits_details.total, refunds_details.total, ...) la so khac. Uu tien dung `total` ngoai cung neu no
+    // khop so tren giao dien (tranh nham voi 1 khoa `total` long cung ra 0.00 chang han); khong khop moi di tim.
+    if (layTheoDuongDan(json, ['total']) === giaTriUi) {
+      earningsApi.path = ['total'];
+      console.log('[Etsy Scraper] Earnings qua API: dung duong dan total - cac don sau lay thang bang API.');
+      return;
+    }
     const khop = timUngVienTien(json).filter((u) => u.value === giaTriUi);
     if (!khop.length) throw new Error(`JSON khong co so khop ${giaTriUi}`);
     const uuTien = khop.find((u) => u.path[u.path.length - 1] === 'total') || khop[0];

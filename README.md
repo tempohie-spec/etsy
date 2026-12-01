@@ -2562,6 +2562,11 @@ không có số khớp ở đơn đầu, API lỗi ≥ 3 lần, bị giới hạ
 lại từ đầu. Mã shop lấy từ các yêu cầu `/api/v3/ajax/shop/<id>/` mà trang đã gọi (hoặc từ đường dẫn ảnh sản phẩm).
 Thanh thông báo hiện dấu ⚡ khi đang đi bằng API.
 
+**v3.19 — đã xem JSON thật**: số "You earned" nằm ở khoá **`total` ngoài cùng** (`total.amount = 2875`, `divisor = 100`). Các khoá
+`total` lồng bên trong (`fees_and_credits_details.total` = tổng phí, `refunds_details.total` = hoàn tiền, …) là số khác — script ưu
+tiên đường dẫn `total` ngoài cùng nếu nó khớp số trên giao diện ở đơn đầu (tránh nhầm với 1 khoá `total` lồng cùng ra `0.00`),
+không khớp thì mới đi tìm. Số này đã gồm hoàn tiền/phí/thuế đúng như tab Earnings (vd đơn 4257504007: 34,46 − 5,71 = 28,75).
+
 ## Đóng bảng "Order details" sau mỗi đơn
 
 Bảng "Order details" mà Etsy hiện ra khi bấm vào mã đơn là một **overlay nổi đè lên danh
