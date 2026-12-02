@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.79
+// @version      1.80
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -23,7 +23,7 @@
   'use strict';
 
   // ====== CAU HINH ======
-  const SCRIPT_VERSION = '1.79';
+  const SCRIPT_VERSION = '1.80';
   // Link ban moi nhat tren GitHub (nhanh main). Nhanh bi xoa / doi ten thi sua link nay va 2 dong
   // @updateURL / @downloadURL o dau file.
   const LINK_CAP_NHAT = 'https://raw.githubusercontent.com/tempohie-spec/etsy/main/merchize-order-sender.user.js';
@@ -799,6 +799,17 @@
     const khoa = Object.keys(bang).find((k) => t.includes(chiChu(k)));
     return khoa === undefined ? undefined : bang[khoa];
   }
+  // Cot A ghi "#DTF" / "#DTG": co dinh kieu in cho ca don (khong goi y, khong tu doi theo bo nho). Don nhieu dong lan "#DTG" va "#DTF": DTG thang.
+  function kieuInCoDinh(don) {
+    const khoa = new Set(don.rows.map(({ r }) => (str(cell(r, COL.printingMethod)).match(/^#\s*(DTG|DTF)$/i) || [])[1]).filter(Boolean).map((x) => x.toUpperCase()));
+    return khoa.has('DTG') ? 'DTG' : khoa.has('DTF') ? 'DTF' : '';
+  }
+  // Don co kieu in co dinh: moi dong cua don dung kieu in do (ban sao trong bo nho, o cot A tren Sheet giu nguyen "#DTF" / "#DTG").
+  function apDungKieuInCoDinh(don) {
+    const khoa = kieuInCoDinh(don);
+    if (!khoa) return don;
+    return { ...don, kieuCoDinh: khoa, rows: don.rows.map(({ rowNumber, r }) => ({ rowNumber, r: Object.assign(r.slice(), { [COL.printingMethod]: khoa }) })) };
+  }
   const phuongPhapIn = (v) => (/DTG/i.test(str(v)) ? 'DTG' : /DTF/i.test(str(v)) ? 'DTF' : '');
   const khoaZooTop = (tenSp, pm, mau, size) => [chuanTen(tenSp), pm, chuanHoaMau(mau), chuanHoaSize(size)].join('|');
 
@@ -985,7 +996,7 @@
   function tinhGoiYKieuIn(dsDon, bangZoo, bangGia, nho) {
     const kq = [];
     dsDon.forEach((d) => {
-      if (!d.zooSkus || (d.skuTay && d.skuTay.some(Boolean))) return;
+      if (!d.zooSkus || d.kieuCoDinh || (d.skuTay && d.skuTay.some(Boolean))) return;
       const ung = ['DTG', 'DTF'].map((pm) => ({ pm, gia: giaDonTheoKieu(d, pm, bangGia), sku: zootopSkuCuaDon(donDoiKieuIn(d, pm), bangZoo) }))
         .filter((x) => x.gia != null && x.sku);
       if (!ung.length) return;
@@ -1054,6 +1065,7 @@
   function tinhGoiYMerchize(dsDon, bangGia, nho) {
     const kq = [];
     dsDon.forEach(({ d, skus }) => {
+      if (d.kieuCoDinh) return; // cot A ghi #DTF / #DTG: kieu in co dinh
       if (d.rows.some(({ r }) => !phuongPhapIn(cell(r, COL.printingMethod)))) return; // cot A khong phai DTG/DTF: khong biet kieu in hien tai
       const quocGia = maQuocGia(cell(d.rows[0].r, COL.country));
       if (quocGia !== 'US') return; // don ngoai US gui Merchize mac dinh in DTG: khong goi y doi kieu in
@@ -1506,7 +1518,7 @@
     const ghiChuBoQua = boQuaDaGui.length
       ? `Bỏ qua ${boQuaDaGui.length} đơn đã có dòng được gửi/đánh dấu trước đó (không báo lỗi): ${boQuaDaGui.slice(0, 10).join(', ')}${boQuaDaGui.length > 10 ? ' ...' : ''}`
       : '';
-    const tatCa = gomDonTatCa.filter((d) => !d.daGuiTruoc).map((d0) => {
+    const tatCa = gomDonTatCa.filter((d) => !d.daGuiTruoc).map(apDungKieuInCoDinh).map((d0) => {
       const skuTay = d0.rows.map(({ r }) => cell(r, COL.merchizeSku));
       let d = d0;
       // Don ngoai US chi di Merchize (khong di ZooTop): chi dinh #ZooTop / SKU ZooTop cho don ngoai US la loi.

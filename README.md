@@ -2874,6 +2874,10 @@ Bot trả lời ngay "Đang cập nhật, kết quả sẽ gửi khi xong..." r�
 
 Dưới dòng "Cập nhật tự động lúc ..." của tin tóm tắt có thêm 2 mục: "Quét được các shop" (liệt kê tab gọi API Merchize thành công, không có lỗi nào) và "Các shop lỗi" (kèm lỗi cụ thể, vd `Merchize 403: Something went wrong. Please sign in again.` là token hết hạn; hoặc `chưa có Base URL hoặc token`). Lỗi được giải thích bằng tiếng Việt kèm lỗi gốc trong ngoặc: 401/403 là token hết hạn hoặc không hợp lệ; 404 là sai Base URL; 400/422 là yêu cầu không hợp lệ; 429 là quá nhiều request; 5xx là lỗi máy chủ Merchize; lỗi mạng; vượt giới hạn request của Cloudflare. Shop lỗi token: cập nhật lại Access Token trong panel Merchize của tab đó. Kết quả `/run` cũng có trường `shop`.
 
+## Khoá kiểu in bằng #DTF / #DTG ở cột A (v1.80)
+
+Cột A (Printing method) ghi `#DTF` hoặc `#DTG` (không phân biệt hoa thường) thì kiểu in của cả đơn được cố định: đơn gửi đúng kiểu in đó (Merchize gửi `printing_method`, ZooTop tra SKU theo kiểu in đó), không xuất hiện trong hộp thoại gợi ý đổi kiểu in và không bị bộ nhớ kiểu in tự đổi. Ô cột A trên Sheet giữ nguyên `#DTF` / `#DTG`. Đơn nhiều dòng: chỉ cần 1 dòng có `#...` là cả đơn dùng kiểu in đó; nếu có cả `#DTG` và `#DTF` thì DTG thắng.
+
 ## Giao diện mới của hộp thoại gợi ý kiểu in (v1.78)
 
 Hộp thoại "Gợi ý đổi kiểu in để tối ưu chi phí" được làm lại:
