@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.20
+// @version      3.21
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @grant        GM_setValue
@@ -501,6 +501,21 @@
   // gom lai o day de bao cho nguoi dung (reset moi lan quet).
   let donPaymentProcessing = [];
 
+  // Don co ghi chu (Buyer note cua khach / Private note cua minh): ghi chu duoc them vao o Personalization (xuong dong,
+  // co nhan) va ma don duoc gom o day de bao sau khi xuat: [{ ma, loai: ['Private note', 'Buyer note'] }] (reset moi lan quet).
+  let donCoGhiChu = [];
+
+  // Doc 1 ghi chu cua don: khoi co data-tooltip="Buyer note" / "Private note" nam trong .flag cua ghi chu, noi dung o
+  // .flag-body ben canh. Ghi chu nhieu dong (Private note "Chill\nAsh\nSaltwater") duoc gop thanh 1 dong cach nhau 1 dau cach.
+  function docGhiChuDon(container, tooltip) {
+    const icon = container.querySelector(`[data-tooltip="${tooltip}"]`);
+    if (!icon) return '';
+    const flag = icon.closest('.flag');
+    const body = flag ? Array.from(flag.children).find((el) => el.classList.contains('flag-body')) : null;
+    if (!body) return '';
+    return body.textContent.split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
+  }
+
   // Trang thai hien o nhan "Payment Processing" (span#payment-status-msg / nut popover cung ten) ngay trong khoi don.
   function dangPaymentProcessing(container) {
     return Array.from(container.querySelectorAll('[id="payment-status-msg"], span.strong, button.strong')).some(
@@ -738,6 +753,7 @@
     // Reset danh sach can kiem tra lai (chu khong phai Latin) truoc moi lan quet moi.
     danhSachCanKiemTraLatin = [];
     donPaymentProcessing = [];
+    donCoGhiChu = [];
 
     const orderLinks = Array.from(
       document.querySelectorAll('a[href*="/your/orders/sold"]')
@@ -759,6 +775,15 @@
       if (dangPaymentProcessing(container)) {
         if (!donPaymentProcessing.includes(orderNumber)) donPaymentProcessing.push(orderNumber);
         return; // khong xuat don dang Payment Processing
+      }
+      // Ghi chu cua ca don -> them vao Personalization cua MOI dong cua don (moi ghi chu 1 dong, co nhan).
+      const ghiChuBuyer = docGhiChuDon(container, 'Buyer note');
+      const ghiChuPrivate = docGhiChuDon(container, 'Private note');
+      const dongGhiChu = [];
+      if (ghiChuBuyer) dongGhiChu.push(`Buyer note: ${ghiChuBuyer}`);
+      if (ghiChuPrivate) dongGhiChu.push(`Private note: ${ghiChuPrivate}`);
+      if (dongGhiChu.length) {
+        donCoGhiChu.push({ ma: orderNumber, loai: [ghiChuPrivate ? 'Private note' : null, ghiChuBuyer ? 'Buyer note' : null].filter(Boolean) });
       }
       const addr = extractAddress(container);
       // Chuyen sang Latin cac truong dia chi co the co chu khong phai Latin (ten nguoi mua o
@@ -791,7 +816,7 @@
           color: item.color,
           size: item.size,
           quantity: item.quantity,
-          Personalization: item.personalization,
+          Personalization: [item.personalization].concat(dongGhiChu).filter(Boolean).join('\n'),
           ' ': '', // cot trong ben phai "Personalization"
           name: addr.name,
           address1: addr.address1,
@@ -904,8 +929,16 @@
   // cac bang xuat khac (vd ket qua "Lay Earnings theo ma don" chi co 2 cot).
   function copyDataToClipboard(cleanData, headers = HEADERS) {
     if (typeof GM_setClipboard === 'undefined') return;
+    // Cot Personalization co the nhieu dong (Personalization that + Buyer note + Private note): boc o trong ngoac kep (nhan doi
+    // dau " ben trong) de Google Sheets/Excel hieu la 1 O nhieu dong khi dan, khong tach thanh nhieu hang. Cac cot khac giu cach cu.
     const tsv = cleanData
-      .map((row) => headers.map((h) => String(row[h] !== undefined ? row[h] : '').replace(/[\t\r\n]+/g, ' ')).join('\t'))
+      .map((row) => headers.map((h) => {
+        const v = String(row[h] !== undefined ? row[h] : '');
+        if (h === 'Personalization' && /[\r\n]/.test(v)) {
+          return '"' + v.replace(/\r/g, '').replace(/\t/g, ' ').replace(/"/g, '""') + '"';
+        }
+        return v.replace(/[\t\r\n]+/g, ' ');
+      }).join('\t'))
       .join('\n');
     GM_setClipboard(tsv, 'text');
   }
@@ -1419,6 +1452,7 @@
 
     const newRows = extractOrdersFromPage();
     const dsPP = donPaymentProcessing.slice();
+    const dsGhiChu = donCoGhiChu.slice();
     if (newRows.length === 0 && dsPP.length) {
       hienThongBao(`⚠️ Không có đơn nào để xuất: cả ${dsPP.length} đơn trên trang đều đang Payment Processing.`, '#D97706');
       hienBangPaymentProcessing(dsPP);
@@ -1466,7 +1500,7 @@
       datNutDangChay(btnScanEarnings, false);
       datNutDangChay(btnScanOnly, false);
       setRunningState(false);
-      if (dsPP.length) hienBangPaymentProcessing(dsPP);
+      hienCacBangSauKhiQuet(dsPP, dsGhiChu);
     }
   }
 
@@ -1596,57 +1630,87 @@
     }, 5000);
   }
 
-  // Bang bao cac don bi bo qua vi dang Payment Processing: "Ma don - Payment Processing" (co nut copy).
-  function hienBangPaymentProcessing(ds) {
-    const cu = document.getElementById('eos-pp-modal');
-    if (cu) cu.remove();
-    const nen = document.createElement('div');
-    nen.id = 'eos-pp-modal';
-    nen.style.cssText =
-      'position:fixed; inset:0; z-index:2147483647; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; font-family:sans-serif;';
-    const hop = document.createElement('div');
-    hop.style.cssText =
-      'background:#fff; border-radius:10px; width:min(420px,92vw); max-height:80vh; display:flex; flex-direction:column; box-shadow:0 10px 30px rgba(0,0,0,.35); overflow:hidden;';
-    const dau = document.createElement('div');
-    dau.style.cssText = 'background:linear-gradient(135deg,#D97706,#F59E0B); color:#fff; padding:10px 12px; font-weight:700; font-size:14px;';
-    dau.textContent = `Đã bỏ qua ${ds.length} đơn đang Payment Processing`;
-    const than = document.createElement('div');
-    than.style.cssText = 'padding:8px 12px; overflow-y:auto; font-size:13px; color:#111;';
-    const goiY = document.createElement('div');
-    goiY.style.cssText = 'color:#6B7280; font-size:12px; margin-bottom:6px;';
-    goiY.textContent = 'Các đơn này chưa được xuất vào Excel. Quét lại sau khi Etsy xử lý xong thanh toán.';
-    than.appendChild(goiY);
-    ds.forEach((ma) => {
-      const dong = document.createElement('div');
-      dong.style.cssText = 'padding:5px 2px; border-top:1px solid #E5E7EB; font-family:ui-monospace,monospace; user-select:text;';
-      dong.textContent = `${ma} - Payment Processing`;
-      than.appendChild(dong);
+  // Bang thong bao chung (tieu de + goi y + cac dong chu, co nut Copy danh sach / Dong). Tra ve Promise xong khi dong bang.
+  function hienBangDong({ id, tieuDe, mauDau, goiY, dong }) {
+    return new Promise((resolve) => {
+      const cu = document.getElementById(id);
+      if (cu) cu.remove();
+      const nen = document.createElement('div');
+      nen.id = id;
+      nen.style.cssText =
+        'position:fixed; inset:0; z-index:2147483647; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; font-family:sans-serif;';
+      const hop = document.createElement('div');
+      hop.style.cssText =
+        'background:#fff; border-radius:10px; width:min(440px,92vw); max-height:80vh; display:flex; flex-direction:column; box-shadow:0 10px 30px rgba(0,0,0,.35); overflow:hidden;';
+      const dau = document.createElement('div');
+      dau.style.cssText = `background:${mauDau}; color:#fff; padding:10px 12px; font-weight:700; font-size:14px;`;
+      dau.textContent = tieuDe;
+      const than = document.createElement('div');
+      than.style.cssText = 'padding:8px 12px; overflow-y:auto; font-size:13px; color:#111;';
+      const gy = document.createElement('div');
+      gy.style.cssText = 'color:#6B7280; font-size:12px; margin-bottom:6px;';
+      gy.textContent = goiY;
+      than.appendChild(gy);
+      dong.forEach((chu) => {
+        const d = document.createElement('div');
+        d.style.cssText = 'padding:5px 2px; border-top:1px solid #E5E7EB; font-family:ui-monospace,monospace; user-select:text;';
+        d.textContent = chu;
+        than.appendChild(d);
+      });
+      const chan = document.createElement('div');
+      chan.style.cssText = 'display:flex; gap:6px; padding:10px 12px; border-top:1px solid #E5E7EB;';
+      const taoNutBang = (nhan, mau) => {
+        const b = document.createElement('button');
+        b.textContent = nhan;
+        b.className = 'eos-btn';
+        b.style.cssText = `flex:1; background:${mau};`;
+        return b;
+      };
+      const dongBang = () => { nen.remove(); resolve(); };
+      const nutChep = taoNutBang('📋 Copy danh sách', '#2563EB');
+      nutChep.onclick = () => {
+        if (typeof GM_setClipboard !== 'undefined') GM_setClipboard(dong.join('\n'), 'text');
+        nutChep.textContent = '✓ Đã copy';
+      };
+      const nutDong = taoNutBang('Đóng', '#1a7f37');
+      nutDong.onclick = dongBang;
+      chan.appendChild(nutChep);
+      chan.appendChild(nutDong);
+      hop.appendChild(dau);
+      hop.appendChild(than);
+      hop.appendChild(chan);
+      nen.appendChild(hop);
+      nen.addEventListener('click', (e) => { if (e.target === nen) dongBang(); });
+      (document.getElementById('etsy-order-scraper-panel') || document.body).appendChild(nen);
     });
-    const chan = document.createElement('div');
-    chan.style.cssText = 'display:flex; gap:6px; padding:10px 12px; border-top:1px solid #E5E7EB;';
-    const taoNutBang = (nhan, mau) => {
-      const b = document.createElement('button');
-      b.textContent = nhan;
-      b.className = 'eos-btn';
-      b.style.cssText = `flex:1; background:${mau};`;
-      return b;
-    };
-    const nutChep = taoNutBang('📋 Copy danh sách', '#2563EB');
-    nutChep.onclick = () => {
-      const text = ds.map((ma) => `${ma} - Payment Processing`).join('\n');
-      if (typeof GM_setClipboard !== 'undefined') GM_setClipboard(text, 'text');
-      nutChep.textContent = '✓ Đã copy';
-    };
-    const nutDong = taoNutBang('Đóng', '#1a7f37');
-    nutDong.onclick = () => nen.remove();
-    chan.appendChild(nutChep);
-    chan.appendChild(nutDong);
-    hop.appendChild(dau);
-    hop.appendChild(than);
-    hop.appendChild(chan);
-    nen.appendChild(hop);
-    nen.addEventListener('click', (e) => { if (e.target === nen) nen.remove(); });
-    (document.getElementById('etsy-order-scraper-panel') || document.body).appendChild(nen);
+  }
+
+  // Don bi bo qua vi dang Payment Processing: "Ma don - Payment Processing".
+  function hienBangPaymentProcessing(ds) {
+    return hienBangDong({
+      id: 'eos-pp-modal',
+      tieuDe: `Đã bỏ qua ${ds.length} đơn đang Payment Processing`,
+      mauDau: 'linear-gradient(135deg,#D97706,#F59E0B)',
+      goiY: 'Các đơn này chưa được xuất vào Excel. Quét lại sau khi Etsy xử lý xong thanh toán.',
+      dong: ds.map((ma) => `${ma} - Payment Processing`),
+    });
+  }
+
+  // Don co ghi chu: "Ma don - Private note, Buyer note".
+  function hienBangGhiChu(ds) {
+    return hienBangDong({
+      id: 'eos-note-modal',
+      tieuDe: `${ds.length} đơn có ghi chú`,
+      mauDau: 'linear-gradient(135deg,#7C3AED,#8B5CF6)',
+      goiY: 'Ghi chú đã được thêm vào ô Personalization (xuống dòng, có nhãn "Buyer note:" / "Private note:").',
+      dong: ds.map((d) => `${d.ma} - ${d.loai.join(', ')}`),
+    });
+  }
+
+  // Hien lan luot cac bang sau khi xuat xong (cai nay dong roi moi hien cai kia).
+  async function hienCacBangSauKhiQuet(dsPP, dsGhiChu) {
+    if (dsPP.length) await hienBangPaymentProcessing(dsPP);
+    if (dsGhiChu.length) await hienBangGhiChu(dsGhiChu);
   }
 
   function docTrangThaiPanel() {

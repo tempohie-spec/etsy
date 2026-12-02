@@ -2574,6 +2574,26 @@ bị 429 hoặc không xác định được mã shop → cả lượt quay lạ
 tiên đường dẫn `total` ngoài cùng nếu nó khớp số trên giao diện ở đơn đầu (tránh nhầm với 1 khoá `total` lồng cùng ra `0.00`),
 không khớp thì mới đi tìm. Số này đã gồm hoàn tiền/phí/thuế đúng như tab Earnings (vd đơn 4257504007: 34,46 − 5,71 = 28,75).
 
+## Ghi chú của đơn (Buyer note / Private note) xuất vào cột Personalization (v3.21)
+
+Khi quét ("Quét đơn" / "Quét đơn + Earnings"), ghi chú của đơn được thêm vào ô **Personalization**, **mỗi ghi chú 1 dòng riêng** (xuống dòng
+thật trong ô) và **có nhãn** để không lẫn với Personalization thật:
+
+```
+charmander                                  ← Personalization thật (nếu có)
+Buyer note: Please use DTF (Direct-to-Film) printing. Thanks!
+Private note: Chill Ash Saltwater
+```
+
+- **Nhận diện**: khối có `data-tooltip="Buyer note"` (ghi chú của khách) và `data-tooltip="Private note"` (ghi chú riêng của bạn), nội dung ở
+  `.flag-body` bên cạnh. Ghi chú nhiều dòng (vd `Chill⏎Ash⏎Saltwater`) được gộp thành 1 dòng, cách nhau 1 dấu cách.
+- **Đơn nhiều sản phẩm**: ghi chú thuộc cả đơn nên được thêm vào Personalization của **tất cả các dòng** của đơn đó.
+- **File Excel** giữ xuống dòng trong ô (muốn thấy rõ thì bật *Wrap text* cho cột). **Clipboard**: ô Personalization có xuống dòng được bọc
+  trong ngoặc kép nên khi dán (Ctrl+V) vào Google Sheets vẫn là **1 ô nhiều dòng**, không tách thành nhiều hàng.
+- **Thông báo**: sau khi xuất hiện bảng `N đơn có ghi chú` với từng dòng dạng `Mã đơn - Private note, Buyer note` (có nút 📋 Copy danh
+  sách / Đóng). Nếu có cả đơn Payment Processing thì bảng Payment Processing hiện trước, đóng xong mới hiện bảng ghi chú.
+- Lưu ý: vì ghi chú nằm chung trong cột Personalization nên các script/quy trình đọc cột này (vd gửi đơn lên Merchize/ZooTop) cũng sẽ thấy ghi chú.
+
 ## Đóng bảng "Order details" sau mỗi đơn
 
 Bảng "Order details" mà Etsy hiện ra khi bấm vào mã đơn là một **overlay nổi đè lên danh
