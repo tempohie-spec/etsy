@@ -1,6 +1,6 @@
 /**
  * Dashboard tiền Etsy - Google Apps Script
- * @version 1.3
+ * @version 1.4
  *
  * Dán toàn bộ file này vào Extensions > Apps Script của file Google Sheet ff (file có các tab account),
  * Lưu, rồi tải lại Sheet. Menu "Dashboard tiền" xuất hiện trên thanh menu.
@@ -16,7 +16,7 @@
  * "_DuLieuDashboard" (số liệu đã gộp theo tháng + account để Dashboard tính bằng công thức).
  */
 
-const PHIEN_BAN = '1.3';
+const PHIEN_BAN = '1.4';
 // Chỉ cần quyền ĐỌC Gmail. Project có appsscript.json khai báo "oauthScopes" thì phải thêm dòng này vào danh sách đó.
 const QUYEN_GMAIL = 'https://www.googleapis.com/auth/gmail.readonly';
 
@@ -125,6 +125,11 @@ function lamMoi_(docGmail) {
   if (docGmail) {
     try {
       const g = capNhatFundsTuGmail_(ss, cfg);
+      if (!g.soThread) {
+        thongBao.push(`Gmail${g.hopThu ? ' (' + g.hopThu + ')' : ''}: không tìm thấy email nào với câu: ${g.query}. ` +
+          'Script chỉ đọc được hộp thư của tài khoản Google đang mở Sheet: email báo tiền gửi về Gmail khác thì cần ' +
+          'tự động chuyển tiếp (forward) về hộp thư này.');
+      }
       thongBao.push(`Gmail: ${g.moi} khoản Funds mới` + (g.khongSo ? `, ${g.khongSo} email không đọc được số tiền` : '') +
         (g.thieuTiGia ? `, ${g.thieuTiGia} khoản chưa có tỉ giá (điền ô B5 tab "${TAB_CAI_DAT}" hoặc cột J tab "${TAB_FUNDS}")` : ''));
     } catch (e) {
@@ -313,9 +318,11 @@ function capNhatFundsTuGmail_(ss, cfg) {
 
   const moi = [];
   let khongSo = 0;
+  let soThread = 0;
   for (let start = 0; start < 5000; start += 100) {
     const threads = GmailApp.search(query, start, 100);
     if (!threads.length) break;
+    soThread += threads.length;
     GmailApp.getMessagesForThreads(threads).forEach((msgs) => msgs.forEach((m) => {
       const id = m.getId();
       if (daCo.has(id)) return;
@@ -344,7 +351,9 @@ function capNhatFundsTuGmail_(ss, cfg) {
   props.setProperty('funds_quet_toi', String(batDau));
   props.setProperty('funds_khoa_quet', cfg.khoaQuet);
   const thieuTiGia = moi.filter((r) => r[8] !== 'USD' && !r[9]).length;
-  return { moi: moi.length, khongSo, thieuTiGia };
+  let hopThu = '';
+  try { hopThu = Session.getEffectiveUser().getEmail(); } catch (e) { /* thiếu quyền xem email, bỏ qua */ }
+  return { moi: moi.length, khongSo, thieuTiGia, soThread, query, hopThu };
 }
 
 function timAccount_(hay, tabs) {
