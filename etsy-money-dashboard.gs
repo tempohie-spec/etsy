@@ -1,6 +1,6 @@
 /**
  * Dashboard tiền Etsy - Google Apps Script
- * @version 1.4
+ * @version 1.5
  *
  * Dán toàn bộ file này vào Extensions > Apps Script của file Google Sheet ff (file có các tab account),
  * Lưu, rồi tải lại Sheet. Menu "Dashboard tiền" xuất hiện trên thanh menu.
@@ -16,7 +16,7 @@
  * "_DuLieuDashboard" (số liệu đã gộp theo tháng + account để Dashboard tính bằng công thức).
  */
 
-const PHIEN_BAN = '1.4';
+const PHIEN_BAN = '1.5';
 // Chỉ cần quyền ĐỌC Gmail. Project có appsscript.json khai báo "oauthScopes" thì phải thêm dòng này vào danh sách đó.
 const QUYEN_GMAIL = 'https://www.googleapis.com/auth/gmail.readonly';
 
@@ -47,7 +47,8 @@ const MA_DON_RE = /^\d{6,}[a-z]*$/i;
 
 const MAC_DINH = {
   // Email Etsy: "Your funds of ₫9,608,870 VND are on the way!" (gửi từ support@etsy.com).
-  query: 'from:support@etsy.com subject:(funds "on the way")',
+  // Không lọc người gửi để lấy cả email chuyển tiếp (FW:). Email FW trùng khoản đã có thì tự bỏ.
+  query: 'subject:(funds "on the way")',
   tuNgay: '01/01/2026'
 };
 
@@ -66,6 +67,7 @@ function onOpen() {
     .addItem('Làm mới tất cả (đơn + Funds từ Gmail)', 'menuLamMoiTatCa')
     .addItem('Chỉ làm mới số liệu đơn (không đọc Gmail)', 'menuLamMoiDon')
     .addSeparator()
+    .addItem('Quét lại Gmail từ đầu', 'menuQuetLaiGmail')
     .addItem('Bật tự làm mới mỗi giờ', 'batTuLamMoi')
     .addItem('Tắt tự làm mới', 'tatTuLamMoi')
     .addToUi();
@@ -74,6 +76,14 @@ function onOpen() {
 function menuLamMoiTatCa() {
   // Màn hình cấp quyền của Google cho bỏ tích từng quyền: thiếu quyền Gmail thì hỏi lại ngay.
   hoiQuyenGmail_();
+  const kq = lamMoi_(true);
+  SpreadsheetApp.getUi().alert(kq);
+}
+
+// Xoá mốc quét Gmail rồi làm mới: đọc lại mọi email từ ngày ở ô B4 (không ghi trùng).
+function menuQuetLaiGmail() {
+  hoiQuyenGmail_();
+  PropertiesService.getUserProperties().deleteProperty('funds_moc');
   const kq = lamMoi_(true);
   SpreadsheetApp.getUi().alert(kq);
 }
@@ -130,7 +140,7 @@ function lamMoi_(docGmail) {
           'Script chỉ đọc được hộp thư của tài khoản Google đang mở Sheet: email báo tiền gửi về Gmail khác thì cần ' +
           'tự động chuyển tiếp (forward) về hộp thư này.');
       }
-      thongBao.push(`Gmail: ${g.moi} khoản Funds mới` + (g.khongSo ? `, ${g.khongSo} email không đọc được số tiền` : '') +
+      thongBao.push(`Gmail: ${g.moi} khoản Funds mới` + (g.trung ? `, bỏ ${g.trung} email trùng khoản đã có (FW)` : '') + (g.khongSo ? `, ${g.khongSo} email không đọc được số tiền` : '') +
         (g.thieuTiGia ? `, ${g.thieuTiGia} khoản chưa có tỉ giá (điền ô B5 tab "${TAB_CAI_DAT}" hoặc cột J tab "${TAB_FUNDS}")` : ''));
     } catch (e) {
       thongBao.push(/permission|quyền/i.test(e.message)
@@ -304,13 +314,19 @@ function docFunds_(ss, lay) {
 function capNhatFundsTuGmail_(ss, cfg) {
   const sh = layTabFunds_(ss);
   const last = sh.getLastRow();
-  const daCo = new Set(last >= 2 ? sh.getRange(2, 7, last - 1, 1).getValues().map((r) => String(r[0])) : []);
+  const cu = last >= 2 ? sh.getRange(2, 1, last - 1, 10).getValues() : [];
+  const daCo = new Set(cu.map((r) => String(r[6])));
+  // Khoản đã có (để bỏ email FW trùng): account + tiền tệ + số tiền, cách nhau tối đa 3 ngày.
+  const khoan = cu.filter((r) => r[7] !== '' && r[0] instanceof Date)
+    .map((r) => ({ acc: String(r[1]), te: String(r[8]), so: Number(r[7]), t: r[0].getTime() }));
+  const trungKhoan = (k) => khoan.some((x) => x.acc === k.acc && x.te === k.te && Math.abs(x.so - k.so) < 0.005 &&
+    Math.abs(x.t - k.t) <= 3 * 864e5);
 
-  // Chỉ đọc lại 3 ngày trước lần quét gần nhất (không ghi trùng nhờ Message ID).
-  const props = PropertiesService.getDocumentProperties();
-  // Đổi câu tìm kiếm hoặc ngày bắt đầu thì quét lại từ đầu.
-  if (props.getProperty('funds_khoa_quet') !== cfg.khoaQuet) props.deleteProperty('funds_quet_toi');
-  const lanTruoc = Number(props.getProperty('funds_quet_toi') || 0);
+  // Chỉ đọc lại 3 ngày trước lần quét gần nhất (không ghi trùng nhờ Message ID). Mốc lưu riêng theo từng tài khoản
+  // Google (mỗi người đọc Gmail của chính mình) và theo câu tìm kiếm + ngày bắt đầu: đổi 1 trong 2 thì quét lại từ đầu.
+  const props = PropertiesService.getUserProperties();
+  const moc = JSON.parse(props.getProperty('funds_moc') || '{}');
+  const lanTruoc = moc.khoa === cfg.khoaQuet ? Number(moc.t || 0) : 0;
   let tu = cfg.tuNgay ? cfg.tuNgay.getTime() : 0;
   if (lanTruoc) tu = Math.max(tu, lanTruoc - 3 * 864e5);
   const query = cfg.query + (tu ? ' after:' + Utilities.formatDate(new Date(tu), TZ, 'yyyy/MM/dd') : '');
@@ -319,6 +335,7 @@ function capNhatFundsTuGmail_(ss, cfg) {
   const moi = [];
   let khongSo = 0;
   let soThread = 0;
+  let trung = 0;
   for (let start = 0; start < 5000; start += 100) {
     const threads = GmailApp.search(query, start, 100);
     if (!threads.length) break;
@@ -332,8 +349,11 @@ function capNhatFundsTuGmail_(ss, cfg) {
       const tien = timSoTienVaTe_(tieuDe) || timSoTienVaTe_(noiDung);
       if (!tien) { khongSo++; return; }
       const nguoiNhan = [m.getTo(), m.getCc()].filter(Boolean).join(', ');
-      const hay = [nguoiNhan, m.getFrom(), tieuDe, noiDung].join('\n').toLowerCase();
-      moi.push([m.getDate(), timAccount_(hay, cfg.tabs), '', '', tieuDe, nguoiNhan, id, tien.so, tien.te,
+      const goc = [nguoiNhan, m.getFrom(), tieuDe, noiDung].join('\n');
+      const k = { acc: timAccount_(goc, cfg.tabs), te: tien.te, so: tien.so, t: m.getDate().getTime() };
+      if (trungKhoan(k)) { trung++; return; }
+      khoan.push(k);
+      moi.push([m.getDate(), k.acc, '', '', tieuDe, nguoiNhan, id, tien.so, tien.te,
         tien.te === 'USD' ? '' : (tien.te === 'VND' && cfg.tiGia) || '']);
     }));
     if (threads.length < 100) break;
@@ -348,23 +368,25 @@ function capNhatFundsTuGmail_(ss, cfg) {
     });
     sh.getRange(dau, 1, moi.length, FUNDS_HEADER.length).setValues(moi);
   }
-  props.setProperty('funds_quet_toi', String(batDau));
-  props.setProperty('funds_khoa_quet', cfg.khoaQuet);
+  props.setProperty('funds_moc', JSON.stringify({ khoa: cfg.khoaQuet, t: batDau }));
   const thieuTiGia = moi.filter((r) => r[8] !== 'USD' && !r[9]).length;
   let hopThu = '';
   try { hopThu = Session.getEffectiveUser().getEmail(); } catch (e) { /* thiếu quyền xem email, bỏ qua */ }
-  return { moi: moi.length, khongSo, thieuTiGia, soThread, query, hopThu };
+  return { moi: moi.length, khongSo, thieuTiGia, soThread, query, hopThu, trung };
 }
 
-function timAccount_(hay, tabs) {
+function timAccount_(goc, tabs) {
+  const hay = goc.toLowerCase();
   for (const t of tabs) {
     if (t.tuKhoa.some((k) => hay.includes(k))) return t.ten;
   }
-  // Email Etsy ghi "Shop OlavenStore: View Balance" -> tab có tên chứa "olavenstore".
-  const shop = (hay.match(/\bshop\s+([a-z0-9]{3,})/) || [])[1];
-  if (shop) {
+  // Email Etsy ghi "Your funds for your shop OlavenStore" / "Shop OlavenStore: View Balance" -> tab có tên chứa
+  // "olavenstore". Shop không có tab thì dùng luôn tên shop làm Account.
+  const m = goc.match(/your shop\s+([A-Za-z0-9]{3,})/i) || goc.match(/\bshop\s+([A-Za-z0-9]{3,})\s*:/i);
+  if (m) {
+    const shop = m[1].toLowerCase();
     const t = tabs.find((x) => x.ten.toLowerCase().includes(shop) || x.tab.toLowerCase().includes(shop));
-    if (t) return t.ten;
+    return t ? t.ten : m[1];
   }
   return tabs.length === 1 ? tabs[0].ten : CHUA_RO;
 }
