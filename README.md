@@ -3194,7 +3194,7 @@ Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
 | Base Cost (tiền fulfill) | Cột Y của các tab account |
 | Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
 
-- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.2)
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.3)
 - Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
   nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
 
@@ -3242,3 +3242,14 @@ các quyền trong danh sách đó, nên báo `Specified permissions are not suf
 mở `appsscript.json`, thêm `"https://www.googleapis.com/auth/gmail.readonly"` vào mảng `oauthScopes` (chỉ quyền đọc Gmail),
 Lưu, chọn hàm `capQuyenGmail` → **Chạy** → cho phép. Từ v1.2 script dùng quyền `gmail.readonly` thay vì `mail.google.com`
 và không còn báo lỗi `requireScopes` khi manifest chưa có quyền này.
+
+## Funds bằng VND, tự nhận shop (v1.3)
+
+- Email Etsy báo tiền có dạng `Your funds of ₫9,608,870 VND are on the way!` (từ `support@etsy.com`). Câu tìm kiếm mặc định
+  đổi thành `from:support@etsy.com subject:(funds "on the way")`. Gmail tìm cụm trong ngoặc kép phải liền nhau, nên câu
+  `"Your funds of VND are on the way!"` không khớp (ở giữa còn số tiền).
+- Đọc được số tiền VND (`₫9,608,870 VND`, `9.608.870 VND`). Tab `Funds` thêm cột H Số tiền gốc, I Tiền tệ, J Tỉ giá;
+  cột C (USD) = H / J. Tỉ giá lấy từ ô B5 tab `Cài đặt Dashboard` (mặc định `GOOGLEFINANCE("CURRENCY:USDVND")`, tỉ giá
+  hiện tại, gõ số cố định cũng được). Sửa cột J của từng dòng nếu muốn đúng tỉ giá ngày nhận.
+- Tự nhận account theo dòng `Shop OlavenStore` trong email (tab có tên chứa `OlavenStore`), không cần điền từ khoá.
+- Đổi câu tìm kiếm hoặc ngày bắt đầu thì lần làm mới sau quét lại Gmail từ đầu.
