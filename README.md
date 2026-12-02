@@ -3198,7 +3198,7 @@ Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
 | Base Cost (tiền fulfill) | Cột Y của các tab account |
 | Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
 
-- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.6)
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.7)
 - Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
   nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
 
@@ -3282,3 +3282,17 @@ Từ v1.4, khi không tìm thấy email nào, thông báo in ra câu tìm kiếm
 Số đơn, Earnings, Base Cost (và các cột Lãi tính từ đó) chỉ tính những đơn có **cả** ô X (Earnings) và ô Y (Base Cost).
 Đơn thiếu 1 trong 2 không cộng vào, chỉ đếm ở 2 cột **Đơn thiếu Earnings** / **Đơn thiếu Base Cost** của bảng theo account.
 Funds không đổi (vẫn tính mọi khoản).
+
+## Tiền tệ theo email Funds + thống kê nhà cung cấp fulfill (v1.7)
+
+- **Tiền tệ theo account:** mỗi account dùng loại tiền của email Funds (vd OlavenStore nhận VND, NewdesignPuertoRico nhận USD).
+  Funds hiện đúng số tiền trong email; Earnings, Base Cost (USD) quy ra VND theo tỉ giá ô B5 tab `Cài đặt Dashboard`.
+  Muốn ép loại tiền thì điền `USD`/`VND` ở cột E (Tiền tệ hiển thị) của tab `Cài đặt Dashboard`.
+- Dashboard thêm ô **Đơn vị tiền** (I4): `Theo account` (mặc định: theo account đang chọn, chọn Tất cả thì USD), `USD`, `VND`.
+  Ô J4 hiện đơn vị đang dùng, tiêu đề cột ghi kèm đơn vị. Bảng theo account: mỗi dòng theo tiền tệ của account đó
+  (có cột Tiền tệ, bỏ dòng Tổng vì khác loại tiền).
+- **Thống kê nhà cung cấp fulfill** theo cột AC của đơn: ZooTop, Merchize (gồm cả các dòng Worker ghi `Lỗi địa chỉ`,
+  `Cần xử lý`, `Đã xử lý request`), Teb, Cũ, Khác, trống = Chưa rõ. Bảng **Theo nhà cung cấp** (lọc theo Năm, Account):
+  Đơn, % số đơn, Earnings, Base Cost, Lãi ước tính, **Lãi TB / đơn**, **Base Cost TB / đơn**, **Biên lãi** (Lãi / Earnings),
+  kèm biểu đồ tròn số đơn và biểu đồ cột lãi / base cost trung bình mỗi đơn.
+- Thẻ tổng thêm **Lãi TB / đơn** và **Biên lãi ước tính**.
