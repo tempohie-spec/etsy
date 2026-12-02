@@ -3198,7 +3198,7 @@ Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
 | Base Cost (tiền fulfill) | Cột Y của các tab account |
 | Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
 
-- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.8)
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.9)
 - Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
   nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
 
@@ -3308,3 +3308,8 @@ Tab `Cài đặt Dashboard`:
 - Tab `Funds`: cột J đổi thành **Tỉ giá riêng (trống = tỉ giá Etsy)**. Các tỉ giá Google Finance do bản cũ tự điền vào cột J
   được xoá 1 lần khi cập nhật, cột C tính lại theo tỉ giá Etsy. Muốn 1 khoản dùng tỉ giá khác thì điền vào cột J của dòng đó.
 - `_DuLieuDashboard` thêm cột K Earnings VND, L Base Cost VND (đã quy đổi sẵn theo tỉ giá trên).
+
+## Ẩn tháng bằng 0 (v1.9)
+
+Bảng **Theo tháng** chỉ hiện tháng có số liệu với Account đang chọn (có đơn đủ Earnings + Base Cost hoặc có Funds).
+Tháng chỉ có số liệu ở account khác, hoặc chỉ có đơn thiếu số liệu, không hiện nữa (kể cả dòng "Chưa có ngày").
