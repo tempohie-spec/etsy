@@ -3199,7 +3199,7 @@ Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
 | Base Cost (tiền fulfill) | Cột Y của các tab account |
 | Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
 
-- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.9)
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v2.0) + [`etsy-money-dashboard-ui.html`](etsy-money-dashboard-ui.html) (giao diện)
 - Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
   nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
 
@@ -3314,3 +3314,19 @@ Tab `Cài đặt Dashboard`:
 
 Bảng **Theo tháng** chỉ hiện tháng có số liệu với Account đang chọn (có đơn đủ Earnings + Base Cost hoặc có Funds).
 Tháng chỉ có số liệu ở account khác, hoặc chỉ có đơn thiếu số liệu, không hiện nữa (kể cả dòng "Chưa có ngày").
+
+## Giao diện Dashboard mới (v2.0)
+
+Menu **Dashboard tiền → Mở giao diện Dashboard** mở cửa sổ giao diện tối (dark), cùng số liệu với tab `Dashboard`:
+
+- Đầu trang: 3 tab **Tổng quan / Theo tháng / Nhà cung cấp & Account**, nút **i** (cách tính), **Làm mới số liệu**
+  (đọc lại tab đơn + Gmail, giống menu Làm mới tất cả), **Đặt lại** (bộ lọc về mặc định).
+- Bộ lọc **Năm, Account, Đơn vị tiền** (giống tab Dashboard, ban đầu lấy theo ô B4/E4/I4 của tab Dashboard).
+- Tổng quan: 5 thẻ Earnings, Base Cost, Lãi ước tính, Số đơn, Funds (kèm Earnings TB / đơn, Base Cost / Earnings,
+  Biên lãi, Lãi TB / đơn, Lãi thực); biểu đồ xu hướng theo tháng (cột Earnings, đổi được sang Funds / Lãi / Base Cost, đường
+  biên lãi); **Cấu trúc lợi nhuận** (Earnings → trừ Base Cost → Lãi ước tính → chênh lệch Funds → Lãi thực); biểu đồ theo
+  account và theo nhà cung cấp (đường biên lãi so với biên lãi chung).
+- Theo tháng: bảng đủ cột kèm dòng Tổng. Nhà cung cấp & Account: 2 bảng như tab Dashboard (account tô đỏ đơn thiếu số liệu).
+
+Cài đặt (1 lần): trong Apps Script bấm **+ → HTML**, đặt tên đúng `DashboardUI`, xoá nội dung mẫu, dán toàn bộ
+`etsy-money-dashboard-ui.html` → Lưu. Biểu đồ dùng Chart.js tải từ cdnjs nên máy cần có mạng.

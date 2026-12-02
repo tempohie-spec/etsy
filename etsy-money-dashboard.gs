@@ -1,6 +1,6 @@
 /**
  * Dashboard tiền Etsy - Google Apps Script
- * @version 1.9
+ * @version 2.0
  *
  * Dán toàn bộ file này vào Extensions > Apps Script của file Google Sheet ff (file có các tab account),
  * Lưu, rồi tải lại Sheet. Menu "Dashboard tiền" xuất hiện trên thanh menu.
@@ -16,7 +16,9 @@
  * "_DuLieuDashboard" (số liệu đã gộp theo tháng + account để Dashboard tính bằng công thức).
  */
 
-const PHIEN_BAN = '1.9';
+const PHIEN_BAN = '2.0';
+// File HTML giao diện (etsy-money-dashboard-ui.html) trong project Apps Script phải đặt tên đúng như sau.
+const TEN_FILE_GIAO_DIEN = 'DashboardUI';
 // Chỉ cần quyền ĐỌC Gmail. Project có appsscript.json khai báo "oauthScopes" thì phải thêm dòng này vào danh sách đó.
 const QUYEN_GMAIL = 'https://www.googleapis.com/auth/gmail.readonly';
 
@@ -68,6 +70,8 @@ let TZ = 'Asia/Ho_Chi_Minh';
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Dashboard tiền')
+    .addItem('Mở giao diện Dashboard', 'moGiaoDien')
+    .addSeparator()
     .addItem('Làm mới tất cả (đơn + Funds từ Gmail)', 'menuLamMoiTatCa')
     .addItem('Chỉ làm mới số liệu đơn (không đọc Gmail)', 'menuLamMoiDon')
     .addSeparator()
@@ -202,6 +206,8 @@ function lamMoi_(docGmail) {
   const info = ghiDuLieu_(ss, dong, accTe, nccs);
   veDashboard_(ss, info, accTe, nccs);
 
+  PropertiesService.getDocumentProperties().setProperty('dashboard_cap_nhat',
+    Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'));
   return 'Đã làm mới Dashboard.\n' + thongBao.join('\n');
 }
 
@@ -795,4 +801,47 @@ function veDashboard_(ss, info, accTe, nccs) {
 
 function dinhDangHeader_(range) {
   range.setFontWeight('bold').setFontColor('#ffffff').setBackground('#1a73e8').setWrap(true).setVerticalAlignment('middle');
+}
+
+// ===================== GIAO DIỆN HTML =====================
+
+function moGiaoDien() {
+  const html = HtmlService.createHtmlOutputFromFile(TEN_FILE_GIAO_DIEN).setWidth(1440).setHeight(900);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Dashboard tiền Etsy');
+}
+
+// Số liệu cho giao diện: đọc tab _DuLieuDashboard (chưa có thì làm mới số liệu đơn trước).
+function layDuLieuGiaoDien() {
+  const ss = SpreadsheetApp.getActive();
+  TZ = ss.getSpreadsheetTimeZone() || TZ;
+  let sh = ss.getSheetByName(TAB_DU_LIEU);
+  if (!sh) {
+    lamMoi_(false);
+    sh = ss.getSheetByName(TAB_DU_LIEU);
+  }
+  const v = sh.getDataRange().getValues();
+  const so = (x) => (typeof x === 'number' && isFinite(x) ? x : 0);
+  const rows = [];
+  const accTe = {};
+  const nccs = [];
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i];
+    if (String(r[0]).trim()) {
+      rows.push({ thang: String(r[0]), acc: String(r[1]), ncc: String(r[2]), don: so(r[3]), eUsd: so(r[4]), cUsd: so(r[5]),
+        fUsd: so(r[6]), fVnd: so(r[7]), tE: so(r[8]), tC: so(r[9]), eVnd: so(r[10]), cVnd: so(r[11]) });
+    }
+    if (r.length > 16 && String(r[15]).trim()) accTe[String(r[15])] = String(r[16]) === 'VND' ? 'VND' : 'USD';
+    if (r.length > 18 && String(r[18]).trim()) nccs.push(String(r[18]));
+  }
+  // Bộ lọc ban đầu lấy theo tab Dashboard.
+  const dash = ss.getSheetByName(TAB_DASH);
+  const loc = dash ? { nam: String(dash.getRange('B4').getValue()), acc: String(dash.getRange('E4').getValue()),
+    dv: String(dash.getRange('I4').getValue()) } : {};
+  return { rows, accTe, nccs, loc, phienBan: PHIEN_BAN,
+    capNhat: PropertiesService.getDocumentProperties().getProperty('dashboard_cap_nhat') || '' };
+}
+
+function lamMoiTuGiaoDien() {
+  const thongBao = lamMoi_(true);
+  return { thongBao, duLieu: layDuLieuGiaoDien() };
 }
