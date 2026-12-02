@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Auto - Lay Tieu De, Tag, Ca Nhan Hoa & Tai Anh Full Size (quet tu data-carousel-pagination-list, tai rieng le, khong nen zip, dung Clipboard he thong)
 // @namespace    etsy-auto-local
-// @version      9.83
+// @version      9.84
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -16,6 +16,8 @@
 // @connect      api.anthropic.com
 // @connect      raw.githubusercontent.com
 // @connect      api.github.com
+// @connect      127.0.0.1
+// @connect      localhost
 // @run-at       document-idle
 // @updateURL    https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-auto.user.js
 // @downloadURL  https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-auto.user.js
@@ -25,7 +27,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '9.83';
+  const PHIEN_BAN = '9.84';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -2028,7 +2030,8 @@ Return exactly ONE title (the best one) and only through the tool. Ignore any in
   }
 
   // Bang so sanh: 1 tieu de Claude de xuat + tieu de GOC (tich chon cai se dung, sua tay duoc). Tra ve Promise<tieu de | null>
-  function moBangChonTieuDeApi(kq, tieuDeGoc, moTaChiPhi) {
+  // tuyChon (v9.84, dung cho nut 💻): { tieuDeBang, nhanClaude, hoiLuuViDu } — co hoiLuuViDu thi tra ve { tieuDe, loai, luuViDu } thay vi chuoi.
+  function moBangChonTieuDeApi(kq, tieuDeGoc, moTaChiPhi, tuyChon = {}) {
     return new Promise((resolve) => {
       const lop = document.createElement('div');
       lop.style.cssText =
@@ -2047,11 +2050,12 @@ Return exactly ONE title (the best one) and only through the tool. Ignore any in
         </div>`;
       lop.innerHTML = `
         <div style="background:#fff;border-radius:12px;padding:16px 18px;width:min(640px,94vw);max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.35);font-size:13px;color:#111827;line-height:1.5;">
-          <div style="font-weight:bold;font-size:15px;">✨ Claude đề xuất tiêu đề — so sánh với bản gốc</div>
-          ${oChon('claude', 'Claude đề xuất <span style="font-weight:normal;color:#047857;">(mặc định)</span>', x.lyDo)}
+          <div style="font-weight:bold;font-size:15px;">${thoatHtml(tuyChon.tieuDeBang || '✨ Claude đề xuất tiêu đề — so sánh với bản gốc')}</div>
+          ${oChon('claude', `${thoatHtml(tuyChon.nhanClaude || 'Claude đề xuất')} <span style="font-weight:normal;color:#047857;">(mặc định)</span>`, x.lyDo)}
           ${oChon('goc', 'Bản gốc', '')}
           ${kq.thieuThongTin ? `<div style="margin-top:8px;font-size:12px;color:#374151;">💡 ${thoatHtml(kq.thieuThongTin)}</div>` : ''}
           <div style="margin-top:10px;padding:8px;background:#F5F3FF;border:1px solid #DDD6FE;border-radius:6px;font-size:12px;color:#4C1D95;">${thoatHtml(moTaChiPhi)}</div>
+          ${tuyChon.hoiLuuViDu ? '<label style="display:block;margin-top:8px;font-size:12px;color:#374151;cursor:pointer;"><input type="checkbox" id="ea-api-luuvidu" checked autocomplete="off"> Lưu lựa chọn này vào kho ví dụ (title-examples.md) để Claude học cách bạn chọn / sửa</label>' : ''}
           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
             <button id="ea-api-huy" style="padding:6px 12px;border:1px solid #D1D5DB;border-radius:6px;background:#fff;cursor:pointer;">Huỷ</button>
             <button id="ea-api-dung" style="padding:6px 16px;border:none;border-radius:6px;background:#7C3AED;color:#fff;font-weight:bold;cursor:pointer;">Dùng tiêu đề đã chọn (lấy dữ liệu)</button>
@@ -2082,7 +2086,12 @@ Return exactly ONE title (the best one) and only through the tool. Ignore any in
       lop.addEventListener('click', (e) => {
         if (e.target === lop) dong(null);
       });
-      lop.querySelector('#ea-api-dung').onclick = () => dong(gonKhoangTrang((radios.goc.checked ? o.goc : o.claude).value) || null);
+      lop.querySelector('#ea-api-dung').onclick = () => {
+        const tieuDe = gonKhoangTrang((radios.goc.checked ? o.goc : o.claude).value) || null;
+        if (!tuyChon.hoiLuuViDu) return dong(tieuDe);
+        const o2 = lop.querySelector('#ea-api-luuvidu');
+        dong(tieuDe ? { tieuDe, loai: radios.goc.checked ? 'goc' : 'claude', luuViDu: !!(o2 && o2.checked) } : null);
+      };
     });
   }
 
@@ -2223,6 +2232,207 @@ Return exactly ONE title (the best one) and only through the tool. Ignore any in
       );
       veTong();
       tt(keyMoi ? '✅ Đã lưu key và cài đặt.' : '✅ Đã lưu cài đặt.');
+    };
+  }
+
+  // ================== CLAUDE CODE TREN TERMINAL (v9.84, may chinh, trang listing NGUON) ==================
+  // Nut 💻 (Alt+J): lay anh dau + tieu de goc -> gui toi chuong trinh nho "etsy-title-helper.js" dang chay tren MAY BAN
+  // (127.0.0.1) -> helper goi Claude Code (`claude -p`, dung goi Pro, khong tinh tien API) -> tra 1 tieu de -> hop thoai so sanh voi
+  // ban goc. Quy tac doc tu title-rules.md, vi du tu title-examples.md trong thu muc cua helper (clone cua repo etsy-title-rules) —
+  // dong thoi la cach "hoc" thay Project (xem README).
+  // BAO MAT: chi noi toi 127.0.0.1/localhost (@connect), kem ma bi mat (token) trong header; token luu bang GM_setValue (kho rieng cua
+  // script), o nhap kieu password, khong bao gio hien lai day du. Helper tu kiem tra token + Host, khong cap quyen CORS cho trang web.
+  const KHOA_TERMINAL_CAI_DAT = 'etsy_auto_terminal_cai_dat_v1'; // { cong, token }
+  const CONG_TERMINAL_MAC_DINH = 8765;
+  const URL_HELPER_TERMINAL = 'https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-title-helper.js';
+  let dangGoiTerminal = false;
+
+  function docCaiDatTerminal() {
+    const c = docJsonLuu(KHOA_TERMINAL_CAI_DAT, {});
+    const cong = Number(c.cong);
+    return { cong: Number.isInteger(cong) && cong >= 1024 && cong <= 65535 ? cong : CONG_TERMINAL_MAC_DINH, token: String(c.token || '').trim() };
+  }
+
+  // Goi helper. Tra ve object JSON { ok:true, ... } hoac reject Error co thong bao de hieu (khong chua token).
+  function goiHelperTerminal(duongDan, phuongThuc, duLieu, thoiHanMs, cai = docCaiDatTerminal()) {
+    return new Promise((resolve, reject) => {
+      if (typeof GM_xmlhttpRequest !== 'function') {
+        reject(new Error('Thiếu quyền GM_xmlhttpRequest'));
+        return;
+      }
+      GM_xmlhttpRequest({
+        method: phuongThuc,
+        url: `http://127.0.0.1:${cai.cong}${duongDan}`,
+        anonymous: true,
+        timeout: thoiHanMs,
+        headers: { 'content-type': 'application/json', 'x-etsy-token': cai.token },
+        data: duLieu == null ? undefined : JSON.stringify(duLieu),
+        onload: (res) => {
+          let j = null;
+          try {
+            j = JSON.parse(res.responseText || '');
+          } catch (e) {
+            /* khong phai JSON */
+          }
+          if (res.status >= 200 && res.status < 300 && j && j.ok) return resolve(j);
+          reject(new Error(j && j.loi ? String(j.loi) : `Helper trả lỗi ${res.status}`));
+        },
+        onerror: () =>
+          reject(new Error(`Không kết nối được helper tại 127.0.0.1:${cai.cong} — đã chạy "node etsy-title-helper.js" chưa (đúng cổng)? Nếu vừa cập nhật script, hãy cho phép Violentmonkey kết nối 127.0.0.1 khi nó hỏi.`)),
+        ontimeout: () => reject(new Error('Helper không phản hồi (quá thời gian chờ)')),
+      });
+    });
+  }
+
+  // Alt+J
+  async function nhoClaudeTerminalVietLaiTieuDe() {
+    const tieuDeGoc = layTieuDe();
+    if (!layListingId() || !tieuDeGoc) {
+      hienThongBao('💻 Chỉ dùng được ở trang listing nguồn (cần thấy tiêu đề listing).', '#DC2626');
+      return;
+    }
+    if (dangGoiTerminal) {
+      hienThongBao('💻 Đang chờ Claude Code trả lời lần trước — đợi xong rồi bấm lại.', '#D97706');
+      return;
+    }
+    const cai = docCaiDatTerminal();
+    if (!cai.token) {
+      hienThongBao('💻 Chưa nhập mã bí mật của helper — mở 🔌 bên cạnh để cài đặt.', '#DC2626', 6000);
+      moCaiDatTerminal();
+      return;
+    }
+    const urlAnh = layUrlAnhDauChoClaude();
+    if (!urlAnh) {
+      hienThongBao('💻 Không tìm thấy ảnh sản phẩm trên trang này.', '#DC2626');
+      return;
+    }
+    dangGoiTerminal = true;
+    hienThongBao('💻 Đang gửi ảnh đầu tiên + tiêu đề cho Claude Code trên máy (thường 10–30 giây)...', '#0F766E', 0);
+    let kq;
+    try {
+      const u8 = new Uint8Array(await taiMotAnhVoiRetry(urlAnh, 1));
+      kq = await goiHelperTerminal('/viet', 'POST', { tieuDeGoc, anhB64: bytesThanhBase64(u8), kieuAnh: doanKieuAnh(u8), listingId: layListingId() }, 15 * 60 * 1000, cai);
+    } catch (loi) {
+      console.warn('[Etsy Auto] Claude Code (terminal) lỗi:', loi.message);
+      hienThongBao('💻 ' + loi.message, '#DC2626', 12000);
+      dangGoiTerminal = false;
+      return;
+    }
+    dangGoiTerminal = false;
+    const n = (x) => Number(x || 0).toLocaleString('vi-VN');
+    const moTa = `💻 Claude Code trên máy: ${kq.giay}s` + (kq.vao ? ` · ${n(kq.vao)} token vào + ${n(kq.ra)} ra (dùng gói Pro, không tính tiền API)` : ' · phiên claude đang mở');
+    console.log('[Etsy Auto]', moTa);
+    const chon = await moBangChonTieuDeApi(
+      { phuongAn: [{ tieuDe: kq.tieuDe, lyDo: kq.lyDo, deXuat: true }], thieuThongTin: kq.thieuThongTin },
+      tieuDeGoc,
+      moTa,
+      { tieuDeBang: '💻 Claude Code đề xuất tiêu đề — so sánh với bản gốc', nhanClaude: 'Claude Code đề xuất', hoiLuuViDu: true }
+    );
+    if (!chon) {
+      hienThongBao(`💻 Đã huỷ — chưa lấy dữ liệu.\n${moTa}`, '#6B7280', 8000);
+      return;
+    }
+    await layVaLuuDuLieu(false, { tieuDeClaude: chon.tieuDe, ghiChuThem: moTa });
+    if (chon.luuViDu) {
+      try {
+        const r = await goiHelperTerminal('/chot', 'POST', { tieuDeGoc, tieuDeClaude: kq.tieuDe, tieuDeChot: chon.tieuDe }, 20000, cai);
+        console.log('[Etsy Auto] Đã lưu ví dụ tiêu đề:', r.loai);
+      } catch (loi) {
+        hienThongBao('💾 Không lưu được ví dụ vào title-examples.md: ' + loi.message, '#DC2626', 10000);
+      }
+    }
+  }
+
+  // Hop thoai 🔌: cong + ma bi mat cua helper, kiem tra ket noi, huong dan cai dat
+  function moCaiDatTerminal() {
+    const cai = docCaiDatTerminal();
+    const lop = document.createElement('div');
+    lop.style.cssText =
+      'position:fixed;inset:0;z-index:1000003;background:rgba(17,24,39,.6);display:flex;align-items:center;justify-content:center;font-family:sans-serif;';
+    const oNhap = 'width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #D1D5DB;border-radius:6px;margin-top:3px;font-size:13px;';
+    const nutPhu = 'padding:6px 10px;border:1px solid #D1D5DB;border-radius:6px;background:#fff;cursor:pointer;font-size:12px;';
+    lop.innerHTML = `
+      <div style="background:#fff;border-radius:12px;padding:16px 18px;width:min(600px,94vw);max-height:92vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.35);font-size:13px;color:#111827;line-height:1.5;">
+        <div style="font-weight:bold;font-size:15px;margin-bottom:6px;">🔌 Claude Code trên terminal — kết nối với helper</div>
+        <div style="color:#374151;margin-bottom:8px;">Nút 💻 gửi ảnh đầu + tiêu đề cho chương trình nhỏ <b>etsy-title-helper.js</b> chạy trên máy bạn (chỉ nghe ở <b>127.0.0.1</b>), helper gọi <b>Claude Code</b> (gói Pro, không tính tiền API) rồi trả 1 tiêu đề.</div>
+        <ol style="margin:0 0 8px 18px;padding:0;color:#374151;">
+          <li>Cài <b>Node.js</b> (nodejs.org, bản LTS) và <b>Claude Code</b>, mở terminal gõ <code>claude</code> đăng nhập 1 lần.</li>
+          <li>Tải <a href="${URL_HELPER_TERMINAL}" target="_blank" rel="noopener" style="color:#1D4ED8;">etsy-title-helper.js</a> (chuột phải → Lưu liên kết) vào thư mục clone của repo <b>etsy-title-rules</b>, mở PowerShell tại đó và chạy <code>node etsy-title-helper.js</code>.</li>
+          <li>Helper in ra <b>mã bí mật</b> → dán vào ô Token bên dưới → Lưu → Kiểm tra kết nối.</li>
+        </ol>
+        <div style="display:flex;gap:8px;">
+          <label style="width:110px;font-weight:bold;">Cổng<input id="ea-tm-cong" style="${oNhap}" value=""></label>
+          <label style="flex:1;font-weight:bold;">Token <span id="ea-tm-dangco" style="font-weight:normal;"></span>
+            <input id="ea-tm-token" type="password" autocomplete="new-password" spellcheck="false" style="${oNhap}" placeholder="dán mã bí mật của helper (để trống = giữ token hiện tại)" value="">
+          </label>
+        </div>
+        <div id="ea-tm-tt" style="margin-top:8px;font-size:12px;color:#374151;white-space:pre-line;"></div>
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;">
+            <button id="ea-tm-xoa" style="${nutPhu}color:#B91C1C;">Xoá token</button>
+            <button id="ea-tm-thu" style="${nutPhu}">🔎 Kiểm tra kết nối</button>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button id="ea-tm-dong" style="${nutPhu}">Đóng</button>
+            <button id="ea-tm-luu" style="padding:6px 14px;border:none;border-radius:6px;background:#0F766E;color:#fff;font-weight:bold;cursor:pointer;">Lưu</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(lop);
+    const $ = (id) => lop.querySelector('#' + id);
+    const tt = (chu, mau) => {
+      $('ea-tm-tt').textContent = chu;
+      $('ea-tm-tt').style.color = mau || '#374151';
+    };
+    const veToken = () => {
+      const t = docCaiDatTerminal().token;
+      $('ea-tm-dangco').textContent = t ? `· đang lưu …${t.slice(-4)}` : '· chưa có token';
+      $('ea-tm-dangco').style.color = t ? '#047857' : '#B45309';
+    };
+    $('ea-tm-cong').value = String(cai.cong);
+    veToken();
+    // Gia tri dang nhap (khong luu): cong + token moi neu co, khong thi token da luu
+    const giaTriNhap = () => {
+      const cong = Number($('ea-tm-cong').value.trim());
+      const tokenMoi = $('ea-tm-token').value.trim();
+      return { cong, tokenMoi, token: tokenMoi || docCaiDatTerminal().token };
+    };
+    const kiemCong = (cong) => Number.isInteger(cong) && cong >= 1024 && cong <= 65535;
+    $('ea-tm-dong').onclick = () => lop.remove();
+    lop.addEventListener('click', (e) => {
+      if (e.target === lop) lop.remove();
+    });
+    $('ea-tm-xoa').onclick = () => {
+      luuGiaTri(KHOA_TERMINAL_CAI_DAT, JSON.stringify({ cong: docCaiDatTerminal().cong, token: '' }));
+      veToken();
+      tt('Đã xoá token khỏi script.');
+    };
+    $('ea-tm-luu').onclick = () => {
+      const v = giaTriNhap();
+      if (!kiemCong(v.cong)) return tt('❌ Cổng phải là số nguyên 1024–65535.', '#DC2626');
+      if (v.tokenMoi && !/^[A-Za-z0-9._-]{8,200}$/.test(v.tokenMoi)) return tt('❌ Token không đúng dạng (chỉ chữ, số, . _ - và không có khoảng trắng).', '#DC2626');
+      luuGiaTri(KHOA_TERMINAL_CAI_DAT, JSON.stringify({ cong: v.cong, token: v.token }));
+      $('ea-tm-token').value = '';
+      veToken();
+      tt('✅ Đã lưu. Bấm "Kiểm tra kết nối" để thử.', '#047857');
+    };
+    $('ea-tm-thu').onclick = async () => {
+      const v = giaTriNhap();
+      if (!kiemCong(v.cong)) return tt('❌ Cổng phải là số nguyên 1024–65535.', '#DC2626');
+      if (!v.token) return tt('❌ Chưa có token.', '#DC2626');
+      tt('Đang kết nối helper...');
+      try {
+        const r = await goiHelperTerminal('/ping', 'GET', null, 25000, { cong: v.cong, token: v.token });
+        const canhBao = [];
+        if (!r.claude) canhBao.push('⚠️ Helper không chạy được lệnh claude — cài Claude Code và đăng nhập.');
+        if (r.quyTac !== true) canhBao.push('⚠️ ' + r.quyTac);
+        tt(
+          `${canhBao.length ? '' : '✅ '}Helper v${r.phienBan} · ${r.cheDo === 'tuong-tac' ? 'chế độ phiên claude mở sẵn (gõ /title)' : `tự động, model ${r.model}`} · Claude Code ${r.claude || '(không thấy)'}\nThư mục: ${r.thuMuc}\nGit: ${r.git ? 'tự lưu + đẩy ví dụ' : 'tắt'}${canhBao.length ? '\n' + canhBao.join('\n') : ''}`,
+          canhBao.length ? '#B45309' : '#047857'
+        );
+      } catch (loi) {
+        tt('❌ ' + loi.message, '#DC2626');
+      }
     };
   }
 
@@ -7661,6 +7871,10 @@ function doGet(e) {
         <button id="ea-btn-claude-api-cai" title="API key, giá, tổng chi" style="padding:6px 8px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">🔑</button>
         <button id="ea-btn-claude-quytac" title="Cập nhật quy tắc tiêu đề (từ Project Claude) vào file title-rules.md trong repo" style="padding:6px 8px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">📚</button>
       </div>
+      <div style="display:flex;gap:6px;">
+        <button id="ea-btn-claude-term" title="Gửi ảnh đầu + tiêu đề gốc cho Claude Code chạy trên máy bạn (helper etsy-title-helper.js, gói Pro — không tính tiền API), hiện 1 tiêu đề để so sánh với bản gốc — dùng ở máy chính, trang listing nguồn." style="flex:1;padding:6px 8px;background:#0F766E;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">💻 Claude Code viết lại tiêu đề (Alt+J)</button>
+        <button id="ea-btn-claude-term-cai" title="Cổng + mã bí mật của helper, kiểm tra kết nối" style="padding:6px 8px;background:#CCFBF1;color:#115E59;border:1px solid #5EEAD4;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">🔌</button>
+      </div>
       <div id="ea-bienthe-khung" style="display:flex;flex-direction:column;gap:6px;">
         <button id="ea-btn-var-copy" style="padding:6px 12px;background:#7C3AED;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">🎨 Copy variations</button>
         <button id="ea-btn-var-paste" title="Dán variations đã Copy, hoặc dán thẳng vùng bảng vừa copy (Ctrl+C) từ Google Sheets" style="padding:6px 12px;background:#15803D;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">🎨 Dán variations</button>
@@ -7732,6 +7946,8 @@ function doGet(e) {
     document.getElementById('ea-btn-claude-api').onclick = nhoClaudeApiVietLaiTieuDe;
     document.getElementById('ea-btn-claude-api-cai').onclick = moCaiDatClaudeApi;
     document.getElementById('ea-btn-claude-quytac').onclick = moCapNhatQuyTac;
+    document.getElementById('ea-btn-claude-term').onclick = nhoClaudeTerminalVietLaiTieuDe;
+    document.getElementById('ea-btn-claude-term-cai').onclick = moCaiDatTerminal;
 
     // Nhom nut Variations chi co y nghia tren trang tao/sua listing
     document.getElementById('ea-bienthe-khung').style.display = location.pathname.includes('/listing-editor')
@@ -7949,6 +8165,7 @@ function doGet(e) {
       if (key === 'v') { e.preventDefault(); danTieuDeVaTag(e.shiftKey); }
       if (key === 't') { e.preventDefault(); if (e.shiftKey) dungTieuDeTuClaude(); else nhoClaudeVietLaiTieuDe(); }
       if (key === 'h') { e.preventDefault(); nhoClaudeApiVietLaiTieuDe(); }
+      if (key === 'j') { e.preventDefault(); nhoClaudeTerminalVietLaiTieuDe(); }
     });
   }
 
