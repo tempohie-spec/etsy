@@ -3194,7 +3194,7 @@ Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
 | Base Cost (tiền fulfill) | Cột Y của các tab account |
 | Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
 
-- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.3)
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.4)
 - Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
   nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
 
@@ -3253,3 +3253,12 @@ và không còn báo lỗi `requireScopes` khi manifest chưa có quyền này.
   hiện tại, gõ số cố định cũng được). Sửa cột J của từng dòng nếu muốn đúng tỉ giá ngày nhận.
 - Tự nhận account theo dòng `Shop OlavenStore` trong email (tab có tên chứa `OlavenStore`), không cần điền từ khoá.
 - Đổi câu tìm kiếm hoặc ngày bắt đầu thì lần làm mới sau quét lại Gmail từ đầu.
+
+## Không tìm thấy email Funds (v1.4)
+
+Script chỉ đọc được Gmail của **tài khoản Google đang mở Sheet** (người bấm menu / chủ trigger). Email báo tiền của shop
+gửi về Gmail khác (vd mỗi shop 1 Gmail) thì ở Gmail của shop: **Cài đặt → Chuyển tiếp và POP/IMAP → Thêm địa chỉ chuyển
+tiếp** (địa chỉ Gmail đang mở Sheet, xác nhận mã), rồi tạo **bộ lọc** `from:support@etsy.com subject:(funds "on the way")`
+→ **Chuyển tiếp tới** địa chỉ đó. Email cũ thì chọn và bấm Chuyển tiếp tay. Email chuyển tiếp tay có tiêu đề `Fwd: ...` và
+người gửi là Gmail của shop, nên câu tìm kiếm khi đó bỏ `from:support@etsy.com` (vd `subject:(funds "on the way")`).
+Từ v1.4, khi không tìm thấy email nào, thông báo in ra câu tìm kiếm đã dùng và tài khoản Gmail đang đọc.
