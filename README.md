@@ -3198,7 +3198,7 @@ Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
 | Base Cost (tiền fulfill) | Cột Y của các tab account |
 | Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
 
-- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.5)
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.6)
 - Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
   nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
 
@@ -3276,3 +3276,9 @@ Từ v1.4, khi không tìm thấy email nào, thông báo in ra câu tìm kiếm
   `FW: Your funds of ...`. Email FW trùng khoản đã có (cùng account, tiền tệ, số tiền, cách nhau tối đa 3 ngày) tự bỏ qua.
 - Account lấy theo dòng `Your funds for your shop <Tên shop>`. Shop không có tab đơn thì Account là chính tên shop
   (vd `YourNicknameshop`), không còn ghi `Chưa rõ`.
+
+## Chỉ thống kê đơn có đủ Earnings và Base Cost (v1.6)
+
+Số đơn, Earnings, Base Cost (và các cột Lãi tính từ đó) chỉ tính những đơn có **cả** ô X (Earnings) và ô Y (Base Cost).
+Đơn thiếu 1 trong 2 không cộng vào, chỉ đếm ở 2 cột **Đơn thiếu Earnings** / **Đơn thiếu Base Cost** của bảng theo account.
+Funds không đổi (vẫn tính mọi khoản).
