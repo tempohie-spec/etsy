@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.21
+// @version      3.21.1
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @grant        GM_setValue
@@ -117,7 +117,7 @@
     },
     sweatshirt_hoodie: { 'blue': 'Light Blue', 'pink': 'Light Pink', 'forest': 'Forest Green' },
     // Ao Gildan (Adult + Youth, title chua "Gildan"): chi quy doi to hop, chua co bang mau chuan
-    gildan: { 'ivory/natural': 'Natural', 'moss/military green': 'Military Green', 'pepper/dark heather': 'Dark Heather' }
+    gildan: { 'ivory/natural': 'Natural', 'moss/military green': 'Military Green', 'pepper/dark heather': 'Dark Heather', 'forest': 'Forest Green' }
   };
   // Xac dinh loai ao tu "title" (phan chu cua "Style & Size", vd "Comfort-Adult Tee",
   // "Bella-Youth Tee", "Toddler Tee", "Sweatshirt-Adult", "Hoodie-Adult"...) de chon dung
@@ -140,7 +140,7 @@
     if (t.includes('bella') && t.includes('adult')) {
       return { mau: BANG_MAU_BELLA_ADULT, biDanh: BI_DANH_MAU.bella_adult };
     }
-    if (t.includes('gildan')) return { mau: [], biDanh: BI_DANH_MAU.gildan };
+    if (t.includes('gildan')) return { mau: [], biDanh: BI_DANH_MAU.gildan, apDungMauDon: true };
     return null;
   }
 
