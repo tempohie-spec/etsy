@@ -1,6 +1,6 @@
 /**
  * Dashboard tiền Etsy - Google Apps Script
- * @version 1.1
+ * @version 1.2
  *
  * Dán toàn bộ file này vào Extensions > Apps Script của file Google Sheet ff (file có các tab account),
  * Lưu, rồi tải lại Sheet. Menu "Dashboard tiền" xuất hiện trên thanh menu.
@@ -16,8 +16,20 @@
  * "_DuLieuDashboard" (số liệu đã gộp theo tháng + account để Dashboard tính bằng công thức).
  */
 
-const PHIEN_BAN = '1.1';
-const QUYEN_GMAIL = 'https://mail.google.com/';
+const PHIEN_BAN = '1.2';
+// Chỉ cần quyền ĐỌC Gmail. Project có appsscript.json khai báo "oauthScopes" thì phải thêm dòng này vào danh sách đó.
+const QUYEN_GMAIL = 'https://www.googleapis.com/auth/gmail.readonly';
+
+// Hỏi lại quyền Gmail nếu người dùng đã bỏ tích. Không làm gì nếu manifest chưa khai báo quyền này
+// (khi đó phần Gmail báo hướng dẫn thêm quyền vào appsscript.json).
+function hoiQuyenGmail_() {
+  if (!ScriptApp.requireScopes) return;
+  try {
+    ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, [QUYEN_GMAIL]);
+  } catch (e) {
+    if (!/requireScopes|phạm vi|scope/i.test(e.message)) throw e;
+  }
+}
 const TAB_DASH = 'Dashboard';
 const TAB_FUNDS = 'Funds';
 const TAB_CAI_DAT = 'Cài đặt Dashboard';
@@ -57,7 +69,7 @@ function onOpen() {
 
 function menuLamMoiTatCa() {
   // Màn hình cấp quyền của Google cho bỏ tích từng quyền: thiếu quyền Gmail thì hỏi lại ngay.
-  if (ScriptApp.requireScopes) ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, [QUYEN_GMAIL]);
+  hoiQuyenGmail_();
   const kq = lamMoi_(true);
   SpreadsheetApp.getUi().alert(kq);
 }
@@ -79,7 +91,7 @@ function capQuyenGmail() {
 }
 
 function batTuLamMoi() {
-  if (ScriptApp.requireScopes) ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, [QUYEN_GMAIL]);
+  hoiQuyenGmail_();
   tatTuLamMoi_();
   ScriptApp.newTrigger('lamMoiTuDong').timeBased().everyHours(1).create();
   SpreadsheetApp.getUi().alert('Đã bật tự làm mới mỗi giờ (đọc cả Gmail).');
@@ -112,8 +124,8 @@ function lamMoi_(docGmail) {
       thongBao.push(`Gmail: ${g.moi} khoản Funds mới` + (g.khongSo ? `, ${g.khongSo} email không đọc được số tiền` : ''));
     } catch (e) {
       thongBao.push(/permission|quyền/i.test(e.message)
-        ? 'Gmail: chưa được cấp quyền đọc Gmail. Mở Extensions > Apps Script, chọn hàm capQuyenGmail > Chạy, ' +
-          'ở màn hình cấp quyền tích ô Gmail (hoặc Chọn tất cả) > Tiếp tục, rồi làm mới lại.'
+        ? 'Gmail: chưa có quyền đọc Gmail. Mở Extensions > Apps Script > file appsscript.json, thêm "' + QUYEN_GMAIL +
+          '" vào danh sách "oauthScopes" > Lưu, rồi chọn hàm capQuyenGmail > Chạy > tích ô Gmail > Tiếp tục.'
         : 'Gmail lỗi: ' + e.message);
     }
   }
