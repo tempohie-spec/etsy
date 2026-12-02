@@ -1,6 +1,6 @@
 /**
  * Dashboard tiền Etsy - Google Apps Script
- * @version 1.7
+ * @version 1.8
  *
  * Dán toàn bộ file này vào Extensions > Apps Script của file Google Sheet ff (file có các tab account),
  * Lưu, rồi tải lại Sheet. Menu "Dashboard tiền" xuất hiện trên thanh menu.
@@ -16,7 +16,7 @@
  * "_DuLieuDashboard" (số liệu đã gộp theo tháng + account để Dashboard tính bằng công thức).
  */
 
-const PHIEN_BAN = '1.7';
+const PHIEN_BAN = '1.8';
 // Chỉ cần quyền ĐỌC Gmail. Project có appsscript.json khai báo "oauthScopes" thì phải thêm dòng này vào danh sách đó.
 const QUYEN_GMAIL = 'https://www.googleapis.com/auth/gmail.readonly';
 
@@ -55,9 +55,11 @@ const MAC_DINH = {
 };
 
 // Tab Funds: A Ngày | B Account | C Số tiền (USD) | D Bỏ qua | E Tiêu đề / Ghi chú | F Người nhận | G Message ID |
-// H Số tiền gốc | I Tiền tệ | J Tỉ giá (1 USD = ? tiền gốc). Dòng từ Gmail: C = H / J (USD thì C = H). Sửa J để đổi tỉ giá.
+// H Số tiền gốc | I Tiền tệ | J Tỉ giá riêng của dòng (trống = tỉ giá Etsy ô B5 tab Cài đặt). C = H / tỉ giá (USD thì C = H).
 const FUNDS_HEADER = ['Ngày', 'Account', 'Số tiền (USD)', 'Bỏ qua (x)', 'Tiêu đề email / Ghi chú', 'Người nhận', 'Message ID',
-  'Số tiền gốc', 'Tiền tệ', 'Tỉ giá (1 USD =)'];
+  'Số tiền gốc', 'Tiền tệ', 'Tỉ giá riêng (trống = tỉ giá Etsy)'];
+const FUNDS_J_CU = 'Tỉ giá (1 USD =)';
+const NHAN_TI_GIA_ETSY = 'Tỉ giá Etsy (Funds, Earnings): 1 USD = ? VND';
 const CONG_THUC_TI_GIA = '=GOOGLEFINANCE("CURRENCY:USDVND")';
 
 let TZ = 'Asia/Ho_Chi_Minh';
@@ -183,14 +185,21 @@ function lamMoi_(docGmail) {
     accTe[t.ten] = t.te || ((d.VND || 0) > (d.USD || 0) ? 'VND' : 'USD');
   });
   dong.forEach((g) => { if (!accTe[g.acc]) accTe[g.acc] = 'USD'; });
-  if (Object.values(accTe).includes('VND') && !cfg.tiGia) thongBao.push('Chưa có tỉ giá ở ô B5: Earnings, Base Cost VND sẽ ra 0.');
+  if (Object.values(accTe).includes('VND') && !cfg.tiGia) thongBao.push('Chưa có tỉ giá Etsy ở ô B5: Earnings VND sẽ ra 0.');
 
   // Nhà cung cấp: xếp theo số đơn giảm dần.
   const demNcc = {};
   dong.forEach((g) => { if (g.ncc) demNcc[g.ncc] = (demNcc[g.ncc] || 0) + g.don; });
   const nccs = Object.keys(demNcc).sort((a, b) => demNcc[b] - demNcc[a]);
+  ghiNccCaiDat_(ss, nccs, cfg);
 
-  const info = ghiDuLieu_(ss, dong, accTe, nccs, cfg.tiGia);
+  // Quy ra VND: Earnings theo tỉ giá Etsy, Base Cost theo tỉ giá riêng của nhà cung cấp (trống thì dùng tỉ giá Etsy).
+  dong.forEach((g) => {
+    g.earnVnd = g.earn * (cfg.tiGia || 0);
+    g.costVnd = g.cost * (cfg.tiGiaNcc[g.ncc] || cfg.tiGia || 0);
+  });
+
+  const info = ghiDuLieu_(ss, dong, accTe, nccs);
   veDashboard_(ss, info, accTe, nccs);
 
   return 'Đã làm mới Dashboard.\n' + thongBao.join('\n');
@@ -203,11 +212,26 @@ function docCaiDat_(ss) {
   if (!sh) sh = taoCaiDat_(ss);
   const query = String(sh.getRange('B3').getValue() || '').trim() || MAC_DINH.query;
   const tuNgay = parseNgay_(sh.getRange('B4').getValue()) || parseNgay_(MAC_DINH.tuNgay);
-  // B5: tỉ giá VND (mặc định lấy tỉ giá hiện tại từ Google Finance, gõ số cố định cũng được).
-  if (!String(sh.getRange('A5').getValue()).trim()) {
-    sh.getRange('A5').setValue('Tỉ giá quy đổi Funds VND: 1 USD = ? VND');
+  // B5: tỉ giá Etsy (Funds, Earnings). Mặc định lấy tỉ giá Google Finance, gõ số Etsy áp dụng để chính xác hơn.
+  if (!String(sh.getRange('B5').getValue()).trim()) {
     sh.getRange('B5').setFormula(CONG_THUC_TI_GIA).setNumberFormat('#,##0');
     SpreadsheetApp.flush();
+  }
+  if (sh.getRange('A5').getValue() !== NHAN_TI_GIA_ETSY) sh.getRange('A5').setValue(NHAN_TI_GIA_ETSY);
+  // G:H: tỉ giá riêng từng nhà cung cấp (Base Cost). Trống = dùng tỉ giá Etsy.
+  if (String(sh.getRange('G7').getValue()).trim() === '') {
+    sh.getRange('G6').setValue('Tỉ giá nhà cung cấp (áp dụng cho Base Cost, trống = tỉ giá Etsy)').setFontStyle('italic');
+    sh.getRange('G7:H7').setValues([['Nhà cung cấp', 'Tỉ giá: 1 USD = ? VND']]).setFontWeight('bold').setBackground('#e8eaed');
+    sh.setColumnWidth(7, 160);
+    sh.setColumnWidth(8, 200);
+  }
+  const tiGiaNcc = {};
+  if (sh.getLastRow() >= 8) {
+    sh.getRange(8, 7, sh.getLastRow() - 7, 2).getValues().forEach((r) => {
+      const ten = String(r[0] || '').trim();
+      const tg = soTien_(r[1]);
+      if (ten && tg > 1000) tiGiaNcc[ten] = tg;
+    });
   }
   if (String(sh.getRange('E7').getValue()).trim() === '') {
     sh.getRange('E7').setValue('Tiền tệ hiển thị (USD/VND, trống = theo email Funds)').setFontWeight('bold').setBackground('#e8eaed');
@@ -231,14 +255,14 @@ function docCaiDat_(ss) {
       });
     });
   }
-  return { query, tuNgay, tabs, tiGia, khoaQuet: tienQuery + '|' + (tuNgay ? tuNgay.getTime() : '') };
+  return { query, tuNgay, tabs, tiGia, tiGiaNcc, khoaQuet: tienQuery + '|' + (tuNgay ? tuNgay.getTime() : '') };
 }
 
 function taoCaiDat_(ss) {
   const sh = ss.insertSheet(TAB_CAI_DAT);
   sh.getRange('A1').setValue('Cài đặt Dashboard tiền').setFontWeight('bold').setFontSize(14);
   sh.getRange('A3:A5').setValues([['Gmail: câu tìm kiếm Funds'], ['Gmail: chỉ đọc email từ ngày (dd/mm/yyyy)'],
-    ['Tỉ giá quy đổi Funds VND: 1 USD = ? VND']]);
+    [NHAN_TI_GIA_ETSY]]);
   sh.getRange('B5').setFormula(CONG_THUC_TI_GIA).setNumberFormat('#,##0');
   sh.getRange('B4').setNumberFormat('@');
   sh.getRange('B3:B4').setValues([[MAC_DINH.query], [MAC_DINH.tuNgay]]);
@@ -303,6 +327,18 @@ function docTabDon_(ss, t, lay) {
   return du;
 }
 
+// Thêm nhà cung cấp mới vào bảng tỉ giá ở tab Cài đặt (để trống tỉ giá cho người dùng điền).
+function ghiNccCaiDat_(ss, nccs, cfg) {
+  const sh = ss.getSheetByName(TAB_CAI_DAT);
+  const vals = sh.getRange('G8:G').getValues().map((r) => String(r[0]).trim());
+  const daCo = new Set(vals.filter(Boolean));
+  const moi = nccs.filter((x) => !daCo.has(x));
+  if (!moi.length) return;
+  const dau = 8 + vals.filter(Boolean).length;
+  sh.getRange(dau, 7, moi.length, 1).setValues(moi.map((x) => [x]));
+  sh.getRange(8, 8, dau - 8 + moi.length, 1).setNumberFormat('#,##0');
+}
+
 // Nhà cung cấp theo cột AC. Worker ghi "Lỗi địa chỉ...", "Cần xử lý...", "Đã xử lý request" cho đơn Merchize.
 function tenNcc_(v) {
   const s = String(v == null ? '' : v).trim();
@@ -331,9 +367,26 @@ function layTabFunds_(ss) {
   if (String(sh.getRange(1, 8).getValue()).trim() !== FUNDS_HEADER[7]) {
     sh.getRange(1, 8, 1, 3).setValues([FUNDS_HEADER.slice(7)]).setFontWeight('bold').setBackground('#e8eaed');
   }
+  // Bản <= 1.7 tự điền tỉ giá Google Finance vào cột J: xoá đi để dùng tỉ giá Etsy, viết lại công thức cột C.
+  if (String(sh.getRange(1, 10).getValue()).trim() === FUNDS_J_CU) {
+    sh.getRange(1, 10).setValue(FUNDS_HEADER[9]);
+    const last = sh.getLastRow();
+    if (last >= 2) {
+      const te = sh.getRange(2, 9, last - 1, 1).getValues();
+      sh.getRange(2, 10, last - 1, 1).clearContent();
+      te.forEach((r, i) => {
+        if (String(r[0]).trim()) sh.getRange(i + 2, 3).setFormula(congThucFundsUsd_(i + 2));
+      });
+    }
+  }
   sh.getRange('H:H').setNumberFormat('#,##0.##');
   sh.getRange('J:J').setNumberFormat('#,##0.##');
   return sh;
+}
+
+// Cột C tab Funds: USD giữ nguyên, tiền khác chia cho tỉ giá riêng (cột J) hoặc tỉ giá Etsy (ô B5 tab Cài đặt).
+function congThucFundsUsd_(d) {
+  return `=IF(I${d}="USD",H${d},IFERROR(ROUND(H${d}/IF(N(J${d})>0,J${d},'${TAB_CAI_DAT}'!$B$5),2),""))`;
 }
 
 function docFunds_(ss, lay, tiGia, demTe) {
@@ -401,8 +454,7 @@ function capNhatFundsTuGmail_(ss, cfg) {
       const k = { acc: timAccount_(goc, cfg.tabs), te: tien.te, so: tien.so, t: m.getDate().getTime() };
       if (trungKhoan(k)) { trung++; return; }
       khoan.push(k);
-      moi.push([m.getDate(), k.acc, '', '', tieuDe, nguoiNhan, id, tien.so, tien.te,
-        tien.te === 'USD' ? '' : (tien.te === 'VND' && cfg.tiGia) || '']);
+      moi.push([m.getDate(), k.acc, '', '', tieuDe, nguoiNhan, id, tien.so, tien.te, '']);
     }));
     if (threads.length < 100) break;
   }
@@ -412,12 +464,12 @@ function capNhatFundsTuGmail_(ss, cfg) {
     const dau = sh.getLastRow() + 1;
     moi.forEach((r, i) => {
       const d = dau + i;
-      r[2] = `=IF(I${d}="USD",H${d},IF(N(J${d})>0,ROUND(H${d}/J${d},2),""))`;
+      r[2] = congThucFundsUsd_(d);
     });
     sh.getRange(dau, 1, moi.length, FUNDS_HEADER.length).setValues(moi);
   }
   props.setProperty('funds_moc', JSON.stringify({ khoa: cfg.khoaQuet, t: batDau }));
-  const thieuTiGia = moi.filter((r) => r[8] !== 'USD' && !r[9]).length;
+  const thieuTiGia = cfg.tiGia ? 0 : moi.filter((r) => r[8] !== 'USD').length;
   let hopThu = '';
   try { hopThu = Session.getEffectiveUser().getEmail(); } catch (e) { /* thiếu quyền xem email, bỏ qua */ }
   return { moi: moi.length, khongSo, thieuTiGia, soThread, query, hopThu, trung };
@@ -511,27 +563,26 @@ function thangCua_(v, tz) {
 // ===================== GHI DỮ LIỆU GỘP =====================
 
 // _DuLieuDashboard: A Tháng | B Account | C Nhà cung cấp | D Đơn | E Earnings (USD) | F Base Cost (USD) | G Funds (USD) |
-// H Funds (VND) | I Thiếu Earnings | J Thiếu Base Cost. Cột L: danh sách tháng; N:O: account + tiền tệ hiển thị;
-// Q: danh sách nhà cung cấp; S2: tỉ giá 1 USD = ? VND.
-function ghiDuLieu_(ss, dong, accTe, nccs, tiGia) {
+// H Funds (VND) | I Thiếu Earnings | J Thiếu Base Cost | K Earnings (VND, tỉ giá Etsy) | L Base Cost (VND, tỉ giá nhà cung cấp).
+// Cột N: danh sách tháng; P:Q: account + tiền tệ hiển thị; S: danh sách nhà cung cấp.
+function ghiDuLieu_(ss, dong, accTe, nccs) {
   let sh = ss.getSheetByName(TAB_DU_LIEU);
   if (!sh) sh = ss.insertSheet(TAB_DU_LIEU);
   sh.clear();
   sh.getRange('A:A').setNumberFormat('@');
-  sh.getRange('L:L').setNumberFormat('@');
+  sh.getRange('N:N').setNumberFormat('@');
   const rows = [['Tháng', 'Account', 'Nhà cung cấp', 'Đơn', 'Earnings USD', 'Base Cost USD', 'Funds USD', 'Funds VND',
-    'Thiếu Earnings', 'Thiếu Base Cost']];
+    'Thiếu Earnings', 'Thiếu Base Cost', 'Earnings VND', 'Base Cost VND']];
   dong.forEach((g) => rows.push([g.thang, g.acc, g.ncc, g.don, lamTron_(g.earn), lamTron_(g.cost), lamTron_(g.fundsUsd),
-    Math.round(g.fundsVnd), g.thieuEarn, g.thieuCost]));
-  if (rows.length === 1) rows.push(['', '', '', 0, 0, 0, 0, 0, 0, 0]);
+    Math.round(g.fundsVnd), g.thieuEarn, g.thieuCost, Math.round(g.earnVnd || 0), Math.round(g.costVnd || 0)]));
+  if (rows.length === 1) rows.push(['', '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   sh.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
 
   const thang = [...new Set(dong.map((g) => g.thang))].sort();
-  sh.getRange(1, 12, thang.length + 1, 1).setValues([['Danh sách tháng']].concat(thang.map((t) => [t])));
+  sh.getRange(1, 14, thang.length + 1, 1).setValues([['Danh sách tháng']].concat(thang.map((t) => [t])));
   const accs = Object.keys(accTe);
-  sh.getRange(1, 14, accs.length + 1, 2).setValues([['Account', 'Tiền tệ']].concat(accs.map((a) => [a, accTe[a]])));
-  sh.getRange(1, 17, nccs.length + 1, 1).setValues([['Nhà cung cấp']].concat(nccs.map((x) => [x])));
-  sh.getRange('S1:S2').setValues([['Tỉ giá 1 USD = ? VND'], [tiGia || 0]]);
+  sh.getRange(1, 16, accs.length + 1, 2).setValues([['Account', 'Tiền tệ']].concat(accs.map((a) => [a, accTe[a]])));
+  sh.getRange(1, 19, nccs.length + 1, 1).setValues([['Nhà cung cấp']].concat(nccs.map((x) => [x])));
   sh.hideSheet();
   return { n: rows.length - 1, thang, accs };
 }
@@ -570,16 +621,15 @@ function veDashboard_(ss, info, accTe, nccs) {
   const A = col('A');
   const B = col('B');
   const C = col('C');
-  const dsThang = `${q}$L$2:$L$${Math.max(info.thang.length, 1) + 1}`;
-  const bangTe = `${q}$N$2:$O$${Math.max(info.accs.length, 1) + 1}`;
-  const TI_GIA = `${q}$S$2`;
+  const dsThang = `${q}$N$2:$N$${Math.max(info.thang.length, 1) + 1}`;
+  const bangTe = `${q}$P$2:$Q$${Math.max(info.accs.length, 1) + 1}`;
   const accs = info.accs;
 
   // Điều kiện lọc và quy đổi dùng chung. $J$4 = đơn vị đang xem (USD / VND).
   const dkNam = `(($B$4="${TAT_CA}")+(LEFT(${A},4)=$B$4&"")>0)`;
   const dkAcc = `(($E$4="${TAT_CA}")+(${B}=$E$4)>0)`;
-  const heSo = (te) => `IF(${te}="VND",${TI_GIA},1)`;
-  const K = heSo('$J$4');
+  // Chọn cột theo đơn vị: VND lấy cột đã quy đổi sẵn (Earnings K, Base Cost L, Funds H), USD lấy E, F, G.
+  const theoDv = (te, f, cUsd, cVnd) => `IF(${te}="VND",${f(cVnd)},${f(cUsd)})`;
 
   // --- Tiêu đề + bộ lọc ---
   sh.getRange('A1').setValue('DASHBOARD TIỀN ETSY').setFontSize(18).setFontWeight('bold').setFontColor('#1a73e8');
@@ -608,8 +658,8 @@ function veDashboard_(ss, info, accTe, nccs) {
   sh.getRange(6, 1, 1, 8).setValues([kpiTen])
     .setFontColor('#5f6368').setFontSize(9).setFontWeight('bold').setBackground('#f1f3f4').setWrap(true);
   const oKpi = sh.getRange(7, 1, 1, 8);
-  oKpi.setFormulas([[`=${tong('D')}`, `=${tong('E')}*${K}`, `=${tong('F')}*${K}`, '=B7-C7',
-    `=IF($J$4="VND",${tong('H')},${tong('G')})`, '=E7-C7', '=IFERROR(D7/A7,"")', '=IFERROR(D7/B7,"")']]);
+  oKpi.setFormulas([[`=${tong('D')}`, `=${theoDv('$J$4', tong, 'E', 'K')}`, `=${theoDv('$J$4', tong, 'F', 'L')}`, '=B7-C7',
+    `=${theoDv('$J$4', tong, 'G', 'H')}`, '=E7-C7', '=IFERROR(D7/A7,"")', '=IFERROR(D7/B7,"")']]);
   oKpi.setNumberFormats([['#,##0', FMT_TIEN, FMT_TIEN, FMT_TIEN, FMT_TIEN, FMT_TIEN, FMT_TIEN, '0.0%']])
     .setFontSize(15).setFontWeight('bold').setBackground('#f1f3f4');
   sh.getRange(6, 1, 2, 8).setBorder(true, true, true, true, true, false, '#dadce0', SpreadsheetApp.BorderStyle.SOLID);
@@ -630,8 +680,8 @@ function veDashboard_(ss, info, accTe, nccs) {
     const r = dauT + i;
     const tg = (c) => `SUMPRODUCT(${col(c)}*(${A}=$A${r})*${dkAcc})`;
     const neu = (f) => `=IF($A${r}="","",${f})`;
-    fThang.push([neu(tg('D')), neu(`${tg('E')}*${K}`), neu(`${tg('F')}*${K}`), neu(`C${r}-D${r}`),
-      neu(`IF($J$4="VND",${tg('H')},${tg('G')})`), neu(`F${r}-D${r}`), neu(`F${r}-C${r}`), neu(`IFERROR(E${r}/C${r},"")`)]);
+    fThang.push([neu(tg('D')), neu(theoDv('$J$4', tg, 'E', 'K')), neu(theoDv('$J$4', tg, 'F', 'L')), neu(`C${r}-D${r}`),
+      neu(theoDv('$J$4', tg, 'G', 'H')), neu(`F${r}-D${r}`), neu(`F${r}-C${r}`), neu(`IFERROR(E${r}/C${r},"")`)]);
   }
   sh.getRange(dauT, 2, soThang, 8).setFormulas(fThang);
   sh.getRange(dauT, 1, soThang, hdr.length).setNumberFormats(Array(soThang).fill(fmt));
@@ -653,7 +703,8 @@ function veDashboard_(ss, info, accTe, nccs) {
   for (let i = 0; i < soN; i++) {
     const r = dauN + i;
     const tn = (c) => `SUMPRODUCT(${col(c)}*(${C}=$A${r})*${dkNam}*${dkAcc})`;
-    fN.push([`=${tn('D')}`, `=IFERROR(B${r}/SUM($B$${dauN}:$B$${cuoiN}),"")`, `=${tn('E')}*${K}`, `=${tn('F')}*${K}`,
+    fN.push([`=${tn('D')}`, `=IFERROR(B${r}/SUM($B$${dauN}:$B$${cuoiN}),"")`, `=${theoDv('$J$4', tn, 'E', 'K')}`,
+      `=${theoDv('$J$4', tn, 'F', 'L')}`,
       `=D${r}-E${r}`, `=IFERROR(F${r}/B${r},"")`, `=IFERROR(E${r}/B${r},"")`, `=IFERROR(F${r}/D${r},"")`]);
   }
   sh.getRange(dauN, 1, soN, 1).setValues(nccs.length ? nccs.map((x) => [x]) : [['']]);
@@ -675,9 +726,8 @@ function veDashboard_(ss, info, accTe, nccs) {
   for (let i = 0; i < soA; i++) {
     const r = dauA + i;
     const ta = (c) => `SUMPRODUCT(${col(c)}*(${B}=$A${r})*${dkNam})`;
-    const k = heSo(`$B${r}`);
-    fAcc.push([`=${ta('D')}`, `=${ta('E')}*${k}`, `=${ta('F')}*${k}`, `=D${r}-E${r}`,
-      `=IF($B${r}="VND",${ta('H')},${ta('G')})`, `=G${r}-E${r}`, `=G${r}-D${r}`, `=${ta('I')}`, `=${ta('J')}`]);
+    fAcc.push([`=${ta('D')}`, `=${theoDv(`$B${r}`, ta, 'E', 'K')}`, `=${theoDv(`$B${r}`, ta, 'F', 'L')}`, `=D${r}-E${r}`,
+      `=${theoDv(`$B${r}`, ta, 'G', 'H')}`, `=G${r}-E${r}`, `=G${r}-D${r}`, `=${ta('I')}`, `=${ta('J')}`]);
   }
   sh.getRange(dauA, 1, soA, 2).setValues(accs.length ? accs.map((a) => [a, accTe[a]]) : [['', '']]);
   sh.getRange(dauA, 3, soA, 9).setFormulas(fAcc);
@@ -694,8 +744,8 @@ function veDashboard_(ss, info, accTe, nccs) {
   ]);
 
   sh.getRange(cuoiA + 2, 1).setValue('Ghi chú: Số đơn, Earnings, Base Cost chỉ tính đơn có đủ cả Earnings và Base Cost (đơn thiếu ' +
-    'được đếm ở 2 cột cuối bảng account). Earnings, Base Cost (USD) quy ra VND theo tỉ giá ô B5 tab "' + TAB_CAI_DAT +
-    '"; Funds VND là số tiền đúng trong email. Lãi ước tính = Earnings - Base Cost. Lãi thực = Funds - Base Cost (Funds về chậm ' +
+    'được đếm ở 2 cột cuối bảng account). Quy ra VND: Earnings và Funds USD theo tỉ giá Etsy (ô B5 tab "' + TAB_CAI_DAT +
+    '"), Base Cost theo tỉ giá riêng của từng nhà cung cấp (cột G:H tab đó, trống = tỉ giá Etsy); Funds VND là số tiền đúng trong email. Lãi ước tính = Earnings - Base Cost. Lãi thực = Funds - Base Cost (Funds về chậm ' +
     'hơn đơn nên so theo tháng chỉ mang tính tương đối). Nhà cung cấp lấy theo cột AC của đơn.')
     .setFontColor('#5f6368').setFontStyle('italic');
 
