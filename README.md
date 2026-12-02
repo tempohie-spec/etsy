@@ -3194,7 +3194,7 @@ Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
 | Base Cost (tiền fulfill) | Cột Y của các tab account |
 | Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
 
-- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.4)
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.5)
 - Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
   nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
 
@@ -3262,3 +3262,13 @@ tiếp** (địa chỉ Gmail đang mở Sheet, xác nhận mã), rồi tạo **b
 → **Chuyển tiếp tới** địa chỉ đó. Email cũ thì chọn và bấm Chuyển tiếp tay. Email chuyển tiếp tay có tiêu đề `Fwd: ...` và
 người gửi là Gmail của shop, nên câu tìm kiếm khi đó bỏ `from:support@etsy.com` (vd `subject:(funds "on the way")`).
 Từ v1.4, khi không tìm thấy email nào, thông báo in ra câu tìm kiếm đã dùng và tài khoản Gmail đang đọc.
+
+## Chỉ lấy được vài khoản Funds gần nhất (v1.5)
+
+- Nguyên nhân: mốc "lần quét gần nhất" lưu chung cho cả file. Lần chạy bằng tài khoản Google không có email đã đặt mốc,
+  nên khi đổi sang đúng tài khoản thì chỉ đọc 3 ngày gần nhất. Từ v1.5 mốc lưu **riêng theo từng tài khoản Google** (và
+  theo câu tìm kiếm + ngày bắt đầu), thêm menu **Quét lại Gmail từ đầu** để đọc lại mọi email từ ngày ở ô B4.
+- Câu tìm kiếm mặc định đổi thành `subject:(funds "on the way")` (bỏ `from:support@etsy.com`) để lấy cả email chuyển tiếp
+  `FW: Your funds of ...`. Email FW trùng khoản đã có (cùng account, tiền tệ, số tiền, cách nhau tối đa 3 ngày) tự bỏ qua.
+- Account lấy theo dòng `Your funds for your shop <Tên shop>`. Shop không có tab đơn thì Account là chính tên shop
+  (vd `YourNicknameshop`), không còn ghi `Chưa rõ`.
