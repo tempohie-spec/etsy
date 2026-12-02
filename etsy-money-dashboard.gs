@@ -1,6 +1,6 @@
 /**
  * Dashboard tiền Etsy - Google Apps Script
- * @version 1.8
+ * @version 1.9
  *
  * Dán toàn bộ file này vào Extensions > Apps Script của file Google Sheet ff (file có các tab account),
  * Lưu, rồi tải lại Sheet. Menu "Dashboard tiền" xuất hiện trên thanh menu.
@@ -16,7 +16,7 @@
  * "_DuLieuDashboard" (số liệu đã gộp theo tháng + account để Dashboard tính bằng công thức).
  */
 
-const PHIEN_BAN = '1.8';
+const PHIEN_BAN = '1.9';
 // Chỉ cần quyền ĐỌC Gmail. Project có appsscript.json khai báo "oauthScopes" thì phải thêm dòng này vào danh sách đó.
 const QUYEN_GMAIL = 'https://www.googleapis.com/auth/gmail.readonly';
 
@@ -674,7 +674,9 @@ function veDashboard_(ss, info, accTe, nccs) {
   dinhDangHeader_(sh.getRange(10, 1, 1, hdr.length));
   const soThang = Math.max(info.thang.length, 1);
   const dauT = 11;
-  sh.getRange(dauT, 1).setFormula(`=IFERROR(FILTER(${dsThang},($B$4="${TAT_CA}")+(LEFT(${dsThang},4)=$B$4&"")),"")`);
+  // Chỉ hiện tháng có số liệu với Account đang chọn (có đơn đủ Earnings + Base Cost hoặc có Funds).
+  const coSo = `MAP(${dsThang},LAMBDA(m,SUMPRODUCT((${A}=m)*${dkAcc}*(${col('D')}+ABS(${col('G')})+ABS(${col('H')})))))>0`;
+  sh.getRange(dauT, 1).setFormula(`=IFERROR(FILTER(${dsThang},(($B$4="${TAT_CA}")+(LEFT(${dsThang},4)=$B$4&""))*${coSo}),"")`);
   const fThang = [];
   for (let i = 0; i < soThang; i++) {
     const r = dauT + i;
