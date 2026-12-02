@@ -828,6 +828,41 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 💻 Claude Code trên terminal viết lại tiêu đề: nút 💻 (Alt+J) + `etsy-title-helper.js` (v9.84)
+
+Cách thứ 3 để viết lại tiêu đề, **dùng gói Pro (không tính tiền API)** và **có "học" từ lựa chọn của bạn**
+(thay cho Project, vì API / `claude -p` không dùng được Project). Script không tự gọi được terminal, nên có thêm
+1 chương trình nhỏ [`etsy-title-helper.js`](etsy-title-helper.js) chạy trên **máy chính**:
+
+```
+Etsy (nút 💻 / Alt+J)  →  helper (127.0.0.1)  →  claude -p (Haiku, chỉ được đọc file)  →  1 tiêu đề
+        ↑                                                                                   │
+        └──────────── hộp thoại so sánh với bản gốc  ←──────────────────────────────────────┘
+```
+
+**Cài đặt (Windows):**
+1. Cài **Node.js** (bản LTS, nodejs.org) và **Claude Code** (xem hướng dẫn cài chính thức của Anthropic). Mở PowerShell gõ `claude` và đăng nhập 1 lần bằng tài khoản Pro.
+2. Clone repo riêng **`etsy-title-rules`** về máy (có `title-rules.md`), tải [`etsy-title-helper.js`](https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-title-helper.js) (chuột phải → *Lưu liên kết*) bỏ vào thư mục đó.
+3. Mở PowerShell tại thư mục đó, chạy `node etsy-title-helper.js`. Helper in ra **mã bí mật**; giữ cửa sổ này mở (Ctrl+C để dừng).
+4. Trên Etsy bấm **🔌** → dán mã bí mật vào ô Token → **Lưu** → **🔎 Kiểm tra kết nối** (phải hiện ✅ kèm phiên bản Claude Code). Lần đầu Violentmonkey có thể hỏi cho phép kết nối `127.0.0.1` — chọn cho phép.
+5. Ở trang listing nguồn bấm **💻 Claude Code viết lại tiêu đề** hoặc **Alt+J** → đợi 10–30 giây → hộp thoại **1 đề xuất + bản gốc** (giống ✨ Alt+H) → *Dùng tiêu đề đã chọn*.
+
+**Học từ lựa chọn của bạn (`title-examples.md`):** hộp thoại có ô *"Lưu lựa chọn này vào kho ví dụ"* (mặc định bật). Khi bấm *Dùng…*, helper ghi 1 khối `ORIGINAL / CLAUDE / FINAL` vào `title-examples.md` trong thư mục của nó, **tự commit** và **đẩy lên repo** `etsy-title-rules` (gom lại 60 giây sau lần chốt cuối, và đẩy nốt khi bấm Ctrl+C; có `git pull --rebase` trước nếu máy khác đã đẩy). Mỗi lần viết sau, helper nạp **30 ví dụ gần nhất** (tối đa 6.000 ký tự) cùng `title-rules.md` vào prompt. Bỏ tích = không lưu lần đó. File là Markdown thường — mở ra xoá/sửa tay khối nào chọn nhầm. Đây là **học theo ngữ cảnh**, không phải train mô hình: ví dụ nhiều thì chỉ 30 cái gần nhất được dùng, và Claude có thể bắt chước máy móc nếu ví dụ lệch.
+
+**Chế độ phiên `claude` mở sẵn (tuỳ chọn):** chạy `node etsy-title-helper.js --tuong-tac`. Helper ghi gói vào `inbox/` (kèm ảnh) và chờ; trong **phiên `claude` mở ở cùng thư mục** gõ **`/title`** (helper tự tạo lệnh này), Claude đọc gói, viết tiêu đề, ghi vào `outbox/` và hộp thoại trên Etsy tự hiện. Phiên nhớ cả buổi làm việc nên chat chỉnh sửa qua lại được, nhưng mỗi listing phải gõ `/title` (chờ tối đa 10 phút).
+
+**Tuỳ chọn dòng lệnh:** `--thu-muc <đường dẫn>` (thư mục chứa `title-rules.md`, mặc định thư mục hiện tại) · `--cong <số>` (mặc định 8765, phải khớp ô *Cổng* trong 🔌) · `--model <tên>` (mặc định `haiku`; có thể `sonnet`, `opus`) · `--thoi-gian <giây>` · `--khong-git` · `--giu-api-key` · `--giup`.
+
+**Chi phí / tốc độ (đo thật với `claude` 2.1.334):** lệnh dùng `--model haiku --tools Read --system-prompt-file …` nên mỗi lần chỉ ~6–10 nghìn token (mặc định của Claude Code là ~70 nghìn token cho 1 câu hỏi nhỏ) và khoảng 10–15 giây. Vẫn **trừ vào hạn mức gói Pro**; chưa biết hạn mức này cho phép bao nhiêu lần gọi liên tục mỗi ngày. Helper **bỏ biến `ANTHROPIC_API_KEY`** khi gọi `claude` (nếu máy có biến này, `claude -p` sẽ tính tiền API thay vì dùng gói Pro; thêm `--giu-api-key` nếu muốn giữ).
+
+**Bảo mật:**
+- Helper chỉ lắng nghe **127.0.0.1**, mỗi yêu cầu phải kèm **mã bí mật** (so sánh hằng thời gian) và đúng `Host` (chống DNS rebinding); không cấp quyền CORS cho trang web. Mã bí mật lưu ở `~/.etsy-title-helper-token` (helper) và kho riêng của Violentmonkey (script), ô nhập kiểu mật khẩu, chỉ hiện 4 ký tự cuối.
+- Claude chỉ được dùng công cụ **Read**; `Bash`, `Edit`, `Write`, `WebFetch`, `WebSearch` bị chặn. Tiêu đề và ảnh lấy từ Etsy chỉ là **dữ liệu** (đã dặn trong system prompt). Tiêu đề đi qua **stdin**, không qua dòng lệnh (không chèn lệnh được); `--model` chỉ nhận ký tự an toàn.
+- Thư mục tạm `inbox/`, `outbox/` và file hệ thống được thêm vào `.git/info/exclude` (chỉ trên máy bạn, không sửa `.gitignore` của repo).
+- Helper chạy từng yêu cầu **lần lượt**, quá hạn thì dừng hẳn tiến trình `claude`.
+
+**Đã kiểm tra:** `claude -p` thật (2.1.334, Haiku 5.5) đọc được ảnh và trả JSON qua đúng bộ cờ trên; 43 kiểm tra tự động cho helper (xác thực, Host lạ, dữ liệu sai, ký tự đặc biệt trong tiêu đề, hàng đợi, hết giờ, chế độ tương tác, ghi ví dụ, commit + pull --rebase + push với repo từ xa) và 27 kiểm tra e2e script ↔ helper bằng `claude` giả. **Chưa kiểm tra:** chạy trên **Windows thật** (cách tìm `claude.exe`/`claude.cmd` qua shell, `taskkill` khi hết giờ, `Ctrl+C` đẩy git), phiên `claude` tương tác với lệnh `/title` thật, và hạn mức gói Pro khi gọi nhiều lần. Nếu lỗi, hộp 🔌 → *Kiểm tra kết nối* và cửa sổ helper hiện thông báo cụ thể.
+
 ### ✨ Claude API chỉ trả 1 tiêu đề + so sánh với bản gốc; sửa lỗi "xung đột" khi lưu quy tắc (v9.83)
 
 - **1 phương án + bản gốc:** ✨ Claude API giờ chỉ trả **đúng 1 tiêu đề** (tool use 1 trường `tieu_de`). System prompt dặn bỏ qua mọi chỉ dẫn "nhiều phương án" / định dạng trả lời / học từ chỉnh sửa / luồng việc nằm trong quy tắc (vốn viết cho chat), nên file `title-rules.md` có thể giữ nguyên câu chữ dùng cho Project. Hộp thoại hiện **2 ô tích chọn**: **Claude đề xuất** (mặc định, kèm 1 dòng lý do) và **Bản gốc**, mỗi ô có số ký tự/số từ để so sánh (không cảnh báo, không chặn) và sửa tay được. Chọn **Bản gốc** thì lấy dữ liệu như Alt+C thường (thông báo "dùng tiêu đề gốc"), không gắn tiêu đề gốc kèm.
