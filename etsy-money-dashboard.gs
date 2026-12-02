@@ -1,6 +1,6 @@
 /**
  * Dashboard tiền Etsy - Google Apps Script
- * @version 1.2
+ * @version 1.3
  *
  * Dán toàn bộ file này vào Extensions > Apps Script của file Google Sheet ff (file có các tab account),
  * Lưu, rồi tải lại Sheet. Menu "Dashboard tiền" xuất hiện trên thanh menu.
@@ -16,7 +16,7 @@
  * "_DuLieuDashboard" (số liệu đã gộp theo tháng + account để Dashboard tính bằng công thức).
  */
 
-const PHIEN_BAN = '1.2';
+const PHIEN_BAN = '1.3';
 // Chỉ cần quyền ĐỌC Gmail. Project có appsscript.json khai báo "oauthScopes" thì phải thêm dòng này vào danh sách đó.
 const QUYEN_GMAIL = 'https://www.googleapis.com/auth/gmail.readonly';
 
@@ -46,12 +46,16 @@ const CHUA_CO_NGAY = 'Chưa có ngày';
 const MA_DON_RE = /^\d{6,}[a-z]*$/i;
 
 const MAC_DINH = {
-  query: '(from:etsy.com OR from:payoneer.com) (deposit OR funds OR "payment received" OR "sent you")',
+  // Email Etsy: "Your funds of ₫9,608,870 VND are on the way!" (gửi từ support@etsy.com).
+  query: 'from:support@etsy.com subject:(funds "on the way")',
   tuNgay: '01/01/2026'
 };
 
-// Tab Funds: A Ngày | B Account | C Số tiền | D Bỏ qua | E Tiêu đề / Ghi chú | F Người nhận | G Message ID
-const FUNDS_HEADER = ['Ngày', 'Account', 'Số tiền (USD)', 'Bỏ qua (x)', 'Tiêu đề email / Ghi chú', 'Người nhận', 'Message ID'];
+// Tab Funds: A Ngày | B Account | C Số tiền (USD) | D Bỏ qua | E Tiêu đề / Ghi chú | F Người nhận | G Message ID |
+// H Số tiền gốc | I Tiền tệ | J Tỉ giá (1 USD = ? tiền gốc). Dòng từ Gmail: C = H / J (USD thì C = H). Sửa J để đổi tỉ giá.
+const FUNDS_HEADER = ['Ngày', 'Account', 'Số tiền (USD)', 'Bỏ qua (x)', 'Tiêu đề email / Ghi chú', 'Người nhận', 'Message ID',
+  'Số tiền gốc', 'Tiền tệ', 'Tỉ giá (1 USD =)'];
+const CONG_THUC_TI_GIA = '=GOOGLEFINANCE("CURRENCY:USDVND")';
 
 let TZ = 'Asia/Ho_Chi_Minh';
 
@@ -121,7 +125,8 @@ function lamMoi_(docGmail) {
   if (docGmail) {
     try {
       const g = capNhatFundsTuGmail_(ss, cfg);
-      thongBao.push(`Gmail: ${g.moi} khoản Funds mới` + (g.khongSo ? `, ${g.khongSo} email không đọc được số tiền` : ''));
+      thongBao.push(`Gmail: ${g.moi} khoản Funds mới` + (g.khongSo ? `, ${g.khongSo} email không đọc được số tiền` : '') +
+        (g.thieuTiGia ? `, ${g.thieuTiGia} khoản chưa có tỉ giá (điền ô B5 tab "${TAB_CAI_DAT}" hoặc cột J tab "${TAB_FUNDS}")` : ''));
     } catch (e) {
       thongBao.push(/permission|quyền/i.test(e.message)
         ? 'Gmail: chưa có quyền đọc Gmail. Mở Extensions > Apps Script > file appsscript.json, thêm "' + QUYEN_GMAIL +
@@ -165,6 +170,15 @@ function docCaiDat_(ss) {
   if (!sh) sh = taoCaiDat_(ss);
   const query = String(sh.getRange('B3').getValue() || '').trim() || MAC_DINH.query;
   const tuNgay = parseNgay_(sh.getRange('B4').getValue()) || parseNgay_(MAC_DINH.tuNgay);
+  // B5: tỉ giá VND (mặc định lấy tỉ giá hiện tại từ Google Finance, gõ số cố định cũng được).
+  if (!String(sh.getRange('A5').getValue()).trim()) {
+    sh.getRange('A5').setValue('Tỉ giá quy đổi Funds VND: 1 USD = ? VND');
+    sh.getRange('B5').setFormula(CONG_THUC_TI_GIA).setNumberFormat('#,##0');
+    SpreadsheetApp.flush();
+  }
+  let tiGia = soTien_(sh.getRange('B5').getValue());
+  if (!(tiGia > 1000)) tiGia = null;
+  const tienQuery = String(sh.getRange('B3').getValue() || '').trim();
   const tabs = [];
   const last = sh.getLastRow();
   if (last >= 8) {
@@ -179,13 +193,15 @@ function docCaiDat_(ss) {
       });
     });
   }
-  return { query, tuNgay, tabs };
+  return { query, tuNgay, tabs, tiGia, khoaQuet: tienQuery + '|' + (tuNgay ? tuNgay.getTime() : '') };
 }
 
 function taoCaiDat_(ss) {
   const sh = ss.insertSheet(TAB_CAI_DAT);
   sh.getRange('A1').setValue('Cài đặt Dashboard tiền').setFontWeight('bold').setFontSize(14);
-  sh.getRange('A3:A4').setValues([['Gmail: câu tìm kiếm Funds'], ['Gmail: chỉ đọc email từ ngày (dd/mm/yyyy)']]);
+  sh.getRange('A3:A5').setValues([['Gmail: câu tìm kiếm Funds'], ['Gmail: chỉ đọc email từ ngày (dd/mm/yyyy)'],
+    ['Tỉ giá quy đổi Funds VND: 1 USD = ? VND']]);
+  sh.getRange('B5').setFormula(CONG_THUC_TI_GIA).setNumberFormat('#,##0');
   sh.getRange('B4').setNumberFormat('@');
   sh.getRange('B3:B4').setValues([[MAC_DINH.query], [MAC_DINH.tuNgay]]);
   sh.getRange('A6').setValue('Danh sách tab đơn (thêm/xoá dòng tuỳ ý; tab ở file khác thì điền File ID). ' +
@@ -254,11 +270,18 @@ function layTabFunds_(ss) {
     sh.getRange('C:C').setNumberFormat('$#,##0.00');
     sh.setColumnWidth(5, 380);
   }
+  // Tab tạo từ bản cũ (7 cột): thêm cột H-J.
+  if (String(sh.getRange(1, 8).getValue()).trim() !== FUNDS_HEADER[7]) {
+    sh.getRange(1, 8, 1, 3).setValues([FUNDS_HEADER.slice(7)]).setFontWeight('bold').setBackground('#e8eaed');
+  }
+  sh.getRange('H:H').setNumberFormat('#,##0.##');
+  sh.getRange('J:J').setNumberFormat('#,##0.##');
   return sh;
 }
 
 function docFunds_(ss, lay) {
   const sh = layTabFunds_(ss);
+  SpreadsheetApp.flush();
   const last = sh.getLastRow();
   if (last < 2) return 0;
   let n = 0;
@@ -280,6 +303,8 @@ function capNhatFundsTuGmail_(ss, cfg) {
 
   // Chỉ đọc lại 3 ngày trước lần quét gần nhất (không ghi trùng nhờ Message ID).
   const props = PropertiesService.getDocumentProperties();
+  // Đổi câu tìm kiếm hoặc ngày bắt đầu thì quét lại từ đầu.
+  if (props.getProperty('funds_khoa_quet') !== cfg.khoaQuet) props.deleteProperty('funds_quet_toi');
   const lanTruoc = Number(props.getProperty('funds_quet_toi') || 0);
   let tu = cfg.tuNgay ? cfg.tuNgay.getTime() : 0;
   if (lanTruoc) tu = Math.max(tu, lanTruoc - 3 * 864e5);
@@ -297,26 +322,40 @@ function capNhatFundsTuGmail_(ss, cfg) {
       daCo.add(id);
       const tieuDe = m.getSubject() || '';
       const noiDung = (m.getPlainBody() || '').slice(0, 6000);
-      const tien = timSoTien_(tieuDe + '\n' + noiDung);
-      if (tien === null) { khongSo++; return; }
+      const tien = timSoTienVaTe_(tieuDe) || timSoTienVaTe_(noiDung);
+      if (!tien) { khongSo++; return; }
       const nguoiNhan = [m.getTo(), m.getCc()].filter(Boolean).join(', ');
       const hay = [nguoiNhan, m.getFrom(), tieuDe, noiDung].join('\n').toLowerCase();
-      moi.push([m.getDate(), timAccount_(hay, cfg.tabs), tien, '', tieuDe, nguoiNhan, id]);
+      moi.push([m.getDate(), timAccount_(hay, cfg.tabs), '', '', tieuDe, nguoiNhan, id, tien.so, tien.te,
+        tien.te === 'USD' ? '' : (tien.te === 'VND' && cfg.tiGia) || '']);
     }));
     if (threads.length < 100) break;
   }
 
   if (moi.length) {
     moi.sort((a, b) => a[0] - b[0]);
-    sh.getRange(sh.getLastRow() + 1, 1, moi.length, FUNDS_HEADER.length).setValues(moi);
+    const dau = sh.getLastRow() + 1;
+    moi.forEach((r, i) => {
+      const d = dau + i;
+      r[2] = `=IF(I${d}="USD",H${d},IF(N(J${d})>0,ROUND(H${d}/J${d},2),""))`;
+    });
+    sh.getRange(dau, 1, moi.length, FUNDS_HEADER.length).setValues(moi);
   }
   props.setProperty('funds_quet_toi', String(batDau));
-  return { moi: moi.length, khongSo };
+  props.setProperty('funds_khoa_quet', cfg.khoaQuet);
+  const thieuTiGia = moi.filter((r) => r[8] !== 'USD' && !r[9]).length;
+  return { moi: moi.length, khongSo, thieuTiGia };
 }
 
 function timAccount_(hay, tabs) {
   for (const t of tabs) {
     if (t.tuKhoa.some((k) => hay.includes(k))) return t.ten;
+  }
+  // Email Etsy ghi "Shop OlavenStore: View Balance" -> tab có tên chứa "olavenstore".
+  const shop = (hay.match(/\bshop\s+([a-z0-9]{3,})/) || [])[1];
+  if (shop) {
+    const t = tabs.find((x) => x.ten.toLowerCase().includes(shop) || x.tab.toLowerCase().includes(shop));
+    if (t) return t.ten;
   }
   return tabs.length === 1 ? tabs[0].ten : CHUA_RO;
 }
@@ -338,6 +377,17 @@ function timSoTien_(text) {
     if (viTriKhoa.some((p) => p <= m.index && m.index - p <= 150)) return n;
   }
   return dau;
+}
+
+// Số tiền + tiền tệ: "₫9,608,870 VND", "9.608.870 VND", "$1,234.56", "USD 12.30". Trả { so, te } hoặc null.
+function timSoTienVaTe_(text) {
+  const vnd = text.match(/(?:₫|VND|VNĐ)\s?(\d{1,3}(?:[.,]\d{3})+|\d+)|(\d{1,3}(?:[.,]\d{3})+|\d+)\s?(?:₫|VND\b|VNĐ)/i);
+  if (vnd) {
+    const so = Number((vnd[1] || vnd[2]).replace(/[.,]/g, ''));
+    if (so > 0) return { so, te: 'VND' };
+  }
+  const usd = timSoTien_(text);
+  return usd ? { so: usd, te: 'USD' } : null;
 }
 
 // ===================== TIỆN ÍCH =====================
