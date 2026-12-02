@@ -3194,7 +3194,7 @@ Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
 | Base Cost (tiền fulfill) | Cột Y của các tab account |
 | Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
 
-- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.0)
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.1)
 - Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
   nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
 
@@ -3227,3 +3227,10 @@ thì bỏ qua và báo số lượng sau khi làm mới. Mỗi lần chỉ đọ
 - Lãi ước tính = Earnings - Base Cost
 - Lãi thực = Funds - Base Cost (Funds về chậm hơn đơn nên so theo tháng chỉ mang tính tương đối)
 - Funds - Earnings: chênh lệch giữa tiền thực nhận và tiền ước tính
+
+## Lỗi thiếu quyền Gmail (v1.1)
+
+Báo `Specified permissions are not sufficient ... https://mail.google.com/`: lúc cấp quyền đã bỏ tích ô Gmail (màn hình cấp
+quyền của Google cho chọn từng quyền). Từ v1.1, bấm **Làm mới tất cả** sẽ tự hỏi lại quyền Gmail. Nếu không hiện hộp hỏi:
+Extensions → Apps Script → chọn hàm `capQuyenGmail` → **Chạy** → tích ô Gmail (hoặc **Chọn tất cả**) → Tiếp tục, rồi làm mới lại.
+Nếu project có file `appsscript.json` khai báo `oauthScopes` thì phải thêm `https://mail.google.com/` vào danh sách đó.

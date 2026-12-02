@@ -1,6 +1,6 @@
 /**
  * Dashboard tiền Etsy - Google Apps Script
- * @version 1.0
+ * @version 1.1
  *
  * Dán toàn bộ file này vào Extensions > Apps Script của file Google Sheet ff (file có các tab account),
  * Lưu, rồi tải lại Sheet. Menu "Dashboard tiền" xuất hiện trên thanh menu.
@@ -16,7 +16,8 @@
  * "_DuLieuDashboard" (số liệu đã gộp theo tháng + account để Dashboard tính bằng công thức).
  */
 
-const PHIEN_BAN = '1.0';
+const PHIEN_BAN = '1.1';
+const QUYEN_GMAIL = 'https://mail.google.com/';
 const TAB_DASH = 'Dashboard';
 const TAB_FUNDS = 'Funds';
 const TAB_CAI_DAT = 'Cài đặt Dashboard';
@@ -55,6 +56,8 @@ function onOpen() {
 }
 
 function menuLamMoiTatCa() {
+  // Màn hình cấp quyền của Google cho bỏ tích từng quyền: thiếu quyền Gmail thì hỏi lại ngay.
+  if (ScriptApp.requireScopes) ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, [QUYEN_GMAIL]);
   const kq = lamMoi_(true);
   SpreadsheetApp.getUi().alert(kq);
 }
@@ -69,7 +72,14 @@ function lamMoiTuDong() {
   lamMoi_(true);
 }
 
+// Chạy hàm này trong trình soạn thảo Apps Script (chọn capQuyenGmail > Chạy) nếu menu báo thiếu quyền Gmail.
+function capQuyenGmail() {
+  GmailApp.search('in:inbox', 0, 1);
+  Logger.log('Đã có quyền Gmail.');
+}
+
 function batTuLamMoi() {
+  if (ScriptApp.requireScopes) ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, [QUYEN_GMAIL]);
   tatTuLamMoi_();
   ScriptApp.newTrigger('lamMoiTuDong').timeBased().everyHours(1).create();
   SpreadsheetApp.getUi().alert('Đã bật tự làm mới mỗi giờ (đọc cả Gmail).');
@@ -101,7 +111,10 @@ function lamMoi_(docGmail) {
       const g = capNhatFundsTuGmail_(ss, cfg);
       thongBao.push(`Gmail: ${g.moi} khoản Funds mới` + (g.khongSo ? `, ${g.khongSo} email không đọc được số tiền` : ''));
     } catch (e) {
-      thongBao.push('Gmail lỗi: ' + e.message);
+      thongBao.push(/permission|quyền/i.test(e.message)
+        ? 'Gmail: chưa được cấp quyền đọc Gmail. Mở Extensions > Apps Script, chọn hàm capQuyenGmail > Chạy, ' +
+          'ở màn hình cấp quyền tích ô Gmail (hoặc Chọn tất cả) > Tiếp tục, rồi làm mới lại.'
+        : 'Gmail lỗi: ' + e.message);
     }
   }
 
