@@ -1,6 +1,6 @@
 /**
  * Dashboard tiền Etsy - Google Apps Script
- * @version 2.0
+ * @version 2.0.1
  *
  * Dán toàn bộ file này vào Extensions > Apps Script của file Google Sheet ff (file có các tab account),
  * Lưu, rồi tải lại Sheet. Menu "Dashboard tiền" xuất hiện trên thanh menu.
@@ -16,7 +16,7 @@
  * "_DuLieuDashboard" (số liệu đã gộp theo tháng + account để Dashboard tính bằng công thức).
  */
 
-const PHIEN_BAN = '2.0';
+const PHIEN_BAN = '2.0.1';
 // File HTML giao diện (etsy-money-dashboard-ui.html) trong project Apps Script phải đặt tên đúng như sau.
 const TEN_FILE_GIAO_DIEN = 'DashboardUI';
 // Chỉ cần quyền ĐỌC Gmail. Project có appsscript.json khai báo "oauthScopes" thì phải thêm dòng này vào danh sách đó.
@@ -807,7 +807,14 @@ function dinhDangHeader_(range) {
 
 function moGiaoDien() {
   const html = HtmlService.createHtmlOutputFromFile(TEN_FILE_GIAO_DIEN).setWidth(1440).setHeight(900);
-  SpreadsheetApp.getUi().showModalDialog(html, 'Dashboard tiền Etsy');
+  try {
+    SpreadsheetApp.getUi().showModalDialog(html, 'Dashboard tiền Etsy');
+  } catch (e) {
+    if (!/script\.container\.ui/.test(e.message)) throw e;
+    // Project có appsscript.json tự khai báo "oauthScopes" mà thiếu quyền mở cửa sổ trong Sheet.
+    SpreadsheetApp.getUi().alert('Thiếu quyền mở cửa sổ giao diện. Mở Extensions > Apps Script > file appsscript.json, thêm ' +
+      '"https://www.googleapis.com/auth/script.container.ui" vào danh sách "oauthScopes" > Lưu, rồi mở lại giao diện và cho phép.');
+  }
 }
 
 // Số liệu cho giao diện: đọc tab _DuLieuDashboard (chưa có thì làm mới số liệu đơn trước).

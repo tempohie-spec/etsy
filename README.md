@@ -3199,7 +3199,7 @@ Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
 | Base Cost (tiền fulfill) | Cột Y của các tab account |
 | Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
 
-- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v2.0) + [`etsy-money-dashboard-ui.html`](etsy-money-dashboard-ui.html) (giao diện)
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v2.0.1) + [`etsy-money-dashboard-ui.html`](etsy-money-dashboard-ui.html) (giao diện)
 - Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
   nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
 
@@ -3330,3 +3330,7 @@ Menu **Dashboard tiền → Mở giao diện Dashboard** mở cửa sổ giao di
 
 Cài đặt (1 lần): trong Apps Script bấm **+ → HTML**, đặt tên đúng `DashboardUI`, xoá nội dung mẫu, dán toàn bộ
 `etsy-money-dashboard-ui.html` → Lưu. Biểu đồ dùng Chart.js tải từ cdnjs nên máy cần có mạng.
+
+Lỗi `Các quyền được chỉ định không đủ để gọi Ui.showModalDialog ... script.container.ui` (v2.0.1): project có
+`appsscript.json` tự khai báo `oauthScopes`, cần thêm `"https://www.googleapis.com/auth/script.container.ui"` vào danh sách đó,
+Lưu, mở lại giao diện và cho phép. Từ v2.0.1 menu tự báo hướng dẫn này thay vì hiện lỗi.
