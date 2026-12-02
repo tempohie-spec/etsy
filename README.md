@@ -3163,3 +3163,47 @@ Bấm link "Cập nhật" không làm ẩn/hiện panel. Khi thu gọn, script v
 Giữ chuột vào thanh tiêu đề rồi kéo để đưa panel ra chỗ khác. Bấm nhanh (không di chuột) vẫn là
 Ẩn/Hiện; kéo xong không bị ẩn/hiện nhầm (ngưỡng 5px). Vị trí được nhớ qua `GM_setValue`, và panel
 luôn được giữ trong màn hình khi thu nhỏ cửa sổ.
+
+# Dashboard tiền Etsy (Google Apps Script)
+
+Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
+
+| Khoản | Lấy từ |
+|---|---|
+| Earnings (tiền nhận ước tính) | Cột X của các tab account |
+| Base Cost (tiền fulfill) | Cột Y của các tab account |
+| Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
+
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.0)
+- Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
+  nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
+
+## Cài đặt
+
+1. Mở file Sheet ff → **Extensions → Apps Script** → xoá code mẫu, dán toàn bộ `etsy-money-dashboard.gs` → **Lưu**.
+2. Tải lại Sheet, menu **Dashboard tiền** hiện trên thanh menu → **Làm mới tất cả**. Lần đầu Google hỏi quyền
+   (đọc Sheet, đọc Gmail) → cho phép.
+3. Script tự tạo các tab:
+   - `Cài đặt Dashboard`: câu tìm kiếm Gmail, ngày bắt đầu đọc email, danh sách tab đơn (tự dò các tab có mã đơn ở cột C).
+     Tab ở file khác thì điền **File ID**. Cột **Từ khoá nhận diện Funds**: email nhận tiền hoặc tên shop có trong email,
+     cách nhau dấu phẩy, để biết khoản Funds thuộc account nào.
+   - `Funds`: mỗi email 1 dòng (Ngày, Account, Số tiền, Bỏ qua, Tiêu đề, Người nhận, Message ID). Có thể gõ tay thêm dòng.
+     Dòng sai thì ghi `x` vào cột **Bỏ qua**, không xoá dòng (xoá thì lần sau email đó được ghi lại).
+   - `Dashboard`: chọn **Năm** và **Account** ở ô vàng, số liệu đổi ngay. Có thẻ tổng, bảng theo tháng, bảng theo account
+     (kèm số đơn thiếu Earnings / Base Cost, tô đỏ) và 2 biểu đồ.
+   - `_DuLieuDashboard` (ẩn): số liệu đã gộp theo tháng + account, Dashboard tính từ tab này.
+4. **Bật tự làm mới mỗi giờ** trong menu nếu muốn tự cập nhật (đọc cả Gmail).
+
+## Câu tìm kiếm Gmail
+
+Mặc định: `(from:etsy.com OR from:payoneer.com) (deposit OR funds OR "payment received" OR "sent you")`.
+Nên dán thử câu này vào ô tìm kiếm Gmail: chỉ nên ra email báo tiền về, nếu lẫn email khác thì sửa câu ở ô B3 tab
+`Cài đặt Dashboard` (vd thêm `subject:"..."` theo đúng tiêu đề email báo tiền). Số tiền lấy từ số đứng sau các từ
+deposit / funds / received / sent / payment... (dạng `$1,234.56`, `USD 12.30`, `12.30 USD`). Email không có số tiền
+thì bỏ qua và báo số lượng sau khi làm mới. Mỗi lần chỉ đọc lại từ 3 ngày trước lần quét gần nhất.
+
+## Công thức
+
+- Lãi ước tính = Earnings - Base Cost
+- Lãi thực = Funds - Base Cost (Funds về chậm hơn đơn nên so theo tháng chỉ mang tính tương đối)
+- Funds - Earnings: chênh lệch giữa tiền thực nhận và tiền ước tính
