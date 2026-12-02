@@ -1,6 +1,6 @@
 /**
  * Dashboard tiền Etsy - Google Apps Script
- * @version 1.5
+ * @version 1.6
  *
  * Dán toàn bộ file này vào Extensions > Apps Script của file Google Sheet ff (file có các tab account),
  * Lưu, rồi tải lại Sheet. Menu "Dashboard tiền" xuất hiện trên thanh menu.
@@ -16,7 +16,7 @@
  * "_DuLieuDashboard" (số liệu đã gộp theo tháng + account để Dashboard tính bằng công thức).
  */
 
-const PHIEN_BAN = '1.5';
+const PHIEN_BAN = '1.6';
 // Chỉ cần quyền ĐỌC Gmail. Project có appsscript.json khai báo "oauthScopes" thì phải thêm dòng này vào danh sách đó.
 const QUYEN_GMAIL = 'https://www.googleapis.com/auth/gmail.readonly';
 
@@ -160,7 +160,7 @@ function lamMoi_(docGmail) {
   cfg.tabs.forEach((t) => {
     try {
       const n = docTabDon_(ss, t, lay);
-      thongBao.push(`${t.ten}: ${n} đơn`);
+      thongBao.push(`${t.ten}: ${n} đơn đủ Earnings + Base Cost`);
     } catch (e) {
       thongBao.push(`${t.ten}: lỗi ${e.message}`);
     }
@@ -264,13 +264,19 @@ function docTabDon_(ss, t, lay) {
     if (o.cost === null) o.cost = soTien_(r[COT.baseCost]);
   });
 
+  // Chỉ thống kê đơn có đủ cả Earnings và Base Cost. Đơn thiếu 1 trong 2 chỉ đếm vào cột "Đơn thiếu ...".
+  let du = 0;
   don.forEach((o) => {
     const g = lay(o.thang || CHUA_CO_NGAY, t.ten);
+    if (o.earn === null) g.thieuEarn++;
+    if (o.cost === null) g.thieuCost++;
+    if (o.earn === null || o.cost === null) return;
     g.don++;
-    if (o.earn === null) g.thieuEarn++; else g.earn += o.earn;
-    if (o.cost === null) g.thieuCost++; else g.cost += o.cost;
+    g.earn += o.earn;
+    g.cost += o.cost;
+    du++;
   });
-  return don.size;
+  return du;
 }
 
 // ===================== FUNDS =====================
@@ -605,7 +611,8 @@ function veDashboard_(ss, dong, tenTab) {
       .setRanges([sh.getRange('D7:G7'), sh.getRange(dauT, 5, soThang, 4), sh.getRange(dauA, 5, accs.length + 1, 4)]).build()
   ]);
 
-  sh.getRange(rTong + 2, 1).setValue('Ghi chú: Lãi ước tính = Earnings - Base Cost. Lãi thực = Funds - Base Cost (Funds về chậm hơn ' +
+  sh.getRange(rTong + 2, 1).setValue('Ghi chú: Số đơn, Earnings, Base Cost chỉ tính đơn có đủ cả Earnings và Base Cost (đơn thiếu được đếm ở 2 cột cuối). ' +
+    'Lãi ước tính = Earnings - Base Cost. Lãi thực = Funds - Base Cost (Funds về chậm hơn ' +
     'đơn nên so theo tháng chỉ mang tính tương đối). Funds của email chưa nhận ra account nằm ở dòng "' + CHUA_RO +
     '": điền Từ khoá nhận diện Funds ở tab "' + TAB_CAI_DAT + '" hoặc sửa cột Account ở tab "' + TAB_FUNDS + '".')
     .setFontColor('#5f6368').setFontStyle('italic');
