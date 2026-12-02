@@ -3194,7 +3194,7 @@ Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
 | Base Cost (tiền fulfill) | Cột Y của các tab account |
 | Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
 
-- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.1)
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v1.2)
 - Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
   nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
 
@@ -3234,3 +3234,11 @@ Báo `Specified permissions are not sufficient ... https://mail.google.com/`: l�
 quyền của Google cho chọn từng quyền). Từ v1.1, bấm **Làm mới tất cả** sẽ tự hỏi lại quyền Gmail. Nếu không hiện hộp hỏi:
 Extensions → Apps Script → chọn hàm `capQuyenGmail` → **Chạy** → tích ô Gmail (hoặc **Chọn tất cả**) → Tiếp tục, rồi làm mới lại.
 Nếu project có file `appsscript.json` khai báo `oauthScopes` thì phải thêm `https://mail.google.com/` vào danh sách đó.
+
+## Project có `appsscript.json` khai báo quyền (v1.2)
+
+Project Apps Script dùng chung với script khác có file `appsscript.json` liệt kê sẵn `oauthScopes` thì Google chỉ cấp đúng
+các quyền trong danh sách đó, nên báo `Specified permissions are not sufficient` hoặc `Phạm vi không hợp lệ`. Cách sửa:
+mở `appsscript.json`, thêm `"https://www.googleapis.com/auth/gmail.readonly"` vào mảng `oauthScopes` (chỉ quyền đọc Gmail),
+Lưu, chọn hàm `capQuyenGmail` → **Chạy** → cho phép. Từ v1.2 script dùng quyền `gmail.readonly` thay vì `mail.google.com`
+và không còn báo lỗi `requireScopes` khi manifest chưa có quyền này.
