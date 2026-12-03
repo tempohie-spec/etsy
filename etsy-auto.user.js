@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Auto - Lay Tieu De, Tag, Ca Nhan Hoa & Tai Anh Full Size (quet tu data-carousel-pagination-list, tai rieng le, khong nen zip, dung Clipboard he thong)
 // @namespace    etsy-auto-local
-// @version      9.90
+// @version      9.91
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -26,7 +26,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '9.90';
+  const PHIEN_BAN = '9.91';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -1919,6 +1919,8 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     return btoa(chuoi);
   }
 
+  const GIOI_HAN_KY_TU_TIEU_DE = 140; // Etsy: tieu de 1-140 ky tu (dem ca dau phay va khoang trang)
+
   // Bang so sanh: 1 tieu de Claude de xuat + tieu de GOC (tich chon cai se dung, sua tay duoc). Tra ve Promise<tieu de | null>
   // tuyChon (v9.84, dung cho nut 💻): { tieuDeBang, nhanClaude, hoiLuuViDu } — co hoiLuuViDu thi tra ve { tieuDe, loai, luuViDu } thay vi chuoi.
   function moBangChonTieuDe(kq, tieuDeGoc, moTaChiPhi, tuyChon = {}) {
@@ -1960,7 +1962,11 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       const veDem = () =>
         ['claude', 'goc'].forEach((k) => {
           const td = gonKhoangTrang(o[k].value);
-          lop.querySelector(`[data-dem="${k}"]`).textContent = `${td.length} ký tự · ${cacTuCua(td).length} từ`;
+          const oDem = lop.querySelector(`[data-dem="${k}"]`);
+          const qua = td.length > GIOI_HAN_KY_TU_TIEU_DE;
+          oDem.textContent = `${td.length}/${GIOI_HAN_KY_TU_TIEU_DE} ký tự · ${cacTuCua(td).length} từ${qua ? ' — QUÁ DÀI, Etsy sẽ từ chối' : ''}`;
+          oDem.style.color = qua ? '#DC2626' : '#6B7280';
+          oDem.style.fontWeight = qua ? 'bold' : 'normal';
         });
       ['claude', 'goc'].forEach((k) => {
         o[k].addEventListener('input', veDem);
@@ -1978,6 +1984,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       });
       lop.querySelector('#ea-api-dung').onclick = () => {
         const tieuDe = gonKhoangTrang((radios.goc.checked ? o.goc : o.claude).value) || null;
+        if (tieuDe && tieuDe.length > GIOI_HAN_KY_TU_TIEU_DE && !window.confirm(`Tiêu đề dài ${tieuDe.length} ký tự, Etsy chỉ cho tối đa ${GIOI_HAN_KY_TU_TIEU_DE} (ô Title sẽ báo lỗi).\nVẫn dùng tiêu đề này?`)) return;
         if (!tuyChon.hoiLuuViDu) return dong(tieuDe);
         const o2 = lop.querySelector('#ea-api-luuvidu');
         dong(tieuDe ? { tieuDe, loai: radios.goc.checked ? 'goc' : 'claude', luuViDu: !!(o2 && o2.checked) } : null);
@@ -1997,7 +2004,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
   const URL_HELPER_TERMINAL = 'https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-title-helper.js';
   let dangGoiTerminal = false;
   // Phien ban helper (etsy-title-helper.js) ma script nay can; helper cu hon thi hop 🔌 bao va hien nut ⬆ Cap nhat helper
-  const PHIEN_BAN_HELPER_CAN = '1.2';
+  const PHIEN_BAN_HELPER_CAN = '1.3'; // v1.3: tu kiem tra do dai 140 ky tu, bat Claude rut gon
 
   // So sanh so phien ban "1.10" > "1.9": am / 0 / duong
   function soSanhPhienBan(a, b) {
@@ -2111,10 +2118,18 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     const n = (x) => Number(x || 0).toLocaleString('vi-VN');
     const moTa = `💻 Claude Code trên máy: ${kq.giay}s` + (kq.vao ? ` · ${n(kq.vao)} token vào + ${n(kq.ra)} ra (dùng gói Pro, không tính tiền API)` : ' · phiên claude đang mở');
     console.log('[Etsy Auto]', moTa);
+    // v9.91: helper tu kiem tra do dai; bao neu da phai rut gon / cat, hoac (phien tuong tac) tieu de dang qua dai
+    const ghiChuDai = kq.daCat
+      ? `⚠️ Claude viết ${kq.dai} ký tự (quá ${GIOI_HAN_KY_TU_TIEU_DE}); đã nhờ rút gọn ${kq.lanThu} lần mà vẫn dài nên script TỰ CẮT cụm cuối — kiểm tra lại nội dung.`
+      : kq.lanThu
+        ? `↻ Claude viết ${kq.dai} ký tự (quá ${GIOI_HAN_KY_TU_TIEU_DE}), đã tự nhờ rút gọn ${kq.lanThu} lần → ${kq.tieuDe.length} ký tự.`
+        : kq.tieuDe.length > GIOI_HAN_KY_TU_TIEU_DE
+          ? `⚠️ Tiêu đề ${kq.tieuDe.length} ký tự, quá ${GIOI_HAN_KY_TU_TIEU_DE} — hãy rút gọn trước khi dùng.`
+          : '';
     const chon = await moBangChonTieuDe(
       { phuongAn: [{ tieuDe: kq.tieuDe, lyDo: kq.lyDo, deXuat: true }], thieuThongTin: kq.thieuThongTin },
       tieuDeGoc,
-      `${moTa}\n⚠️ Bấm "Dùng…" sẽ thay Clipboard bằng gói B (chỉ tiêu đề) — hãy dán gói A sang máy ảo trước.`,
+      `${moTa}${ghiChuDai ? '\n' + ghiChuDai : ''}\n⚠️ Bấm "Dùng…" sẽ thay Clipboard bằng gói B (chỉ tiêu đề) — hãy dán gói A sang máy ảo trước.`,
       { tieuDeBang: '💻 Claude Code đề xuất tiêu đề — so sánh với bản gốc', nhanClaude: 'Claude Code đề xuất', hoiLuuViDu: true }
     );
     if (!chon) {

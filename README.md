@@ -829,6 +829,17 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 📏 Giới hạn 140 ký tự cho tiêu đề Claude Code: tự kiểm tra, tự rút gọn (v9.91, helper v1.3)
+
+Lỗi gặp: Claude Code viết tiêu đề **141 ký tự**, Etsy báo "Please enter a title between 1 and 140 characters long". Nguyên nhân: mô hình hay **đếm sai** ký tự (chỉ có công cụ Read, không chạy code để đếm).
+
+- **Helper v1.3 tự đếm bằng code** (tính cả dấu phẩy và khoảng trắng), không tin số Claude tự báo. Quá 140 thì **nhờ Claude rút gọn tối đa 2 lần** bằng một prompt riêng (chỉ chữ, không gửi ảnh nên nhanh): đưa tiêu đề quá dài + tiêu đề gốc + quy tắc, yêu cầu còn **≤ 130 ký tự**, bỏ từ ít quan trọng trước (như *Inspired*, *Cute*), không chỉ cắt đuôi. Vẫn quá dài sau 2 lần thì **bỏ bớt từng cụm cuối** (cách nhau dấu phẩy) cho tới khi ≤ 140 và báo rõ.
+- **Prompt chính** thêm dòng giới hạn cứng 140 ký tự, nhắm 120–130 để có dư địa, và **không còn bắt Claude ghi số ký tự/số từ** trong `ly_do` (số đó có thể sai; hộp thoại tự đếm).
+- **Hộp thoại so sánh:** bộ đếm đổi thành `n/140 ký tự · m từ`; quá 140 thì **chữ đỏ** + "QUÁ DÀI, Etsy sẽ từ chối". Bấm *Dùng…* với tiêu đề > 140 (kể cả do bạn sửa tay) thì **hỏi xác nhận**. Có dòng ghi chú khi helper đã tự rút gọn (*"↻ Claude viết 141 ký tự, đã tự nhờ rút gọn 1 lần → 127 ký tự"*) hoặc phải tự cắt (*"⚠️ … TỰ CẮT cụm cuối — kiểm tra lại nội dung"*). Tiêu đề rút gọn tốn thêm 1 lần gọi (khoảng 6–10 giây, token tính cộng dồn).
+- **Chế độ `--tuong-tac`** (phiên `claude` mở sẵn) không tự rút gọn được; lệnh `/title` đã nhắc giới hạn cứng, và hộp thoại báo đỏ nếu vẫn dài.
+- Script cần helper **≥ 1.3** (hộp ⚙️ → Claude Code → ⬆ Cập nhật helper).
+- **Đã kiểm tra:** `claude` thật rút tiêu đề 141 ký tự trong báo lỗi của bạn xuống **127 ký tự** (3/3 lần, giữ `Comfort Colors` ở cuối, bỏ *Inspired*/*Cute*, ~6 giây); 16 kiểm tra helper (đếm, rút gọn 1 lần, cắt cụm, token cộng dồn, chế độ tương tác) và 8 kiểm tra e2e hộp thoại (màu đỏ, xác nhận, ghi chú). **Chưa chạy** lại toàn bộ bộ kiểm tra cũ sau thay đổi này (bị ngắt giữa chừng).
+
 ### 🔒 Không ghi tên shop thật vào repo (v9.90)
 
 Repo này **public**, nên từ v9.90 không còn tên shop thật trong code, comment hay README: các ví dụ dùng tên chung (`Shop A`, `Shop B`, `VM1 – Shop A`, `Shop <tên shop>`). Chỉ đổi chữ ví dụ/chú thích (ô gợi ý của hộp 🏷️ Đánh dấu, README, 1 comment trong `etsy-money-dashboard.gs`), **không đổi chức năng**. Quy ước này đã ghi vào `CLAUDE.md` để mọi phiên làm việc theo. Lưu ý: tên shop đã có trong **lịch sử** git cũ (commit/PR trước v9.90) — không xoá được nếu không viết lại lịch sử.
