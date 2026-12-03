@@ -10,7 +10,8 @@ Userscript (Violentmonkey / Tampermonkey) cho trang Etsy.
 | Nút / Phím tắt | Việc làm |
 |---|---|
 | `Alt + G` | Lấy tiêu đề + tag + ô cá nhân hoá vào Clipboard **và** tải toàn bộ ảnh full size của listing |
-| `Alt + C` | Chỉ lấy tiêu đề + tag + ô cá nhân hoá (không tải ảnh) |
+| `Alt + X` | Chỉ lấy tiêu đề + tag + ô cá nhân hoá (không tải ảnh) — **trước v9.89 là `Alt + C`** |
+| `Alt + C` | 💻 **Claude Code viết lại tiêu đề** (trang listing nguồn): lấy ngay *gói A* rồi đến *gói B* tiêu đề Claude — xem mục v9.88/v9.89 |
 | `Alt + V` | Dán tiêu đề + tag, tạo ô cá nhân hoá, bấm tab **Photo & Video**, rồi **tự upload luôn ảnh** của listing nguồn (xem mục dưới) — không còn nút/phím tắt upload riêng |
 | 🎨 Copy / Dán variations, 💲 Chỉ điền giá | Chép khối Variations (tên, option, giá, Visible) sang listing mới (xem mục Variations bên dưới) |
 | 📐 Ảnh bảng size | Quản lý danh sách ảnh bảng size của riêng bạn, tự thêm vào **sau cùng** mỗi lần upload (xem mục dưới) |
@@ -21,7 +22,7 @@ qua `localStorage`. Số phiên bản hiện ngay trên card, kể cả khi thu 
 **Chỉ hiện trên 3 dạng trang** (trang khác trên etsy.com — trang chủ, giỏ hàng, tin nhắn... — script
 không làm gì cả):
 - `www.etsy.com/search` — trang tìm kiếm/lưới sản phẩm
-- `www.etsy.com/listing/...` — trang chi tiết 1 listing (nguồn cho `Alt+G`/`Alt+C`)
+- `www.etsy.com/listing/...` — trang chi tiết 1 listing (nguồn cho `Alt+G`/`Alt+X`; `Alt+C` = 💻 Claude Code)
 - `www.etsy.com/your/shops/me/listing-editor` — trang tạo/sửa listing (đích cho `Alt+V`)
 
 ## Lấy tag qua Etsy Open API (v6.1)
@@ -315,7 +316,7 @@ không đụng tới hạn mức 5 QPS / 5.000 request mỗi ngày. Chỉ tốn 
 
 ### Luồng chạy
 
-1. **Trang nguồn** — `Alt+G` *hoặc* `Alt+C` đều đóng danh sách ảnh vào **gói Clipboard**, cùng chỗ với
+1. **Trang nguồn** — `Alt+G` *hoặc* `Alt+X` (trước v9.89 là `Alt+C`) đều đóng danh sách ảnh vào **gói Clipboard**, cùng chỗ với
    tiêu đề và tag (xem mục dưới). Không cần lưu file xuống đĩa.
 2. **Trang chỉnh sửa** — `Alt+V` dán tiêu đề/tag/cá nhân hoá, bấm tab *Photos & video*, rồi
    (nếu gói Clipboard có ảnh) **tự mở luôn** bảng chọn ảnh có thumbnail (dùng `il_180x135` cho nhẹ,
@@ -828,18 +829,32 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### ⌨️ Đổi phím tắt: 💻 Claude Code = Alt+C, Chỉ lấy dữ liệu = Alt+X (v9.89)
+
+| Phím | Trước (v9.88) | Từ v9.89 |
+|---|---|---|
+| `Alt + C` | Chỉ lấy dữ liệu (không tải ảnh) | **💻 Claude Code viết lại tiêu đề** (trang listing nguồn; gói A/B như mục v9.88) |
+| `Alt + X` | — | **Chỉ lấy dữ liệu** (không tải ảnh) |
+| `Alt + V` | Dán (máy ảo); ở trang nguồn cũng chạy 💻 | **Chỉ dán** ở mọi trang (không còn chạy 💻) |
+| `Alt + J` | không còn dùng | không còn dùng |
+
+- `Alt+G` (lấy dữ liệu + tải ảnh), `Alt+T` / `Alt+Shift+T` (Claude Desktop) giữ nguyên.
+- Panel đổi theo: `💻 Claude Code (Alt+C)`, `📋 Chỉ lấy dữ liệu (Alt+X)`, `📝 Dán dữ liệu + upload ảnh (Alt+V)`; các thông báo/tooltip nhắc "Alt+C" cho việc lấy dữ liệu (nhãn 📋, cảnh báo thiếu ảnh) đã đổi thành Alt+X.
+- Các mục README cũ ghi "Alt+C" cho *chỉ lấy dữ liệu* hoặc "Alt+V/Alt+J" cho 💻 là lịch sử của từng phiên bản; bảng ở đầu file là bản hiện hành.
+- **Đã kiểm tra:** 30 kiểm tra e2e gói A/B chạy lại với phím mới (gồm Alt+X cho ra gói thường không có cờ AB và không gọi Claude; Alt+V ở trang nguồn chỉ dán, không chạy 💻; Alt+J hết tác dụng; nhãn nút khớp phím) và các kiểm tra cũ vẫn pass.
+
 ### 📦 Gói A/B: dán dữ liệu sang máy ảo ngay, tiêu đề Claude đến sau; phím tắt 💻 đổi Alt+J → Alt+V (v9.88)
 
 Mục tiêu: trong lúc Claude Code (💻) nghĩ tiêu đề (~12 giây), máy ảo đã dán xong mọi thứ khác (tag, ô cá nhân hoá, ảnh), rồi chỉ phải điền thêm ô Title khi tiêu đề tới.
 
 **Cách dùng (trang listing nguồn = máy chính; trang tạo/sửa listing = máy ảo):**
-1. Máy chính, trang listing nguồn: bấm **Alt+V** (hoặc nút 💻). Script **lập tức** đưa **GÓI A** vào Clipboard (giống Alt+C: tiêu đề **gốc** + tag + ô cá nhân hoá + ảnh) và đồng thời gửi ảnh + tiêu đề cho Claude Code.
+1. Máy chính, trang listing nguồn: bấm **Alt+C** (hoặc nút 💻; v9.88 là Alt+V). Script **lập tức** đưa **GÓI A** vào Clipboard (giống `Alt+X`: tiêu đề **gốc** + tag + ô cá nhân hoá + ảnh) và đồng thời gửi ảnh + tiêu đề cho Claude Code.
 2. Máy ảo: bấm **Alt+V** → hộp thoại chọn ảnh → *Bắt đầu dán + upload*. Việc này chạy trong lúc Claude đang viết.
 3. Máy chính: Claude xong thì hiện hộp thoại **1 đề xuất + bản gốc** (có dòng nhắc *"bấm Dùng… sẽ thay Clipboard bằng gói B — hãy dán gói A sang máy ảo trước"*). Chọn / sửa rồi *Dùng tiêu đề đã chọn* → **GÓI B** (chỉ tiêu đề Claude) vào Clipboard.
 4. Máy ảo: bấm **Alt+V** lần nữa → script **chỉ điền ô Title** (không động tới tag, ảnh, cá nhân hoá) rồi báo số ký tự/từ; Clipboard giữ lại chính tiêu đề đó (Ctrl+V dán được).
 - Chọn **Bản gốc** thì **không có gói B** (gói A đã chứa tiêu đề gốc). **Huỷ** hoặc **Claude lỗi / helper tắt** thì gói A vẫn trong Clipboard, dán bình thường bằng Alt+V.
 
-**Phím tắt:** **Alt+V thay cho Alt+J** ở trang listing nguồn (Alt+J không còn tác dụng). Alt+V vẫn là **dán** ở trang tạo/sửa listing (nhận biết theo địa chỉ trang lúc bấm phím). Alt+Shift+V cũng như Alt+V ở trang nguồn. Panel: nút `💻 Claude Code (Alt+V)` ở trang nguồn; nút `📝 Dán dữ liệu + upload ảnh` vẫn chỉ có ý nghĩa ở trang tạo/sửa.
+**Phím tắt (đổi ở v9.89, xem mục v9.89):** 💻 Claude Code là **Alt+C** (v9.88 từng là Alt+V, trước đó Alt+J — hai phím cũ không còn chạy 💻); *Chỉ lấy dữ liệu* nhường phím cũ, đổi sang **Alt+X**; **Alt+V** quay về chỉ là **dán** (máy ảo, trang tạo/sửa listing).
 
 **Chi tiết kỹ thuật và các lớp bảo vệ:**
 - Định dạng Clipboard: gói A = gói thường + `|||AB|||1` ngay sau mã nguồn (báo máy ảo **không ghi đè Clipboard bằng tiêu đề** sau khi dán, nếu không gói B vừa vào sẽ mất); gói B = `tiêu đề|||TITLE_ONLY|||1|||SRC|||<id>|||TAGS|||`.

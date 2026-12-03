@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Auto - Lay Tieu De, Tag, Ca Nhan Hoa & Tai Anh Full Size (quet tu data-carousel-pagination-list, tai rieng le, khong nen zip, dung Clipboard he thong)
 // @namespace    etsy-auto-local
-// @version      9.88
+// @version      9.89
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -26,7 +26,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '9.88';
+  const PHIEN_BAN = '9.89';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -42,7 +42,7 @@
   // "tieu de claude|||SRC|||<id>|||ORIG|||tieu de goc|||TAGS|||..." — dat SAU ma nguon de ban script cu chi mat ma nguon
   // (khong chan dan) thay vi bao "Clipboard tu ban moi hon".
   const NGAN_CACH_GOC = '|||ORIG|||';
-  // v9.88 (goi A/B cua nut 💻): GOI A = goi day du nhu Alt+C (tieu de GOC) di truoc, lay ngay khi bam; GOI B = chi con tieu de Claude da chon,
+  // v9.88 (goi A/B cua nut 💻): GOI A = goi day du nhu Alt+X (tieu de GOC) di truoc, lay ngay khi bam; GOI B = chi con tieu de Claude da chon,
   // vao Clipboard sau. "|||AB|||1" dat ngay sau ma nguon trong goi A: bao may dich KHONG ghi de Clipboard bang tieu de sau khi dan (de goi B den
   // sau khong bi mat) — ban script cu gap dau nay chi mat ma nguon (nhu ORIG). "|||TITLE_ONLY|||1" dat TRONG phan tieu de cua goi B:
   // ban script cu gap dau la o day se tu choi dan (catBoDauLa) thay vi xoa tag dang co.
@@ -1422,7 +1422,7 @@
   // van chon duoc "Ban goc" va ghi dung ten san pham len Sheet)
   async function layVaLuuDuLieu(coTaiAnh = true, tuyChon = {}) {
     const tieuDeGoc = layTieuDe() || '';
-    const khacGoc = !!tuyChon.tieuDeClaude && tuyChon.tieuDeClaude !== tieuDeGoc; // chon lai ban goc = Alt+C thuong
+    const khacGoc = !!tuyChon.tieuDeClaude && tuyChon.tieuDeClaude !== tieuDeGoc; // chon lai ban goc = Alt+X thuong
     const tieuDe = khacGoc ? tuyChon.tieuDeClaude : tieuDeGoc;
     const daLuuTieuDe = !!tieuDe;
     if (daLuuTieuDe) {
@@ -1431,13 +1431,13 @@
       console.warn('[Etsy Auto] KHÔNG tìm thấy tiêu đề trên trang này (kiểm tra lại selector h1)');
     }
 
-    // Lay them (TAT CA) o ca nhan hoa (neu listing co) — dung cho ca Alt+G va Alt+C
+    // Lay them (TAT CA) o ca nhan hoa (neu listing co) — dung cho ca Alt+G va Alt+X
     const dsPerso = layTatCaCaNhanHoa();
     const coPerso = dsPerso.length > 0;
     const ghiChuPerso = coPerso ? ` + ${dsPerso.length} cá nhân hoá` : '';
 
     // Quet anh MOT LAN roi dung chung cho ca 2 viec: tai xuong may va luu lai de trang chinh sua
-    // tu upload lai. Ca Alt+G va Alt+C deu luu, nen chi "Chỉ lấy dữ liệu" van upload anh duoc.
+    // tu upload lai. Ca Alt+G va Alt+X deu luu, nen chi "Chỉ lấy dữ liệu" van upload anh duoc.
     const ketQuaAnh = layDanhSachAnhFullSize();
     luuAnhNguon(tieuDe, ketQuaAnh.danhSach);
 
@@ -1502,7 +1502,7 @@
   // Khong goi API: mo Claude Desktop qua link "claude://claude.ai/new?q=<prompt>" (dien san prompt, nguoi dung xem va gui),
   // con ANH SAN PHAM dau tien duoc dua vao Clipboard dang anh de Ctrl+V gan vao chat (link chi mang duoc chu).
   // Claude tra loi 2-3 phuong an trong app; nguoi dung bam Copy o tieu de ung y, quay lai trang nay bam Alt+Shift+T ->
-  // script lay tieu de do, dua vao goi du lieu (tieu de goc di kem) va ghi vao Clipboard nhu Alt+C.
+  // script lay tieu de do, dua vao goi du lieu (tieu de goc di kem) va ghi vao Clipboard nhu Alt+X.
   const TIEN_TO_LINK_CLAUDE = 'claude://claude.ai/new?q=';
   const GIOI_HAN_LINK_CLAUDE = 2000; // Windows co the cat link ngoai ~2.000 ky tu khi chuyen cho ung dung
 
@@ -1723,7 +1723,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     return { ok: true, tieuDe: t };
   }
 
-  // Alt+Shift+T: lay tieu de vua Copy tu Claude, gop vao goi du lieu (nhu Alt+C) de may dich dan
+  // Alt+Shift+T: lay tieu de vua Copy tu Claude, gop vao goi du lieu (nhu Alt+X) de may dich dan
   async function dungTieuDeTuClaude() {
     if (!layListingId()) {
       hienThongBao('📥 Chỉ dùng được ở trang listing nguồn.', '#DC2626');
@@ -1986,7 +1986,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
   }
 
   // ================== CLAUDE CODE TREN TERMINAL (v9.84, may chinh, trang listing NGUON) ==================
-  // Nut 💻 (Alt+V o trang listing nguon, truoc v9.88 la Alt+J): lay anh dau + tieu de goc -> gui toi chuong trinh nho "etsy-title-helper.js" dang chay tren MAY BAN
+  // Nut 💻 (Alt+C o trang listing nguon; v9.88 la Alt+V, truoc do Alt+J): lay anh dau + tieu de goc -> gui toi chuong trinh nho "etsy-title-helper.js" dang chay tren MAY BAN
   // (127.0.0.1) -> helper goi Claude Code (`claude -p`, dung goi Pro, khong tinh tien API) -> tra 1 tieu de -> hop thoai so sanh voi
   // ban goc. Quy tac doc tu title-rules.md, vi du tu title-examples.md trong thu muc cua helper (clone cua repo etsy-title-rules) —
   // dong thoi la cach "hoc" thay Project (xem README).
@@ -2052,8 +2052,8 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     });
   }
 
-  // Alt+V tren trang listing NGUON (truoc v9.88 la Alt+J; o trang tao/sua listing Alt+V van la DAN du lieu).
-  // v9.88 GOI A/B: bam la lay NGAY goi A (nhu Alt+C: tieu de GOC + tag + o ca nhan hoa + anh) dua vao Clipboard de dan sang may ao,
+  // Alt+C tren trang listing NGUON (v9.88 la Alt+V, truoc do Alt+J; Alt+V gio luon la DAN du lieu o trang tao/sua listing).
+  // v9.88 GOI A/B: bam la lay NGAY goi A (nhu Alt+X: tieu de GOC + tag + o ca nhan hoa + anh) dua vao Clipboard de dan sang may ao,
   // trong luc Claude Code con dang viet tieu de; chon xong thi tieu de Claude vao Clipboard thanh goi B (chi tieu de) -> Alt+V o may ao
   // lan nua de dien o Title. Chon "Ban goc" thi khong co goi B (goi A da co tieu de goc).
   async function nhoClaudeTerminalVietLaiTieuDe() {
@@ -2087,7 +2087,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     })();
     pClaude.then(() => (claudeXong = true), () => (claudeXong = true));
     hienThongBao('💻 Đang lấy gói dữ liệu (gói A) + gửi ảnh/tiêu đề cho Claude Code...', '#0F766E', 0);
-    // 2) Goi A: nhu Alt+C (tieu de GOC), dua vao Clipboard ngay
+    // 2) Goi A: nhu Alt+X (tieu de GOC), dua vao Clipboard ngay
     const okA = await layVaLuuDuLieu(false, { goiAB: true });
     if (!okA) {
       dangGoiTerminal = false;
@@ -3375,7 +3375,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
 
   // ================== TU DONG UPLOAD ANH NGUON LEN TRANG CHINH SUA ==================
 
-  // Y tuong: o trang nguon (Alt+G / Alt+C) script da biet dung danh sach anh full size cua listing.
+  // Y tuong: o trang nguon (Alt+G / Alt+X) script da biet dung danh sach anh full size cua listing.
   // Thay vi bat nguoi dung tai 10 file xuong may roi tu chon lai tung file trong hop thoai He dieu
   // hanh, script GIU danh sach do lai, sang trang chinh sua thi tu tai bytes ve (GM_xmlhttpRequest,
   // khong ton request API cua Etsy) va NHOI THANG vao <input type="file"> bang DataTransfer.
@@ -5175,7 +5175,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     const goi = await layAnhNguonMoiNoi();
     if (!goi) {
       hienThongBao(
-        `⚠️ Chưa có ảnh nào. Hãy sang trang listing nguồn bấm Alt+G (hoặc Alt+C) bằng bản ${PHIEN_BAN}, ` +
+        `⚠️ Chưa có ảnh nào. Hãy sang trang listing nguồn bấm Alt+G (hoặc Alt+X) bằng bản ${PHIEN_BAN}, ` +
           'rồi quay lại đây — Clipboard sẽ mang theo danh sách ảnh.',
         '#DC2626'
       );
@@ -6340,7 +6340,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
   // 3 muc, hien bang nhan o GOC TREN-PHAI anh moi the san pham tren luoi (tim kiem, shop, danh muc...)
   // va 1 dong tom tat ngay duoi tieu de trang listing:
   //   👁 da xem         — mo trang /listing/<id> va o lai >= THOI_GIAN_TINH_DA_XEM
-  //   📋 da lay du lieu — bam Alt+G / Alt+C tren listing do
+  //   📋 da lay du lieu — bam Alt+G / Alt+X tren listing do
   //   ✅ da dang o dau  — tren MAY DICH (vd may ao), bam "Publish" sau khi dan du lieu cua listing do;
   //                       ghi kem NHAN MAY nguoi dung tu dat (vd "VM1 – LitbyArt")
   // Kho cua script (GM_setValue) la RIENG tung trinh duyet/may — may ao khong ghi thang duoc vao
@@ -7049,7 +7049,7 @@ function doGet(e) {
     lop.innerHTML = `
       <div style="background:#fff;border-radius:12px;padding:16px 18px;width:min(560px,94vw);max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.35);font-size:13px;color:#111827;">
         <div style="font-weight:bold;font-size:15px;margin-bottom:6px;">🏷️ Đánh dấu listing</div>
-        <div style="color:#6B7280;margin-bottom:10px;line-height:1.5;">Nhãn ở góc ảnh: 👁 đã xem · 📋 đã lấy dữ liệu (Alt+G/Alt+C) · ✅ đã đăng ở máy nào (bấm Publish sau khi dán dữ liệu). 👁 và 📋 chỉ lưu ở máy này; để các máy (kể cả máy ảo) thấy chung ✅ đã đăng, cài 1 Google Sheet bên dưới và nhập cùng URL + mã bí mật trên mọi máy.</div>
+        <div style="color:#6B7280;margin-bottom:10px;line-height:1.5;">Nhãn ở góc ảnh: 👁 đã xem · 📋 đã lấy dữ liệu (Alt+G/Alt+X) · ✅ đã đăng ở máy nào (bấm Publish sau khi dán dữ liệu). 👁 và 📋 chỉ lưu ở máy này; để các máy (kể cả máy ảo) thấy chung ✅ đã đăng, cài 1 Google Sheet bên dưới và nhập cùng URL + mã bí mật trên mọi máy.</div>
         <label style="display:block;font-weight:bold;">Nhãn máy này
           <input id="ea-dd-nhan" style="${oNhap}" placeholder="VD: VM1 – LitbyArt" value="">
         </label>
@@ -7773,15 +7773,15 @@ function doGet(e) {
     vungNut.style.cssText = 'display:flex; flex-direction:column; gap:6px; padding:10px;';
     vungNut.innerHTML = `
       <button id="ea-btn-get" style="padding:8px 12px;background:#F56400;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">📋 Lấy dữ liệu + tải ảnh (Alt+G)</button>
-      <button id="ea-btn-get-notag" style="padding:8px 12px;background:#0D9488;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">📋 Chỉ lấy dữ liệu (Alt+C)</button>
+      <button id="ea-btn-get-notag" style="padding:8px 12px;background:#0D9488;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">📋 Chỉ lấy dữ liệu (Alt+X)</button>
       <button id="ea-btn-paste" style="padding:8px 12px;background:#2563EB;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">📝 Dán dữ liệu + upload ảnh (Alt+V)</button>
       <div style="display:flex;gap:6px;">
-        <button id="ea-btn-claude-term" title="Gửi ảnh đầu + tiêu đề gốc cho Claude Code chạy trên máy bạn (helper etsy-title-helper.js, gói Pro — không tính tiền API), hiện 1 tiêu đề để so sánh với bản gốc. Dùng ở máy chính, trang listing NGUỒN; phím tắt Alt+V (ở trang tạo/sửa listing Alt+V vẫn là dán). Gói A (dữ liệu) vào Clipboard ngay, gói B (tiêu đề Claude) vào sau khi chọn." style="flex:1;padding:7px 8px;background:#0F766E;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">💻 Claude Code (Alt+V)</button>
+        <button id="ea-btn-claude-term" title="Gửi ảnh đầu + tiêu đề gốc cho Claude Code chạy trên máy bạn (helper etsy-title-helper.js, gói Pro — không tính tiền API), hiện 1 tiêu đề để so sánh với bản gốc. Dùng ở máy chính, trang listing NGUỒN; phím tắt Alt+C. Gói A (dữ liệu) vào Clipboard ngay, gói B (tiêu đề Claude) vào sau khi chọn." style="flex:1;padding:7px 8px;background:#0F766E;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">💻 Claude Code (Alt+C)</button>
         <button id="ea-btn-claude-hub" title="Cài đặt viết lại tiêu đề: Claude Code (cổng, mã bí mật, cập nhật helper), Claude Desktop (Project / chat), quy tắc tiêu đề" style="padding:7px 10px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">⚙️</button>
       </div>
       <div style="display:flex;gap:6px;">
         <button id="ea-btn-claude" title="Mở Claude Desktop với prompt + ảnh đầu tiên (Ctrl+V để dán ảnh) để viết lại tiêu đề theo rule Etsy — dùng ở máy chính, trang listing nguồn" style="flex:1;padding:7px 8px;background:#7C3AED;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">🤖 Claude Desktop (Alt+T)</button>
-        <button id="ea-btn-claude-dung" title="Dùng tiêu đề đã copy (Alt+Shift+T): Sau khi bấm Copy tiêu đề ưng ý trong Claude: lấy tiêu đề đó vào dữ liệu listing (như Alt+C)" style="padding:7px 10px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">📥</button>
+        <button id="ea-btn-claude-dung" title="Dùng tiêu đề đã copy (Alt+Shift+T): Sau khi bấm Copy tiêu đề ưng ý trong Claude: lấy tiêu đề đó vào dữ liệu listing (như Alt+X)" style="padding:7px 10px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">📥</button>
       </div>
       <div id="ea-bienthe-khung" style="display:flex;gap:6px;">
         <button id="ea-btn-var-copy" title="Copy variations (tên, option, giá, Visible) của listing nguồn" style="flex:1;padding:6px 4px;background:#7C3AED;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">🎨 Copy</button>
@@ -8031,13 +8031,8 @@ function doGet(e) {
   // Chi kich hoat giao dien + tinh nang tren dung 3 dang trang lam viec, khong hien tool o
   // nhung trang khong lien quan (trang chu, gio hang, tin nhan, tai khoan...):
   //   - /search                        trang tim kiem / luoi san pham
-  //   - /listing/...                   trang chi tiet 1 listing — nguon de Alt+G / Alt+C
+  //   - /listing/...                   trang chi tiet 1 listing — nguon de Alt+G / Alt+X
   //   - /your/shops/me/listing-editor  trang tao/sua listing — dich de Alt+V
-  // Trang listing NGUON (may chinh): /listing/<id>..., khong phai trang tao/sua. Xet LUC BAM PHIM (Etsy chuyen trang noi bo khong tai lai).
-  function laTrangListingNguon() {
-    return /\/listing\/\d+/.test(location.pathname) && !location.pathname.includes(DUONG_TRANG_SOAN_LISTING);
-  }
-
   function trangDuocHoTro() {
     const duong = location.pathname;
     return (
@@ -8076,9 +8071,9 @@ function doGet(e) {
       if (!e.altKey) return;
       const key = e.key.toLowerCase();
       if (key === 'g') { e.preventDefault(); layVaTaiAnh(); }
-      if (key === 'c') { e.preventDefault(); chiLayTieuDeVaTag(); }
-      // v9.88: Alt+V = DAN o trang tao/sua listing (may ao); o trang listing NGUON (may chinh) = 💻 Claude Code viet lai tieu de (truoc la Alt+J)
-      if (key === 'v') { e.preventDefault(); if (laTrangListingNguon()) nhoClaudeTerminalVietLaiTieuDe(); else danTieuDeVaTag(e.shiftKey); }
+      if (key === 'x') { e.preventDefault(); chiLayTieuDeVaTag(); }
+      if (key === 'c') { e.preventDefault(); nhoClaudeTerminalVietLaiTieuDe(); } // v9.89: 💻 Claude Code (truoc la Alt+V/Alt+J); "Chi lay du lieu" doi sang Alt+X
+      if (key === 'v') { e.preventDefault(); danTieuDeVaTag(e.shiftKey); }
       if (key === 't') { e.preventDefault(); if (e.shiftKey) dungTieuDeTuClaude(); else nhoClaudeVietLaiTieuDe(); }
     });
   }
