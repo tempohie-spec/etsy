@@ -8,7 +8,7 @@
  *   cd <thu muc clone cua repo etsy-title-rules>      (co title-rules.md)
  *   node etsy-title-helper.js
  *
- * Che do mac dinh (TU DONG): moi lan bam nut, helper chay `claude -p` 1 luot (model haiku, chi cho phep doc file) -> tra 1 tieu de.
+ * Che do mac dinh (TU DONG): moi lan bam nut, helper chay `claude -p` 1 luot (model sonnet, effort low, chi cho phep doc file) -> tra 1 tieu de.
  * Che do --tuong-tac: helper ghi goi vao inbox/, ban go /title trong phien `claude` dang mo, Claude ghi ket qua vao outbox/.
  *
  * AN TOAN: chi lang nghe 127.0.0.1; moi yeu cau phai kem ma bi mat (token) + dung Host; Claude chi duoc dung cong cu Read
@@ -23,7 +23,7 @@ const os = require('os');
 const crypto = require('crypto');
 const { spawn, execFile, exec } = require('child_process');
 
-const PHIEN_BAN = '1.0';
+const PHIEN_BAN = '1.1';
 const FILE_QUY_TAC = 'title-rules.md';
 const FILE_VI_DU = 'title-examples.md';
 const FILE_HE_THONG = '_etsy-he-thong.txt'; // system prompt gon (tranh ~35K token mac dinh cua Claude Code moi lan goi)
@@ -36,7 +36,7 @@ const KIEU_ANH = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'
 
 // ---------------- tham so ----------------
 function docThamSo(argv) {
-  const kq = { cong: 8765, thuMuc: process.cwd(), model: 'haiku', tuongTac: false, git: true, giuApiKey: false, token: '', giay: 0, giup: false };
+  const kq = { cong: 8765, thuMuc: process.cwd(), model: 'sonnet', effort: 'low', tuongTac: false, git: true, giuApiKey: false, token: '', giay: 0, giup: false };
   const lay = (i, ten) => {
     if (i + 1 >= argv.length) throw new Error(`Thiếu giá trị cho ${ten}`);
     return argv[i + 1];
@@ -46,6 +46,7 @@ function docThamSo(argv) {
     if (a === '--cong') { kq.cong = Number(lay(i, a)); i++; }
     else if (a === '--thu-muc') { kq.thuMuc = path.resolve(lay(i, a)); i++; }
     else if (a === '--model') { kq.model = lay(i, a); i++; }
+    else if (a === '--effort') { kq.effort = lay(i, a); i++; }
     else if (a === '--token') { kq.token = lay(i, a); i++; }
     else if (a === '--thoi-gian') { kq.giay = Number(lay(i, a)); i++; }
     else if (a === '--tuong-tac') kq.tuongTac = true;
@@ -57,6 +58,8 @@ function docThamSo(argv) {
   if (!Number.isInteger(kq.cong) || kq.cong < 1024 || kq.cong > 65535) throw new Error('--cong phải là số nguyên 1024–65535');
   // model di vao dong lenh -> chi cho ky tu an toan (chong chen lenh)
   if (!/^[A-Za-z0-9._\-[\]]{1,60}$/.test(kq.model)) throw new Error('--model chỉ gồm chữ, số, . _ - [ ]');
+  // effort di vao dong lenh -> chi nhan dung cac gia tri cua claude (low, medium, high, xhigh, max); "mac-dinh" = khong truyen --effort
+  if (!['low', 'medium', 'high', 'xhigh', 'max', 'mac-dinh'].includes(kq.effort)) throw new Error('--effort phải là low, medium, high, xhigh, max hoặc mac-dinh');
   if (!kq.giay) kq.giay = kq.tuongTac ? 600 : 240;
   if (!Number.isFinite(kq.giay) || kq.giay < 10 || kq.giay > 3600) throw new Error('--thoi-gian phải từ 10 đến 3600 (giây)');
   return kq;
@@ -66,7 +69,8 @@ const TRO_GIUP = `Etsy Title Helper v${PHIEN_BAN}
 Dùng:  node etsy-title-helper.js [tùy chọn]
   --thu-muc <đường dẫn>  Thư mục chứa title-rules.md (clone của repo etsy-title-rules). Mặc định: thư mục hiện tại
   --cong <số>            Cổng localhost (mặc định 8765; phải khớp ô "Cổng" trong 🔌 của script)
-  --model <tên>          Model cho claude -p (mặc định haiku; ví dụ sonnet, opus)
+  --model <tên>          Model cho claude -p (mặc định sonnet; ví dụ haiku, opus)
+  --effort <mức>         Mức suy nghĩ: low (mặc định, nhanh + ít token), medium, high, xhigh, max; mac-dinh = dùng mức mặc định của Claude Code
   --tuong-tac            Chế độ phiên claude đang mở: ghi gói vào inbox/, bạn gõ /title trong phiên claude
   --thoi-gian <giây>     Thời gian chờ tối đa mỗi lần (mặc định 240; chế độ --tuong-tac: 600)
   --khong-git            Không tự commit/push title-examples.md
@@ -185,7 +189,7 @@ function chayClaude({ cauHinh, prompt }) {
   return new Promise((resolve, reject) => {
     // Cac doi so la HANG SO (model da kiem tra regex) -> an toan khi dung shell (can de tim claude.cmd / claude.exe tren Windows).
     // Noi dung tieu de + quy tac di qua stdin, KHONG di qua dong lenh.
-    const lenh = `claude -p --output-format json --model ${cauHinh.model} --tools Read --allowedTools Read --disallowedTools "Bash,Edit,Write,WebFetch,WebSearch" --system-prompt-file ${FILE_HE_THONG} --strict-mcp-config --disable-slash-commands --no-session-persistence`;
+    const lenh = `claude -p --output-format json --model ${cauHinh.model}${cauHinh.effort === 'mac-dinh' ? '' : ' --effort ' + cauHinh.effort} --tools Read --allowedTools Read --disallowedTools "Bash,Edit,Write,WebFetch,WebSearch" --system-prompt-file ${FILE_HE_THONG} --strict-mcp-config --disable-slash-commands --no-session-persistence`;
     const env = Object.assign({}, process.env);
     if (!cauHinh.giuApiKey) delete env.ANTHROPIC_API_KEY; // co bien nay thi claude -p tinh tien API thay vi dung goi Pro
     const bd = Date.now();
@@ -428,7 +432,7 @@ function dungMayChu(cauHinh, token) {
           return kq;
         }
         const viDu = docViDu(cauHinh.thuMuc);
-        log(`✍️  Gọi claude -p (model ${cauHinh.model}, quy tắc ${quyTac.length} ký tự, ${viDu.so} ví dụ)...`);
+        log(`✍️  Gọi claude -p (model ${cauHinh.model}, effort ${cauHinh.effort}, quy tắc ${quyTac.length} ký tự, ${viDu.so} ví dụ)...`);
         const kq = await chayClaude({ cauHinh, prompt: taoPrompt({ tieuDeGoc, duongDanAnh: `inbox/${id}.${ext}`, quyTac, viDu }) });
         log(`✅ ${kq.giay}s · ${kq.vao} token vào + ${kq.ra} ra → ${kq.tieuDe.slice(0, 70)}${kq.tieuDe.length > 70 ? '…' : ''}`);
         return kq;
@@ -453,7 +457,7 @@ function dungMayChu(cauHinh, token) {
         const v = await phienBanClaude(cauHinh.thuMuc);
         let coQuyTac = true;
         try { docQuyTac(cauHinh.thuMuc); } catch (e) { coQuyTac = e.message; }
-        return traLoi(200, { ok: true, phienBan: PHIEN_BAN, cheDo: cauHinh.tuongTac ? 'tuong-tac' : 'tu-dong', model: cauHinh.model, thuMuc: cauHinh.thuMuc, claude: v, quyTac: coQuyTac, git: git.coGit });
+        return traLoi(200, { ok: true, phienBan: PHIEN_BAN, cheDo: cauHinh.tuongTac ? 'tuong-tac' : 'tu-dong', model: cauHinh.model, effort: cauHinh.effort, thuMuc: cauHinh.thuMuc, claude: v, quyTac: coQuyTac, git: git.coGit });
       }
       if (req.method === 'POST' && url.pathname === '/viet') {
         const body = await docBody(req);
@@ -503,7 +507,7 @@ async function main() {
   server.listen(cauHinh.cong, '127.0.0.1', async () => {
     console.log(`Etsy Title Helper v${PHIEN_BAN} — chỉ lắng nghe 127.0.0.1:${cauHinh.cong}`);
     console.log(`Thư mục làm việc : ${cauHinh.thuMuc}`);
-    console.log(`Chế độ           : ${cauHinh.tuongTac ? 'TƯƠNG TÁC (gõ /title trong phiên claude mở ở thư mục này)' : `TỰ ĐỘNG (claude -p, model ${cauHinh.model})`}`);
+    console.log(`Chế độ           : ${cauHinh.tuongTac ? 'TƯƠNG TÁC (gõ /title trong phiên claude mở ở thư mục này)' : `TỰ ĐỘNG (claude -p, model ${cauHinh.model}, effort ${cauHinh.effort})`}`);
     console.log(`Git              : ${git.coGit ? 'tự commit + đẩy title-examples.md' : 'tắt (không phải repo git hoặc --khong-git)'}`);
     console.log(`\nMÃ BÍ MẬT (dán vào ô Token trong 🔌 của script): ${token}\n`);
     try { docQuyTac(cauHinh.thuMuc); } catch (e) { console.log('⚠️ ' + e.message); }

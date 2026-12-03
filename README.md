@@ -828,6 +828,23 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 🧹 Bỏ tính năng viết lại tiêu đề bằng API; helper mặc định Sonnet + `--effort low` (v9.85, helper v1.1)
+
+- **Bỏ ✨ Claude API (Alt+H) và nút 🔑:** gỡ toàn bộ code gọi `api.anthropic.com` (bảng giá/tỷ giá/tổng chi, key, tool use), bỏ `@connect api.anthropic.com`. Còn lại 3 cách: 🤖 **Alt+T** (Claude Desktop, Project), 💻 **Alt+J** (Claude Code trên terminal), 📚 (đẩy quy tắc từ Project vào repo). Nút 📚 giờ nằm cùng hàng với 💻 và 🔌. Hộp thoại so sánh với bản gốc vẫn dùng cho 💻.
+- **API key cũ được dọn:** khi nạp v9.85, nếu kho của script còn API key / cài đặt / thống kê của ✨ thì bị **xoá**, và hiện thông báo nhắc bạn vào Anthropic Console → API keys → **thu hồi (Revoke)** key đó nếu không dùng ở nơi khác (script không thu hồi hộ được).
+- **Helper v1.1:** thêm `--effort <low|medium|high|xhigh|max|mac-dinh>` (mặc định **`low`**: Claude suy nghĩ ít hơn nên nhanh hơn và ít token ra hơn; `mac-dinh` = không truyền cờ, dùng mức mặc định của Claude Code), và `--model` mặc định đổi từ `haiku` sang **`sonnet`**. Giá trị chỉ nhận đúng danh sách trên (vì đi vào dòng lệnh). `/ping` và hộp 🔌 hiện thêm model + effort đang dùng.
+- **Số liệu đo thật (`claude` 2.1.334/2.1.335, cùng ảnh và tiêu đề, mỗi chế độ 2 lần):**
+
+  | Chế độ | Token vào | Token ra | Thời gian |
+  |---|---|---|---|
+  | Haiku, effort mặc định (`medium`) | 9.700–15.100 | 2.990–4.200 | 18–22 s |
+  | Haiku, `--effort low` | ~9.700 | 1.770–2.060 | 13–14 s |
+  | **Sonnet, `--effort low` (mặc định mới)** | ~9.650 | 1.110–1.270 | ~12 s |
+
+  Mẫu rất nhỏ nên chỉ để tham khảo. **Chưa so sánh chất lượng tiêu đề** giữa các mức/model, và Sonnet có thể tốn hạn mức gói Pro nhiều hơn Haiku cho cùng số token. Nếu thấy tiêu đề hay vượt 140 ký tự, thử `--effort medium`; muốn tiết kiệm hạn mức, thử `--model haiku`.
+- **Chế độ `--tuong-tac`:** phiên `claude` mở tay nên cờ của helper không áp dụng — mở bằng `claude --model sonnet --effort low` (hoặc model/mức bạn muốn).
+- **Đã kiểm tra:** `claude -p` thật với Sonnet + `--effort low` qua helper; 48 kiểm tra tự động cho helper (thêm `--effort`/`--model`), 27 e2e script ↔ helper, 10 kiểm tra việc gỡ API (key cũ bị xoá + thông báo, Alt+H không còn tác dụng, 💻 và 📚 vẫn chạy), các kiểm tra 📚 (lưu quy tắc, xung đột 409) và Desktop vẫn pass. Chưa kiểm tra trên Windows thật phiên bản mới.
+
 ### 💻 Claude Code trên terminal viết lại tiêu đề: nút 💻 (Alt+J) + `etsy-title-helper.js` (v9.84)
 
 Cách thứ 3 để viết lại tiêu đề, **dùng gói Pro (không tính tiền API)** và **có "học" từ lựa chọn của bạn**
@@ -835,7 +852,7 @@ Cách thứ 3 để viết lại tiêu đề, **dùng gói Pro (không tính ti�
 1 chương trình nhỏ [`etsy-title-helper.js`](etsy-title-helper.js) chạy trên **máy chính**:
 
 ```
-Etsy (nút 💻 / Alt+J)  →  helper (127.0.0.1)  →  claude -p (Haiku, chỉ được đọc file)  →  1 tiêu đề
+Etsy (nút 💻 / Alt+J)  →  helper (127.0.0.1)  →  claude -p (Sonnet, effort low, chỉ được đọc file)  →  1 tiêu đề
         ↑                                                                                   │
         └──────────── hộp thoại so sánh với bản gốc  ←──────────────────────────────────────┘
 ```
@@ -851,9 +868,9 @@ Etsy (nút 💻 / Alt+J)  →  helper (127.0.0.1)  →  claude -p (Haiku, chỉ 
 
 **Chế độ phiên `claude` mở sẵn (tuỳ chọn):** chạy `node etsy-title-helper.js --tuong-tac`. Helper ghi gói vào `inbox/` (kèm ảnh) và chờ; trong **phiên `claude` mở ở cùng thư mục** gõ **`/title`** (helper tự tạo lệnh này), Claude đọc gói, viết tiêu đề, ghi vào `outbox/` và hộp thoại trên Etsy tự hiện. Phiên nhớ cả buổi làm việc nên chat chỉnh sửa qua lại được, nhưng mỗi listing phải gõ `/title` (chờ tối đa 10 phút).
 
-**Tuỳ chọn dòng lệnh:** `--thu-muc <đường dẫn>` (thư mục chứa `title-rules.md`, mặc định thư mục hiện tại) · `--cong <số>` (mặc định 8765, phải khớp ô *Cổng* trong 🔌) · `--model <tên>` (mặc định `haiku`; có thể `sonnet`, `opus`) · `--thoi-gian <giây>` · `--khong-git` · `--giu-api-key` · `--giup`.
+**Tuỳ chọn dòng lệnh:** `--thu-muc <đường dẫn>` (thư mục chứa `title-rules.md`, mặc định thư mục hiện tại) · `--cong <số>` (mặc định 8765, phải khớp ô *Cổng* trong 🔌) · `--model <tên>` (mặc định `sonnet` từ v9.85, trước đó `haiku`; có thể `haiku`, `opus`) · `--effort <mức>` (mặc định `low` từ v9.85; `medium`/`high`/`xhigh`/`max`, hoặc `mac-dinh` = không truyền cờ) · `--thoi-gian <giây>` · `--khong-git` · `--giu-api-key` · `--giup`.
 
-**Chi phí / tốc độ (đo thật với `claude` 2.1.334):** lệnh dùng `--model haiku --tools Read --system-prompt-file …` nên mỗi lần chỉ ~6–10 nghìn token (mặc định của Claude Code là ~70 nghìn token cho 1 câu hỏi nhỏ) và khoảng 10–15 giây. Vẫn **trừ vào hạn mức gói Pro**; chưa biết hạn mức này cho phép bao nhiêu lần gọi liên tục mỗi ngày. Helper **bỏ biến `ANTHROPIC_API_KEY`** khi gọi `claude` (nếu máy có biến này, `claude -p` sẽ tính tiền API thay vì dùng gói Pro; thêm `--giu-api-key` nếu muốn giữ).
+**Chi phí / tốc độ (đo thật với `claude` 2.1.334, lúc v9.84 mặc định còn là Haiku; số liệu bản mới xem mục v9.85):** lệnh dùng `--model haiku --tools Read --system-prompt-file …` nên mỗi lần chỉ ~6–10 nghìn token (mặc định của Claude Code là ~70 nghìn token cho 1 câu hỏi nhỏ) và khoảng 10–15 giây. Vẫn **trừ vào hạn mức gói Pro**; chưa biết hạn mức này cho phép bao nhiêu lần gọi liên tục mỗi ngày. Helper **bỏ biến `ANTHROPIC_API_KEY`** khi gọi `claude` (nếu máy có biến này, `claude -p` sẽ tính tiền API thay vì dùng gói Pro; thêm `--giu-api-key` nếu muốn giữ).
 
 **Bảo mật:**
 - Helper chỉ lắng nghe **127.0.0.1**, mỗi yêu cầu phải kèm **mã bí mật** (so sánh hằng thời gian) và đúng `Host` (chống DNS rebinding); không cấp quyền CORS cho trang web. Mã bí mật lưu ở `~/.etsy-title-helper-token` (helper) và kho riêng của Violentmonkey (script), ô nhập kiểu mật khẩu, chỉ hiện 4 ký tự cuối.
@@ -863,7 +880,7 @@ Etsy (nút 💻 / Alt+J)  →  helper (127.0.0.1)  →  claude -p (Haiku, chỉ 
 
 **Đã kiểm tra:** `claude -p` thật (2.1.334, Haiku 5.5) đọc được ảnh và trả JSON qua đúng bộ cờ trên; 43 kiểm tra tự động cho helper (xác thực, Host lạ, dữ liệu sai, ký tự đặc biệt trong tiêu đề, hàng đợi, hết giờ, chế độ tương tác, ghi ví dụ, commit + pull --rebase + push với repo từ xa) và 27 kiểm tra e2e script ↔ helper bằng `claude` giả. **Chưa kiểm tra:** chạy trên **Windows thật** (cách tìm `claude.exe`/`claude.cmd` qua shell, `taskkill` khi hết giờ, `Ctrl+C` đẩy git), phiên `claude` tương tác với lệnh `/title` thật, và hạn mức gói Pro khi gọi nhiều lần. Nếu lỗi, hộp 🔌 → *Kiểm tra kết nối* và cửa sổ helper hiện thông báo cụ thể.
 
-### ✨ Claude API chỉ trả 1 tiêu đề + so sánh với bản gốc; sửa lỗi "xung đột" khi lưu quy tắc (v9.83)
+### ✨ Claude API chỉ trả 1 tiêu đề + so sánh với bản gốc; sửa lỗi "xung đột" khi lưu quy tắc (v9.83) — phần Claude API đã bỏ ở v9.85
 
 - **1 phương án + bản gốc:** ✨ Claude API giờ chỉ trả **đúng 1 tiêu đề** (tool use 1 trường `tieu_de`). System prompt dặn bỏ qua mọi chỉ dẫn "nhiều phương án" / định dạng trả lời / học từ chỉnh sửa / luồng việc nằm trong quy tắc (vốn viết cho chat), nên file `title-rules.md` có thể giữ nguyên câu chữ dùng cho Project. Hộp thoại hiện **2 ô tích chọn**: **Claude đề xuất** (mặc định, kèm 1 dòng lý do) và **Bản gốc**, mỗi ô có số ký tự/số từ để so sánh (không cảnh báo, không chặn) và sửa tay được. Chọn **Bản gốc** thì lấy dữ liệu như Alt+C thường (thông báo "dùng tiêu đề gốc"), không gắn tiêu đề gốc kèm.
 - **Lỗi "File vừa bị đổi ở nơi khác (xung đột)" khi bấm 💾 Lưu vào repo lần thứ 2:** lần lưu đầu **đã thành công** (có commit trong repo), nhưng API GitHub cache các lệnh GET khoảng 60 giây nên lần bấm sau lấy nhầm mã `sha` cũ của file → GitHub báo 409. Giờ GET kèm tham số chống cache, và nếu vẫn gặp xung đột thì tự lấy lại `sha` mới nhất rồi ghi lại 1 lần. Lệnh đọc quy tắc qua API cũng chống cache nên "Tải quy tắc hiện tại" luôn ra bản mới nhất.
@@ -900,7 +917,7 @@ Etsy (nút 💻 / Alt+J)  →  helper (127.0.0.1)  →  claude -p (Haiku, chỉ 
 - File chỉ nên chứa **phần quy tắc** (không cần câu mở đầu "You write Etsy listing titles"); các dòng bắt đầu bằng `Reply with,` bị bỏ
   khi gọi API vì API trả kết quả qua công cụ riêng.
 
-### ✨ Gọi Claude API (Haiku) từ script: 1 nút, có tính token và tiền (v9.80)
+### ✨ Gọi Claude API (Haiku) từ script: 1 nút, có tính token và tiền (v9.80) — đã bỏ ở v9.85
 
 Ở **máy chính**, trang listing nguồn, bấm **✨ Claude API viết lại tiêu đề** (hoặc **Alt+H**): script gửi **ảnh sản phẩm đầu tiên + tiêu đề gốc** tới Claude API (mặc định `claude-haiku-5-5`), nhận **2–3 phương án** (có ⭐ đề xuất + 1 dòng lý do tiếng Việt), bạn chọn/sửa tay rồi bấm **Dùng tiêu đề đã chọn** → script chạy như Alt+C với tiêu đề đó (tiêu đề gốc đi kèm, dán ở máy ảo như phần v9.76).
 
