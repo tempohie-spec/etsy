@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Auto - Lay Tieu De, Tag, Ca Nhan Hoa & Tai Anh Full Size (quet tu data-carousel-pagination-list, tai rieng le, khong nen zip, dung Clipboard he thong)
 // @namespace    etsy-auto-local
-// @version      9.86
+// @version      9.87
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -26,7 +26,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '9.86';
+  const PHIEN_BAN = '9.87';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -2089,6 +2089,36 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         hienThongBao('💾 Không lưu được ví dụ vào title-examples.md: ' + loi.message, '#DC2626', 10000);
       }
     }
+  }
+
+  // Hop thoai ⚙️ (v9.87): gom 3 hop cai dat viet lai tieu de (truoc la 3 nut rieng ⚙️ / 🔌 / 📚 tren panel) vao 1 nut
+  function moMenuCaiDatClaude() {
+    const lop = document.createElement('div');
+    lop.style.cssText =
+      'position:fixed;inset:0;z-index:1000003;background:rgba(17,24,39,.6);display:flex;align-items:center;justify-content:center;font-family:sans-serif;';
+    const nut = 'display:block;width:100%;text-align:left;padding:9px 12px;margin-top:8px;border:1px solid #D1D5DB;border-radius:8px;background:#fff;cursor:pointer;font-size:13px;color:#111827;line-height:1.4;';
+    lop.innerHTML = `
+      <div style="background:#fff;border-radius:12px;padding:14px 16px;width:min(420px,94vw);box-shadow:0 12px 40px rgba(0,0,0,.35);font-size:13px;color:#111827;">
+        <div style="font-weight:bold;font-size:15px;">⚙️ Cài đặt viết lại tiêu đề bằng Claude</div>
+        <button id="ea-btn-claude-term-cai" style="${nut}"><b>💻 Claude Code</b> — cổng, mã bí mật, kiểm tra kết nối, ⬆ cập nhật helper</button>
+        <button id="ea-btn-claude-cai" style="${nut}"><b>🤖 Claude Desktop</b> — dùng chung 1 Project / 1 chat</button>
+        <button id="ea-btn-claude-quytac" style="${nut}"><b>📚 Quy tắc tiêu đề</b> — đẩy từ Project lên repo (title-rules.md)</button>
+        <div style="display:flex;justify-content:flex-end;margin-top:10px;"><button id="ea-hub-dong" style="padding:6px 12px;border:1px solid #D1D5DB;border-radius:6px;background:#fff;cursor:pointer;font-size:12px;">Đóng</button></div>
+      </div>`;
+    document.body.appendChild(lop);
+    const moVa = (id, ham) => {
+      lop.querySelector('#' + id).onclick = () => {
+        lop.remove();
+        ham();
+      };
+    };
+    moVa('ea-btn-claude-term-cai', moCaiDatTerminal);
+    moVa('ea-btn-claude-cai', moCaiDatClaude);
+    moVa('ea-btn-claude-quytac', moCapNhatQuyTac);
+    lop.querySelector('#ea-hub-dong').onclick = () => lop.remove();
+    lop.addEventListener('click', (e) => {
+      if (e.target === lop) lop.remove();
+    });
   }
 
   // Hop thoai 🔌: cong + ma bi mat cua helper, kiem tra ket noi, huong dan cai dat
@@ -5777,7 +5807,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     function capNhatNutDan() {
       const nut = document.getElementById('ea-btn-var-paste');
       if (!nut) return;
-      nut.textContent = dangChay ? '⏹ Dán variations - Dừng' : '🎨 Dán variations';
+      nut.textContent = dangChay ? '⏹ Dừng' : '🎨 Dán';
       nut.style.background = dangChay ? '#B91C1C' : '#15803D';
     }
 
@@ -7644,25 +7674,27 @@ function doGet(e) {
       <button id="ea-btn-get-notag" style="padding:8px 12px;background:#0D9488;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">📋 Chỉ lấy dữ liệu (Alt+C)</button>
       <button id="ea-btn-paste" style="padding:8px 12px;background:#2563EB;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">📝 Dán dữ liệu + upload ảnh (Alt+V)</button>
       <div style="display:flex;gap:6px;">
-        <button id="ea-btn-claude" title="Mở Claude Desktop với prompt + ảnh đầu tiên (Ctrl+V để dán ảnh) để viết lại tiêu đề theo rule Etsy — dùng ở máy chính, trang listing nguồn" style="flex:1;padding:6px 8px;background:#7C3AED;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">🤖 Nhờ Claude viết lại tiêu đề (Alt+T)</button>
-        <button id="ea-btn-claude-cai" title="Cài đặt: dùng chung 1 Project / 1 chat Claude cho việc viết tiêu đề" style="padding:6px 8px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">⚙️</button>
-        <button id="ea-btn-claude-dung" title="Sau khi bấm Copy tiêu đề ưng ý trong Claude: lấy tiêu đề đó vào dữ liệu listing (như Alt+C)" style="padding:6px 8px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">📥 Dùng tiêu đề đã copy (Alt+Shift+T)</button>
+        <button id="ea-btn-claude-term" title="Gửi ảnh đầu + tiêu đề gốc cho Claude Code chạy trên máy bạn (helper etsy-title-helper.js, gói Pro — không tính tiền API), hiện 1 tiêu đề để so sánh với bản gốc — dùng ở máy chính, trang listing nguồn." style="flex:1;padding:7px 8px;background:#0F766E;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">💻 Claude Code (Alt+J)</button>
+        <button id="ea-btn-claude-hub" title="Cài đặt viết lại tiêu đề: Claude Code (cổng, mã bí mật, cập nhật helper), Claude Desktop (Project / chat), quy tắc tiêu đề" style="padding:7px 10px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">⚙️</button>
       </div>
       <div style="display:flex;gap:6px;">
-        <button id="ea-btn-claude-term" title="Gửi ảnh đầu + tiêu đề gốc cho Claude Code chạy trên máy bạn (helper etsy-title-helper.js, gói Pro — không tính tiền API), hiện 1 tiêu đề để so sánh với bản gốc — dùng ở máy chính, trang listing nguồn." style="flex:1;padding:6px 8px;background:#0F766E;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">💻 Claude Code viết lại tiêu đề (Alt+J)</button>
-        <button id="ea-btn-claude-term-cai" title="Cổng + mã bí mật của helper, kiểm tra kết nối" style="padding:6px 8px;background:#CCFBF1;color:#115E59;border:1px solid #5EEAD4;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">🔌</button>
-        <button id="ea-btn-claude-quytac" title="Cập nhật quy tắc tiêu đề (từ Project Claude) vào file title-rules.md trong repo" style="padding:6px 8px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">📚</button>
+        <button id="ea-btn-claude" title="Mở Claude Desktop với prompt + ảnh đầu tiên (Ctrl+V để dán ảnh) để viết lại tiêu đề theo rule Etsy — dùng ở máy chính, trang listing nguồn" style="flex:1;padding:7px 8px;background:#7C3AED;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">🤖 Claude Desktop (Alt+T)</button>
+        <button id="ea-btn-claude-dung" title="Dùng tiêu đề đã copy (Alt+Shift+T): Sau khi bấm Copy tiêu đề ưng ý trong Claude: lấy tiêu đề đó vào dữ liệu listing (như Alt+C)" style="padding:7px 10px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">📥</button>
       </div>
-      <div id="ea-bienthe-khung" style="display:flex;flex-direction:column;gap:6px;">
-        <button id="ea-btn-var-copy" style="padding:6px 12px;background:#7C3AED;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">🎨 Copy variations</button>
-        <button id="ea-btn-var-paste" title="Dán variations đã Copy, hoặc dán thẳng vùng bảng vừa copy (Ctrl+C) từ Google Sheets" style="padding:6px 12px;background:#15803D;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">🎨 Dán variations</button>
-        <button id="ea-btn-var-price" title="Variations đã có sẵn: chỉ điền lại giá (cũng nhận bảng copy từ Google Sheets — dùng khi đổi giá trên sheet)" style="padding:6px 12px;background:#0F766E;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">💲 Chỉ điền giá</button>
+      <div id="ea-bienthe-khung" style="display:flex;gap:6px;">
+        <button id="ea-btn-var-copy" title="Copy variations (tên, option, giá, Visible) của listing nguồn" style="flex:1;padding:6px 4px;background:#7C3AED;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">🎨 Copy</button>
+        <button id="ea-btn-var-paste" title="Dán variations đã Copy, hoặc dán thẳng vùng bảng vừa copy (Ctrl+C) từ Google Sheets" style="flex:1;padding:6px 4px;background:#15803D;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">🎨 Dán</button>
+        <button id="ea-btn-var-price" title="Variations đã có sẵn: chỉ điền lại giá (cũng nhận bảng copy từ Google Sheets — dùng khi đổi giá trên sheet)" style="flex:1;padding:6px 4px;background:#0F766E;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">💲 Giá</button>
       </div>
-      <button id="ea-btn-lls" style="padding:6px 12px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:12px;cursor:pointer;">🔎 Lấy link bảng size (trang này)</button>
-      <button id="ea-btn-bangsize" style="padding:6px 12px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:12px;cursor:pointer;">📐 Ảnh bảng size (<span id="ea-bangsize-dem">0</span>)</button>
-      <button id="ea-btn-apikey" style="padding:6px 8px;background:#F3F4F6;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;text-align:center;">🔑 <span id="ea-apikey-label"></span> · <span id="ea-quota-inline">⚡ …</span></button>
-      <button id="ea-btn-autostats" style="padding:6px 12px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:12px;cursor:pointer;"></button>
-      <button id="ea-btn-danhdau" title="Nhãn góc ảnh: 👁 đã xem · 📋 đã lấy dữ liệu · ✅ đã đăng ở máy nào — đồng bộ qua Google Sheet" style="padding:6px 12px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:12px;cursor:pointer;">🏷️ Đánh dấu: <span id="ea-danhdau-nhan"></span></button>
+      <div style="display:flex;gap:6px;">
+        <button id="ea-btn-lls" title="Lấy link ảnh bảng size từ chính trang đang mở (không cần chạy Alt+G/Alt+V)" style="flex:1;padding:6px 8px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:12px;cursor:pointer;">🔎 Link size</button>
+        <button id="ea-btn-bangsize" title="Quản lý thư viện ảnh bảng size của bạn (tự thêm vào sau cùng mỗi lần upload)" style="flex:1;padding:6px 8px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:12px;cursor:pointer;">📐 Bảng size (<span id="ea-bangsize-dem">0</span>)</button>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="ea-btn-apikey" title="Khoá API Etsy (bấm để nhập) · ⚡ số request đã dùng hôm nay / giới hạn 5.000" style="flex:1;padding:6px 8px;background:#F3F4F6;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;text-align:center;">🔑 <span id="ea-apikey-label"></span><span id="ea-quota-inline">⚡ …</span></button>
+        <button id="ea-btn-autostats" title="Bật/tắt tự hiện thẻ thống kê mỗi khi mở một listing" style="padding:6px 8px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:12px;cursor:pointer;"></button>
+      </div>
+      <button id="ea-btn-danhdau" title="Nhãn góc ảnh: 👁 đã xem · 📋 đã lấy dữ liệu · ✅ đã đăng ở máy nào — đồng bộ qua Google Sheet" style="padding:6px 8px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:12px;cursor:pointer;">🏷️ Đánh dấu: <span id="ea-danhdau-nhan"></span></button>
     `;
     khungMoRong.appendChild(vungNut);
     khung.appendChild(khungMoRong);
@@ -7720,10 +7752,8 @@ function doGet(e) {
     document.getElementById('ea-btn-paste').onclick = (e) => danTieuDeVaTag(!!(e && e.shiftKey));
     document.getElementById('ea-btn-claude').onclick = nhoClaudeVietLaiTieuDe;
     document.getElementById('ea-btn-claude-dung').onclick = dungTieuDeTuClaude;
-    document.getElementById('ea-btn-claude-cai').onclick = moCaiDatClaude;
-    document.getElementById('ea-btn-claude-quytac').onclick = moCapNhatQuyTac;
     document.getElementById('ea-btn-claude-term').onclick = nhoClaudeTerminalVietLaiTieuDe;
-    document.getElementById('ea-btn-claude-term-cai').onclick = moCaiDatTerminal;
+    document.getElementById('ea-btn-claude-hub').onclick = moMenuCaiDatClaude;
 
     // Nhom nut Variations chi co y nghia tren trang tao/sua listing
     document.getElementById('ea-bienthe-khung').style.display = location.pathname.includes('/listing-editor')
@@ -7755,7 +7785,8 @@ function doGet(e) {
     const nhanApiKey = document.getElementById('ea-apikey-label');
     const oQuota = document.getElementById('ea-quota-inline');
     const capNhatNhanApiKey = () => {
-      nhanApiKey.textContent = coKhoaXacThuc() ? 'Đã có khoá API' : 'Chưa có khoá API';
+      nhanApiKey.textContent = coKhoaXacThuc() ? '' : 'chưa có · ';
+      nhanApiKey.parentElement.title = (coKhoaXacThuc() ? 'Đã có khoá API Etsy' : 'Chưa có khoá API Etsy') + ' — bấm để nhập/đổi · ⚡ số request đã dùng hôm nay / giới hạn 5.000';
     };
     const capNhatQuota = () => {
       if (!oQuota) return;
@@ -7780,7 +7811,7 @@ function doGet(e) {
 
     const nutTuHien = document.getElementById('ea-btn-autostats');
     const capNhatNhanTuHien = () => {
-      nutTuHien.textContent = dangBatTuHien() ? '📊 Thống kê listing: BẬT' : '📊 Thống kê listing: TẮT';
+      nutTuHien.textContent = dangBatTuHien() ? '📊 BẬT' : '📊 TẮT';
     };
     capNhatNhanTuHien();
     nutTuHien.onclick = () => {

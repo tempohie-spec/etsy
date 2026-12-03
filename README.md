@@ -828,6 +828,18 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 🧹 Panel gọn hơn: gom nút cài đặt và các nút nhỏ (v9.87)
+
+Panel giảm từ **16 xuống 14 nút** trên trang listing (và từ 19 xuống 17 trên trang tạo/sửa listing), không bỏ chức năng nào:
+
+- **3 nút cài đặt ⚙️ / 🔌 / 📚 → 1 nút ⚙️** cạnh 💻: bấm mở menu nhỏ gồm *Claude Code* (cổng, mã bí mật, kiểm tra kết nối, ⬆ cập nhật helper — trước là 🔌), *Claude Desktop* (Project / chat dùng chung — trước là ⚙️ cạnh 🤖) và *Quy tắc tiêu đề* (đẩy từ Project lên repo — trước là 📚). Các mục trong README cũ nhắc "bấm 🔌" / "nút 📚" giờ hiểu là: bấm ⚙️ rồi chọn mục tương ứng.
+- **Hai nút Claude xếp 2 hàng cân nhau:** `💻 Claude Code (Alt+J)` + ⚙️; `🤖 Claude Desktop (Alt+T)` + 📥 (*Dùng tiêu đề đã copy*, vẫn là **Alt+Shift+T**; rê chuột vào 📥 và ⚙️ để xem mô tả). Nút 🤖 không còn cao 3 dòng.
+- **Variations (chỉ trang tạo/sửa listing):** 3 nút dọc → **1 hàng 3 nút** `🎨 Copy` · `🎨 Dán` · `💲 Giá` (khi đang dán, nút giữa đổi thành `⏹ Dừng`; rê chuột để xem mô tả đầy đủ).
+- **Bảng size:** `🔎 Link size` và `📐 Bảng size (n)` chung 1 hàng.
+- **Trạng thái:** khoá API Etsy + số request hôm nay (`🔑 ⚡ 13/5.000`; chưa có khoá thì ghi `chưa có`) và công tắc thống kê (`📊 BẬT/TẮT`) chung 1 hàng; `🏷️ Đánh dấu` giữ 1 hàng riêng vì nhãn máy dài.
+- Phím tắt không đổi (Alt+G, C, V, T, Shift+T, J). Id các nút giữ nguyên, chỉ 3 mục cài đặt nằm trong menu ⚙️ nên chỉ tồn tại khi menu mở.
+- **Đã kiểm tra:** 17 kiểm tra panel mới (số nút, menu ⚙️ mở đúng 3 hộp thoại, nhãn ngắn, hàng Variations trên trang editor, không lỗi JS) + chụp ảnh panel; các kiểm tra cũ (Desktop, quy tắc, helper, e2e 💻) đã chỉnh theo menu và vẫn pass.
+
 ### ⬆ Helper tự cập nhật bằng nút trong 🔌 + `--tu-khoi-dong` cho Windows (v9.86, helper v1.2)
 
 Trước đây mỗi lần helper có bản mới bạn phải tải lại file bằng `Invoke-WebRequest`, dừng và chạy lại. Giờ làm trong 1 cú bấm; userscript **không** tải file hay chạy lệnh được, nên việc do **chính helper** làm, script chỉ ra lệnh qua `127.0.0.1`.
