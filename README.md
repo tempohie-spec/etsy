@@ -828,6 +828,270 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 📦 Gói A/B: dán dữ liệu sang máy ảo ngay, tiêu đề Claude đến sau; phím tắt 💻 đổi Alt+J → Alt+V (v9.88)
+
+Mục tiêu: trong lúc Claude Code (💻) nghĩ tiêu đề (~12 giây), máy ảo đã dán xong mọi thứ khác (tag, ô cá nhân hoá, ảnh), rồi chỉ phải điền thêm ô Title khi tiêu đề tới.
+
+**Cách dùng (trang listing nguồn = máy chính; trang tạo/sửa listing = máy ảo):**
+1. Máy chính, trang listing nguồn: bấm **Alt+V** (hoặc nút 💻). Script **lập tức** đưa **GÓI A** vào Clipboard (giống Alt+C: tiêu đề **gốc** + tag + ô cá nhân hoá + ảnh) và đồng thời gửi ảnh + tiêu đề cho Claude Code.
+2. Máy ảo: bấm **Alt+V** → hộp thoại chọn ảnh → *Bắt đầu dán + upload*. Việc này chạy trong lúc Claude đang viết.
+3. Máy chính: Claude xong thì hiện hộp thoại **1 đề xuất + bản gốc** (có dòng nhắc *"bấm Dùng… sẽ thay Clipboard bằng gói B — hãy dán gói A sang máy ảo trước"*). Chọn / sửa rồi *Dùng tiêu đề đã chọn* → **GÓI B** (chỉ tiêu đề Claude) vào Clipboard.
+4. Máy ảo: bấm **Alt+V** lần nữa → script **chỉ điền ô Title** (không động tới tag, ảnh, cá nhân hoá) rồi báo số ký tự/từ; Clipboard giữ lại chính tiêu đề đó (Ctrl+V dán được).
+- Chọn **Bản gốc** thì **không có gói B** (gói A đã chứa tiêu đề gốc). **Huỷ** hoặc **Claude lỗi / helper tắt** thì gói A vẫn trong Clipboard, dán bình thường bằng Alt+V.
+
+**Phím tắt:** **Alt+V thay cho Alt+J** ở trang listing nguồn (Alt+J không còn tác dụng). Alt+V vẫn là **dán** ở trang tạo/sửa listing (nhận biết theo địa chỉ trang lúc bấm phím). Alt+Shift+V cũng như Alt+V ở trang nguồn. Panel: nút `💻 Claude Code (Alt+V)` ở trang nguồn; nút `📝 Dán dữ liệu + upload ảnh` vẫn chỉ có ý nghĩa ở trang tạo/sửa.
+
+**Chi tiết kỹ thuật và các lớp bảo vệ:**
+- Định dạng Clipboard: gói A = gói thường + `|||AB|||1` ngay sau mã nguồn (báo máy ảo **không ghi đè Clipboard bằng tiêu đề** sau khi dán, nếu không gói B vừa vào sẽ mất); gói B = `tiêu đề|||TITLE_ONLY|||1|||SRC|||<id>|||TAGS|||`.
+- **Gói B chỉ được dán khi gói A đã dán xong phần chữ** (hộp thoại, tiêu đề, tag, ô cá nhân hoá) — chưa xong thì báo "vẫn đang được dán chữ, bấm Alt+V lần nữa" và giữ nguyên Clipboard; **không đợi** bước upload ảnh (lâu nhất). Nhờ vậy gói A không ghi đè tiêu đề gốc lên tiêu đề Claude.
+- **Chống dán nhầm:** gói B mang mã listing nguồn; nếu tab này đang soạn từ listing khác, hoặc chưa dán gói A nào, script **hỏi xác nhận** trước khi điền. Không thấy ô Title thì báo rõ và không mất Clipboard.
+- **Tương thích bản cũ:** máy ảo còn chạy script cũ (≤ v9.87) gặp gói B sẽ **từ chối dán** ("Clipboard tạo bởi bản script MỚI HƠN") thay vì xoá tag; gặp gói A thì vẫn dán bình thường (chỉ mất mã nguồn như `ORIG`). Vẫn nên **cập nhật script ở cả máy chính và máy ảo**.
+- Hạn chế: Clipboard chỉ chứa một thứ nên **gói B thay gói A** — phải dán gói A sang máy ảo **trước** khi bấm *Dùng…* (hộp thoại có nhắc), và mỗi listing thêm 1 lần bấm Alt+V ở máy ảo. Lợi ích chỉ đáng kể nếu bước dán + upload ảnh ở máy ảo lâu hơn thời gian Claude nghĩ.
+
+**Đã kiểm tra** (helper thật + `claude` giả, hai trang dùng chung 1 Clipboard giả lập máy ảo): 30 kiểm tra gói A/B — gói A vào Clipboard ngay (khi Claude còn nghĩ), hộp thoại, gói B đúng định dạng, gói B bị hoãn khi gói A còn đang dán chữ, A không ghi đè gói B, B điền đúng ô Title, hỏi xác nhận khi sai listing/tab chưa dán, không có ô Title, Bản gốc / Huỷ / Claude lỗi / helper tắt vẫn còn gói A, Alt+J hết tác dụng, và máy ảo chạy **script v9.86 thật** (từ chối gói B, vẫn dán gói A). **Chưa kiểm tra:** Clipboard chia sẻ giữa máy thật và máy ảo thật (độ trễ đồng bộ), upload ảnh thật chạy song song với việc điền tiêu đề, và Etsy editor thật.
+
+### 🧹 Panel gọn hơn: gom nút cài đặt và các nút nhỏ (v9.87)
+
+Panel giảm từ **16 xuống 14 nút** trên trang listing (và từ 19 xuống 17 trên trang tạo/sửa listing), không bỏ chức năng nào:
+
+- **3 nút cài đặt ⚙️ / 🔌 / 📚 → 1 nút ⚙️** cạnh 💻: bấm mở menu nhỏ gồm *Claude Code* (cổng, mã bí mật, kiểm tra kết nối, ⬆ cập nhật helper — trước là 🔌), *Claude Desktop* (Project / chat dùng chung — trước là ⚙️ cạnh 🤖) và *Quy tắc tiêu đề* (đẩy từ Project lên repo — trước là 📚). Các mục trong README cũ nhắc "bấm 🔌" / "nút 📚" giờ hiểu là: bấm ⚙️ rồi chọn mục tương ứng.
+- **Hai nút Claude xếp 2 hàng cân nhau:** `💻 Claude Code (Alt+V, trước v9.88 là Alt+J)` + ⚙️; `🤖 Claude Desktop (Alt+T)` + 📥 (*Dùng tiêu đề đã copy*, vẫn là **Alt+Shift+T**; rê chuột vào 📥 và ⚙️ để xem mô tả). Nút 🤖 không còn cao 3 dòng.
+- **Variations (chỉ trang tạo/sửa listing):** 3 nút dọc → **1 hàng 3 nút** `🎨 Copy` · `🎨 Dán` · `💲 Giá` (khi đang dán, nút giữa đổi thành `⏹ Dừng`; rê chuột để xem mô tả đầy đủ).
+- **Bảng size:** `🔎 Link size` và `📐 Bảng size (n)` chung 1 hàng.
+- **Trạng thái:** khoá API Etsy + số request hôm nay (`🔑 ⚡ 13/5.000`; chưa có khoá thì ghi `chưa có`) và công tắc thống kê (`📊 BẬT/TẮT`) chung 1 hàng; `🏷️ Đánh dấu` giữ 1 hàng riêng vì nhãn máy dài.
+- Phím tắt không đổi (Alt+G, C, V, T, Shift+T, J). Id các nút giữ nguyên, chỉ 3 mục cài đặt nằm trong menu ⚙️ nên chỉ tồn tại khi menu mở.
+- **Đã kiểm tra:** 17 kiểm tra panel mới (số nút, menu ⚙️ mở đúng 3 hộp thoại, nhãn ngắn, hàng Variations trên trang editor, không lỗi JS) + chụp ảnh panel; các kiểm tra cũ (Desktop, quy tắc, helper, e2e 💻) đã chỉnh theo menu và vẫn pass.
+
+### ⬆ Helper tự cập nhật bằng nút trong 🔌 + `--tu-khoi-dong` cho Windows (v9.86, helper v1.2)
+
+Trước đây mỗi lần helper có bản mới bạn phải tải lại file bằng `Invoke-WebRequest`, dừng và chạy lại. Giờ làm trong 1 cú bấm; userscript **không** tải file hay chạy lệnh được, nên việc do **chính helper** làm, script chỉ ra lệnh qua `127.0.0.1`.
+
+- **Nút ⬆ Cập nhật helper (hộp 🔌):** script gửi `POST /cap-nhat` (kèm mã bí mật). Helper tải `etsy-title-helper.js` từ **đúng 1 địa chỉ** (`raw.githubusercontent.com/tempohie-spec/etsy/main/…`, có `?t=` chống cache), rồi kiểm tra: đúng là file helper (có tiêu đề + `'use strict'` + số phiên bản), nhỏ hơn 400KB, phiên bản **lớn hơn** bản đang chạy (không bao giờ hạ cấp), và `node --check` báo cú pháp hợp lệ. Qua hết mới ghi đè, **giữ bản cũ ở `etsy-title-helper.js.bak`**, đẩy nốt ví dụ chưa push, rồi thoát để chạy lại. Chỉ cập nhật khi **bạn bấm nút**, không chạy ngầm; không cập nhật khi helper đang xử lý yêu cầu viết tiêu đề.
+- **Lớp giám sát (tự chạy lại trong cùng cửa sổ):** lệnh `node etsy-title-helper.js` giờ khởi động 1 tiến trình giám sát nhỏ, rồi chạy helper thật làm tiến trình con trong cùng cửa sổ PowerShell. Sau khi cập nhật, helper thoát với mã 75 và giám sát chạy lại **file mới**; mã bí mật, cổng, tùy chọn giữ nguyên nên không phải nhập lại gì. Nếu bản mới **chết ngay khi khởi động** (trong 20 giây, mã lỗi khác 0/2/3), giám sát **khôi phục `.bak` và chạy lại bản cũ**, và hộp 🔌 báo "chạy lại nhưng vẫn là vX (đã tự khôi phục)". Ctrl+C vẫn dừng hẳn; cổng đang bị dùng hoặc tham số sai thì dừng luôn, không lặp vô hạn.
+- **Hộp 🔌 báo phiên bản:** script biết phiên bản helper nó cần (v1.2). Helper cũ hơn thì *Kiểm tra kết nối* cảnh báo và gợi ý bấm ⬆; helper không chạy qua lớp giám sát (chạy kiểu cũ) thì báo cần chạy lại bằng `node etsy-title-helper.js`.
+- **Lần đầu vẫn phải tải tay MỘT lần:** helper v1.1 đang chạy chưa có `/cap-nhat`. Bấm ⬆ trên helper cũ sẽ hiện đúng 2 lệnh cần chạy (Ctrl+C ở cửa sổ helper, rồi `Invoke-WebRequest … -OutFile etsy-title-helper.js` và `node etsy-title-helper.js`). Từ v1.2 trở đi chỉ cần bấm ⬆.
+- **`--tu-khoi-dong` (Windows):** chạy `node etsy-title-helper.js --tu-khoi-dong` **một lần** (kèm các tùy chọn bạn muốn giữ như `--thu-muc`, `--cong`, `--model`, `--effort`, `--tuong-tac`, `--khong-git`). Helper tạo `etsy-title-helper-khoi-dong.cmd` trong thư mục Startup của bạn (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`), rồi thoát. Từ lần đăng nhập Windows sau, helper tự chạy trong **1 cửa sổ thu nhỏ trên taskbar** (mở ra để xem log, đóng là dừng). Không dùng Task Scheduler/quyền Administrator. Gỡ bằng `node etsy-title-helper.js --bo-tu-khoi-dong` (hoặc xoá tệp trên). Đường dẫn Node/thư mục được ghi cố định vào tệp: sau khi cài lại Node.js sang chỗ khác hoặc đổi tùy chọn, chạy lại `--tu-khoi-dong`. Mã bí mật **không** ghi vào tệp khởi động (helper đọc `~/.etsy-title-helper-token`; `--token` kèm theo bị bỏ qua). Đường dẫn có `"`, `%` hoặc kết thúc bằng `\` bị từ chối (cmd hiểu sai). Chỉ Windows; Mac/Linux báo "chưa hỗ trợ". Nếu đang chạy helper bằng tay mà cũng bật tự khởi động, lần đăng nhập sau chỉ cần đóng bản chạy tay (hai bản cùng cổng sẽ báo "cổng đang được dùng").
+
+**An toàn — đánh đổi cần biết:** helper chạy với **toàn quyền tài khoản Windows của bạn** (userscript thì chỉ trong trình duyệt). Vì cập nhật tải code từ repo `etsy` rồi chạy, **ai sửa được `main` của repo `etsy` (ví dụ lộ GitHub token có quyền ghi) cũng chạy được code trên máy bạn khi bạn bấm ⬆**. Việc kiểm tra (đúng file, phiên bản tăng, `node --check`) chỉ chặn file hỏng, không chống được file độc hại. Vì vậy cập nhật **chỉ chạy khi bạn bấm**, chỉ tải từ 1 địa chỉ cố định, và các token GitHub dùng cho repo `etsy` nên giữ chặt (token cho nút 📚 vốn chỉ có quyền repo `etsy-title-rules`, không đụng repo này).
+
+**Đã kiểm tra** (helper thật, `claude` giả): giám sát chạy 2 tiến trình, `/cap-nhat` (sai token, tải OK 1.2→9.9 rồi helper tự chạy lại cùng cổng, giữ `.bak`, gọi lại không ghi đè, trang HTML/404/lỗi cú pháp/thiếu số phiên bản/file >400KB đều bị từ chối và **file không đổi**, không hạ cấp, bản chết lúc khởi động được **khôi phục**, không giám sát → 409, đang viết tiêu đề → hoãn), Ctrl+C dừng sạch, cổng bận không lặp vô hạn; `--tu-khoi-dong` (nội dung tệp `.cmd`, từ chối đường dẫn xấu, gỡ, báo "chỉ Windows" trên Linux); 14 kiểm tra e2e hộp 🔌 ↔ helper (gồm **helper v1.1 đã phát hành thật** → hướng dẫn tải tay) và các kiểm tra cũ vẫn pass. **Chưa kiểm tra trên Windows thật:** `rename` ghi đè file, `start /min` trong tệp `.cmd`, thư mục Startup thật, Ctrl+C với 2 tiến trình, và việc cập nhật khi Windows Defender/antivirus can thiệp.
+
+### 🧹 Bỏ tính năng viết lại tiêu đề bằng API; helper mặc định Sonnet + `--effort low` (v9.85, helper v1.1)
+
+- **Bỏ ✨ Claude API (Alt+H) và nút 🔑:** gỡ toàn bộ code gọi `api.anthropic.com` (bảng giá/tỷ giá/tổng chi, key, tool use), bỏ `@connect api.anthropic.com`. Còn lại 3 cách: 🤖 **Alt+T** (Claude Desktop, Project), 💻 **Alt+J** (Claude Code trên terminal), 📚 (đẩy quy tắc từ Project vào repo). Nút 📚 giờ nằm cùng hàng với 💻 và 🔌. Hộp thoại so sánh với bản gốc vẫn dùng cho 💻.
+- **API key cũ được dọn:** khi nạp v9.85, nếu kho của script còn API key / cài đặt / thống kê của ✨ thì bị **xoá**, và hiện thông báo nhắc bạn vào Anthropic Console → API keys → **thu hồi (Revoke)** key đó nếu không dùng ở nơi khác (script không thu hồi hộ được).
+- **Helper v1.1:** thêm `--effort <low|medium|high|xhigh|max|mac-dinh>` (mặc định **`low`**: Claude suy nghĩ ít hơn nên nhanh hơn và ít token ra hơn; `mac-dinh` = không truyền cờ, dùng mức mặc định của Claude Code), và `--model` mặc định đổi từ `haiku` sang **`sonnet`**. Giá trị chỉ nhận đúng danh sách trên (vì đi vào dòng lệnh). `/ping` và hộp 🔌 hiện thêm model + effort đang dùng.
+- **Số liệu đo thật (`claude` 2.1.334/2.1.335, cùng ảnh và tiêu đề, mỗi chế độ 2 lần):**
+
+  | Chế độ | Token vào | Token ra | Thời gian |
+  |---|---|---|---|
+  | Haiku, effort mặc định (`medium`) | 9.700–15.100 | 2.990–4.200 | 18–22 s |
+  | Haiku, `--effort low` | ~9.700 | 1.770–2.060 | 13–14 s |
+  | **Sonnet, `--effort low` (mặc định mới)** | ~9.650 | 1.110–1.270 | ~12 s |
+
+  Mẫu rất nhỏ nên chỉ để tham khảo. **Chưa so sánh chất lượng tiêu đề** giữa các mức/model, và Sonnet có thể tốn hạn mức gói Pro nhiều hơn Haiku cho cùng số token. Nếu thấy tiêu đề hay vượt 140 ký tự, thử `--effort medium`; muốn tiết kiệm hạn mức, thử `--model haiku`.
+- **Chế độ `--tuong-tac`:** phiên `claude` mở tay nên cờ của helper không áp dụng — mở bằng `claude --model sonnet --effort low` (hoặc model/mức bạn muốn).
+- **Đã kiểm tra:** `claude -p` thật với Sonnet + `--effort low` qua helper; 48 kiểm tra tự động cho helper (thêm `--effort`/`--model`), 27 e2e script ↔ helper, 10 kiểm tra việc gỡ API (key cũ bị xoá + thông báo, Alt+H không còn tác dụng, 💻 và 📚 vẫn chạy), các kiểm tra 📚 (lưu quy tắc, xung đột 409) và Desktop vẫn pass. Chưa kiểm tra trên Windows thật phiên bản mới.
+
+### 💻 Claude Code trên terminal viết lại tiêu đề: nút 💻 (Alt+J, từ v9.88 là Alt+V) + `etsy-title-helper.js` (v9.84)
+
+Cách thứ 3 để viết lại tiêu đề, **dùng gói Pro (không tính tiền API)** và **có "học" từ lựa chọn của bạn**
+(thay cho Project, vì API / `claude -p` không dùng được Project). Script không tự gọi được terminal, nên có thêm
+1 chương trình nhỏ [`etsy-title-helper.js`](etsy-title-helper.js) chạy trên **máy chính**:
+
+```
+Etsy (nút 💻 / Alt+V)  →  helper (127.0.0.1)  →  claude -p (Sonnet, effort low, chỉ được đọc file)  →  1 tiêu đề
+        ↑                                                                                   │
+        └──────────── hộp thoại so sánh với bản gốc  ←──────────────────────────────────────┘
+```
+
+**Cài đặt (Windows):**
+1. Cài **Node.js** (bản LTS, nodejs.org) và **Claude Code** (xem hướng dẫn cài chính thức của Anthropic). Mở PowerShell gõ `claude` và đăng nhập 1 lần bằng tài khoản Pro.
+2. Clone repo riêng **`etsy-title-rules`** về máy (có `title-rules.md`), tải [`etsy-title-helper.js`](https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-title-helper.js) (chuột phải → *Lưu liên kết*) bỏ vào thư mục đó.
+3. Mở PowerShell tại thư mục đó, chạy `node etsy-title-helper.js`. Helper in ra **mã bí mật**; giữ cửa sổ này mở (Ctrl+C để dừng). Từ v1.2: muốn helper tự chạy khi mở máy thì chạy thêm `node etsy-title-helper.js --tu-khoi-dong` một lần, và cập nhật helper bằng nút **⬆** trong 🔌 (xem mục v9.86).
+4. Trên Etsy bấm **🔌** → dán mã bí mật vào ô Token → **Lưu** → **🔎 Kiểm tra kết nối** (phải hiện ✅ kèm phiên bản Claude Code). Lần đầu Violentmonkey có thể hỏi cho phép kết nối `127.0.0.1` — chọn cho phép.
+5. Ở trang listing nguồn bấm **💻 Claude Code viết lại tiêu đề** hoặc **Alt+V** (Alt+J trước v9.88) → đợi 10–30 giây → hộp thoại **1 đề xuất + bản gốc** (giống ✨ Alt+H) → *Dùng tiêu đề đã chọn*.
+
+**Học từ lựa chọn của bạn (`title-examples.md`):** hộp thoại có ô *"Lưu lựa chọn này vào kho ví dụ"* (mặc định bật). Khi bấm *Dùng…*, helper ghi 1 khối `ORIGINAL / CLAUDE / FINAL` vào `title-examples.md` trong thư mục của nó, **tự commit** và **đẩy lên repo** `etsy-title-rules` (gom lại 60 giây sau lần chốt cuối, và đẩy nốt khi bấm Ctrl+C; có `git pull --rebase` trước nếu máy khác đã đẩy). Mỗi lần viết sau, helper nạp **30 ví dụ gần nhất** (tối đa 6.000 ký tự) cùng `title-rules.md` vào prompt. Bỏ tích = không lưu lần đó. File là Markdown thường — mở ra xoá/sửa tay khối nào chọn nhầm. Đây là **học theo ngữ cảnh**, không phải train mô hình: ví dụ nhiều thì chỉ 30 cái gần nhất được dùng, và Claude có thể bắt chước máy móc nếu ví dụ lệch.
+
+**Chế độ phiên `claude` mở sẵn (tuỳ chọn):** chạy `node etsy-title-helper.js --tuong-tac`. Helper ghi gói vào `inbox/` (kèm ảnh) và chờ; trong **phiên `claude` mở ở cùng thư mục** gõ **`/title`** (helper tự tạo lệnh này), Claude đọc gói, viết tiêu đề, ghi vào `outbox/` và hộp thoại trên Etsy tự hiện. Phiên nhớ cả buổi làm việc nên chat chỉnh sửa qua lại được, nhưng mỗi listing phải gõ `/title` (chờ tối đa 10 phút).
+
+**Tuỳ chọn dòng lệnh:** `--thu-muc <đường dẫn>` (thư mục chứa `title-rules.md`, mặc định thư mục hiện tại) · `--cong <số>` (mặc định 8765, phải khớp ô *Cổng* trong 🔌) · `--model <tên>` (mặc định `sonnet` từ v9.85, trước đó `haiku`; có thể `haiku`, `opus`) · `--effort <mức>` (mặc định `low` từ v9.85; `medium`/`high`/`xhigh`/`max`, hoặc `mac-dinh` = không truyền cờ) · `--thoi-gian <giây>` · `--khong-git` · `--giu-api-key` · `--giup`.
+
+**Chi phí / tốc độ (đo thật với `claude` 2.1.334, lúc v9.84 mặc định còn là Haiku; số liệu bản mới xem mục v9.85):** lệnh dùng `--model haiku --tools Read --system-prompt-file …` nên mỗi lần chỉ ~6–10 nghìn token (mặc định của Claude Code là ~70 nghìn token cho 1 câu hỏi nhỏ) và khoảng 10–15 giây. Vẫn **trừ vào hạn mức gói Pro**; chưa biết hạn mức này cho phép bao nhiêu lần gọi liên tục mỗi ngày. Helper **bỏ biến `ANTHROPIC_API_KEY`** khi gọi `claude` (nếu máy có biến này, `claude -p` sẽ tính tiền API thay vì dùng gói Pro; thêm `--giu-api-key` nếu muốn giữ).
+
+**Bảo mật:**
+- Helper chỉ lắng nghe **127.0.0.1**, mỗi yêu cầu phải kèm **mã bí mật** (so sánh hằng thời gian) và đúng `Host` (chống DNS rebinding); không cấp quyền CORS cho trang web. Mã bí mật lưu ở `~/.etsy-title-helper-token` (helper) và kho riêng của Violentmonkey (script), ô nhập kiểu mật khẩu, chỉ hiện 4 ký tự cuối.
+- Claude chỉ được dùng công cụ **Read**; `Bash`, `Edit`, `Write`, `WebFetch`, `WebSearch` bị chặn. Tiêu đề và ảnh lấy từ Etsy chỉ là **dữ liệu** (đã dặn trong system prompt). Tiêu đề đi qua **stdin**, không qua dòng lệnh (không chèn lệnh được); `--model` chỉ nhận ký tự an toàn.
+- Thư mục tạm `inbox/`, `outbox/` và file hệ thống được thêm vào `.git/info/exclude` (chỉ trên máy bạn, không sửa `.gitignore` của repo).
+- Helper chạy từng yêu cầu **lần lượt**, quá hạn thì dừng hẳn tiến trình `claude`.
+
+**Đã kiểm tra:** `claude -p` thật (2.1.334, Haiku 5.5) đọc được ảnh và trả JSON qua đúng bộ cờ trên; 43 kiểm tra tự động cho helper (xác thực, Host lạ, dữ liệu sai, ký tự đặc biệt trong tiêu đề, hàng đợi, hết giờ, chế độ tương tác, ghi ví dụ, commit + pull --rebase + push với repo từ xa) và 27 kiểm tra e2e script ↔ helper bằng `claude` giả. **Chưa kiểm tra:** chạy trên **Windows thật** (cách tìm `claude.exe`/`claude.cmd` qua shell, `taskkill` khi hết giờ, `Ctrl+C` đẩy git), phiên `claude` tương tác với lệnh `/title` thật, và hạn mức gói Pro khi gọi nhiều lần. Nếu lỗi, hộp 🔌 → *Kiểm tra kết nối* và cửa sổ helper hiện thông báo cụ thể.
+
+### ✨ Claude API chỉ trả 1 tiêu đề + so sánh với bản gốc; sửa lỗi "xung đột" khi lưu quy tắc (v9.83) — phần Claude API đã bỏ ở v9.85
+
+- **1 phương án + bản gốc:** ✨ Claude API giờ chỉ trả **đúng 1 tiêu đề** (tool use 1 trường `tieu_de`). System prompt dặn bỏ qua mọi chỉ dẫn "nhiều phương án" / định dạng trả lời / học từ chỉnh sửa / luồng việc nằm trong quy tắc (vốn viết cho chat), nên file `title-rules.md` có thể giữ nguyên câu chữ dùng cho Project. Hộp thoại hiện **2 ô tích chọn**: **Claude đề xuất** (mặc định, kèm 1 dòng lý do) và **Bản gốc**, mỗi ô có số ký tự/số từ để so sánh (không cảnh báo, không chặn) và sửa tay được. Chọn **Bản gốc** thì lấy dữ liệu như Alt+C thường (thông báo "dùng tiêu đề gốc"), không gắn tiêu đề gốc kèm.
+- **Lỗi "File vừa bị đổi ở nơi khác (xung đột)" khi bấm 💾 Lưu vào repo lần thứ 2:** lần lưu đầu **đã thành công** (có commit trong repo), nhưng API GitHub cache các lệnh GET khoảng 60 giây nên lần bấm sau lấy nhầm mã `sha` cũ của file → GitHub báo 409. Giờ GET kèm tham số chống cache, và nếu vẫn gặp xung đột thì tự lấy lại `sha` mới nhất rồi ghi lại 1 lần. Lệnh đọc quy tắc qua API cũng chống cache nên "Tải quy tắc hiện tại" luôn ra bản mới nhất.
+- Chat Claude Desktop (🤖 Alt+T) giữ nguyên cách cũ (3 phương án).
+
+### 🔐 Quy tắc tiêu đề chuyển sang repo riêng `etsy-title-rules` (v9.82)
+
+**Vì sao:** repo `etsy` chứa chính file script (`@updateURL` trỏ vào `main`). GitHub token có quyền ghi repo đó sửa được **cả code chạy trên mọi máy** (các máy tự cập nhật). Token của repo quy tắc thì chỉ sửa được 1 file văn bản.
+
+- Script giờ đọc/ghi `title-rules.md` ở repo **`tempohie-spec/etsy-title-rules`** (nhánh `main`).
+- **Đọc:** có token thì đọc qua API GitHub (dùng được cả khi repo là **private**), lỗi/không có token thì thử đọc công khai (`raw.githubusercontent.com`); lỗi hết thì dùng bản đã lưu, rồi bản có sẵn trong script. File dài quá **12.000 ký tự** bị bỏ qua (tránh prompt khổng lồ tốn token mỗi lần).
+- **Token cũ của v9.81 bị xoá khỏi script** ngay khi nạp v9.82 (kèm thông báo nhắc thu hồi). Token mới chỉ cần cho **repo quy tắc**.
+- Nút **⬇ Tải quy tắc hiện tại** trong 📚: nếu repo mới chưa có file thì **điền sẵn nội dung ở vị trí cũ** (`etsy/title-rules.md`), bấm **💾 Lưu vào repo** để chuyển sang repo mới.
+
+**Cách chuyển (làm 1 lần):**
+1. Trên GitHub tạo repo **`etsy-title-rules`** (nên để **Private**; tích *Add a README* để có nhánh `main`).
+2. GitHub → Settings → Developer settings → Fine-grained tokens → tạo token **chỉ cho repo `etsy-title-rules`**, quyền **Contents: Read and write**, đặt ngày hết hạn. **Thu hồi token cũ** của v9.81 (nếu có).
+3. Ở máy chính: 📚 → dán token → (quy tắc sẽ tự điền từ vị trí cũ) → **💾 Lưu vào repo**.
+4. ✅ `title-rules.md` đã được chép sang repo `etsy-title-rules` và **đã xoá khỏi repo `etsy`** (nội dung ban đầu giống bản có sẵn trong script), nên bước 3 chỉ cần khi bạn muốn sửa quy tắc bằng nút 📚; chỉ đọc quy tắc từ repo private thì cần token ở máy chính.
+
+### 📚 Quy tắc tiêu đề lấy từ file `title-rules.md` trong repo + nút cập nhật (v9.81)
+
+- **Nguồn quy tắc chính thức** là file [`title-rules.md`](title-rules.md) trên nhánh `main`. Mỗi lần bấm ✨ Claude API (Alt+H),
+  script tải file này (cache 5 phút; lỗi mạng thì dùng bản đã lưu; chưa từng tải được thì dùng bản có sẵn trong script) và
+  gửi làm chỉ dẫn cho Claude. **Sửa file là script dùng quy tắc mới ngay, không cần tăng phiên bản hay cập nhật từng shop.**
+  Thông báo sau khi Claude trả lời ghi rõ quy tắc đang dùng là bản nào.
+- **Nút 📚** (cạnh 🔑): script **không đọc được Project Claude "Etsy title"** (Anthropic không có API cho Project). Cách cập nhật:
+  mở Project → copy nội dung *Instructions* → bấm 📚 → dán (nút "Dán từ Clipboard") → **💾 Lưu vào repo** → script tạo 1 commit lên
+  `main` sửa `title-rules.md` (có lịch sử trên GitHub). Nút "Tải quy tắc hiện tại" để lấy lại bản đang có trên repo.
+- **GitHub token** (nhập 1 lần, **chỉ ở máy chính**): tạo *fine-grained personal access token* (GitHub → Settings → Developer settings),
+  chọn **chỉ repo `tempohie-spec/etsy`**, quyền **Contents: Read and write**, đặt ngày hết hạn. Token lưu trong kho riêng của
+  Violentmonkey, chỉ gửi tới `api.github.com` qua header; thu hồi ngay nếu nghi bị lộ. Nếu `main` bật bảo vệ nhánh thì cần cho phép
+  token này ghi trực tiếp, nếu không sẽ báo lỗi 403.
+- File chỉ nên chứa **phần quy tắc** (không cần câu mở đầu "You write Etsy listing titles"); các dòng bắt đầu bằng `Reply with,` bị bỏ
+  khi gọi API vì API trả kết quả qua công cụ riêng.
+
+### ✨ Gọi Claude API (Haiku) từ script: 1 nút, có tính token và tiền (v9.80) — đã bỏ ở v9.85
+
+Ở **máy chính**, trang listing nguồn, bấm **✨ Claude API viết lại tiêu đề** (hoặc **Alt+H**): script gửi **ảnh sản phẩm đầu tiên + tiêu đề gốc** tới Claude API (mặc định `claude-haiku-5-5`), nhận **2–3 phương án** (có ⭐ đề xuất + 1 dòng lý do tiếng Việt), bạn chọn/sửa tay rồi bấm **Dùng tiêu đề đã chọn** → script chạy như Alt+C với tiêu đề đó (tiêu đề gốc đi kèm, dán ở máy ảo như phần v9.76).
+
+- **Không tự kiểm tra/lọc bằng code:** các phương án hiện **nguyên văn** như Claude trả về (kể cả khi dài hơn 140 ký tự), bạn tự chọn và sửa. Rule Etsy nằm trong system prompt (cùng bộ rule với 🤖 Claude Desktop, giữ nguyên tên thương hiệu/nhân vật trong tiêu đề gốc); kết quả lấy qua *tool use* nên luôn đúng cấu trúc JSON.
+- **Thông báo token + tiền:** mỗi lần chạy hiện *"Lần này: X vào + Y ra = Z token ≈ $… (≈ …đ) · Tổng N lần: … token ≈ $… (≈ …đ)"* trong hộp chọn và toast cuối. Số token lấy từ `usage` của API (đã gồm token của ảnh); tiền = token × giá. **Tính tiền cả khi bạn bấm Huỷ** (API đã chạy).
+- **🔑 Cài đặt** (nút cạnh ✨): API key, model, giá vào/ra ($/1 triệu token, mặc định 0,10 / 0,50 theo trang giá Anthropic cho Haiku 5.5, prompt ≤ 100K token), tỷ giá (mặc định 26.000 đ/$), xem tổng chi, **Đặt lại tổng chi**, **Xoá key**. Giá đổi thì tự sửa.
+
+**Bảo mật API key**
+- Key lưu bằng `GM_setValue` (kho riêng của script trong Violentmonkey, trang Etsy không đọc được), **không** dùng localStorage/cookie; chỉ gửi trong header `x-api-key` của `GM_xmlhttpRequest` tới `api.anthropic.com` (`anonymous: true`, không cookie). Key không nằm trong URL, thông báo, Console, Clipboard, gói dữ liệu hay Google Sheet; thông báo lỗi chỉ in nội dung lỗi của API (đã che mọi chuỗi `sk-ant-…`).
+- Ô nhập là kiểu mật khẩu; lưu xong chỉ hiện `sk-ant-…xxxx` (4 ký tự cuối), không điền lại key vào ô.
+- **Giới hạn trung thực:** lúc bạn gõ/dán key vào hộp thoại, nó đi qua trang Etsy một lúc. Cách kín hơn: nhập trong Violentmonkey → script → tab **Values** (nếu có), thêm khoá `etsy_auto_claude_api_key_v1`. Máy bị nhiễm mã độc/tiện ích xấu thì không script nào giữ được key.
+- Chỉ nhập key ở **máy chính**. Nên tạo **key riêng trong 1 workspace có hạn mức chi tiêu tháng thấp** (Anthropic Console → Spend limits), thu hồi key ngay nếu nghi bị lộ.
+- Header script có thêm `@connect api.anthropic.com`: Violentmonkey sẽ hỏi cho phép kết nối lần đầu.
+
+### Nhận link Project của Claude Code (`claude.ai/code/project/chan_…`) (v9.79)
+
+Hộp ⚙️ của 🤖 trước đây chỉ nhận link dạng `https://claude.ai/project/<uuid>` hoặc `.../chat/<uuid>`, nên báo "chưa đúng dạng" với link Project của **Claude Code** (có Threads/Context, id dạng `chan_…`). Giờ nhận thêm `https://claude.ai/code/project/<id>` (id giữ nguyên hoa/thường) và mở bằng `claude://claude.ai/code/project/<id>?q=…`.
+
+- Cách ghép link `claude://claude.ai` + đường dẫn web đúng như Anthropic ghi cho project/chat thường; riêng đường dẫn `/code/project/…` **chưa có tài liệu xác nhận** Claude Desktop mở được — dùng nút **🔗 Thử mở link** để kiểm tra.
+- Không mở đúng Project cũng không sao: bấm Alt+T là ảnh (có tiêu đề gốc ở trên) đã nằm trong Clipboard, bạn tự mở Project rồi Ctrl+V. Thông báo của Alt+T nhắc điều này.
+- Project của Claude Code dùng nhiều tài nguyên hơn chat thường (đang chọn Opus, có điều phối luồng); nên thêm vào Project instructions dòng `Answer directly in this conversation. Do not create threads or tasks.` Nếu thấy chậm/tốn hạn mức, dùng Project chat thường hoặc 1 chat riêng.
+
+### 🤖 Dùng chung 1 Project (hoặc 1 chat) Claude cho việc viết tiêu đề (v9.78)
+
+Trước đây mỗi lần bấm 🤖 là 1 chat mới kèm cả bộ rule. Giờ có thể **dán rule 1 lần vào 1 Project** rồi mỗi lần chỉ gửi ảnh.
+
+**Cài 1 lần** (nút **⚙️** cạnh 🤖 trong panel):
+1. Trong Claude tạo 1 **Project** (vd "Etsy title"). Bấm **📋 Copy bộ rule** trong hộp ⚙️ rồi dán vào *Instructions* của Project.
+2. Mở Project đó trên **claude.ai (web)**, copy link trên thanh địa chỉ (`https://claude.ai/project/<id>`; chat thì `https://claude.ai/chat/<id>`) dán vào ô **Link Project / chat dùng chung** → **Lưu**. Nút **🔗 Thử mở link** để kiểm tra Claude Desktop có mở đúng chỗ không.
+
+**Mỗi lần dùng:** Alt+T như cũ — script mở đúng Project/chat đó (`claude://claude.ai/project/<id>`) và đưa vào Clipboard **ảnh đầu tiên có dải chữ "ORIGINAL TITLE: …" (tiêu đề gốc) ở phía trên**. Trong Claude (với Project: bấm ô chat mới) chỉ cần **Ctrl+V → Enter**, copy tiêu đề ưng ý rồi **Alt+Shift+T** ở trang nguồn như cũ. Tiêu đề gốc nằm ngay trong ảnh nên vẫn chạy được dù app không tự điền sẵn chữ vào ô chat (link có kèm `?q=ORIGINAL TITLE: …` để điền sẵn nếu app hỗ trợ — Anthropic chỉ ghi rõ `?q=` cho chat mới).
+
+- **Khuyên dùng Project** (mỗi tiêu đề là 1 chat mới trong Project, context gọn). Dùng 1 chat duy nhất thì lịch sử và ảnh dồn dần, chậm và tốn hạn mức hơn.
+- Để trống link = hành vi cũ (chat mới mỗi lần, prompt đầy đủ, ảnh không có dải chữ).
+- Chưa kiểm chứng với Claude Desktop thật: mở được `claude://claude.ai/project/<id>` đúng Project không, và `?q=` có điền sẵn được ở Project/chat không (nút Thử mở link giúp kiểm tra).
+
+### Prompt Claude: giữ nguyên tên thương hiệu/nhân vật trong tiêu đề gốc (v9.77)
+
+Bỏ yêu cầu "không dùng tên thương hiệu, nhân vật, phim, tác giả" khỏi prompt của 🤖 Nhờ Claude (cả bản đầy đủ lẫn bản rút gọn). Giờ prompt dặn Claude **giữ nguyên** các tên đó nếu đã có trong tiêu đề gốc (không viết lại, không thêm tên mới). Các rule còn lại (≤ 140 ký tự, < 15 từ, danh từ sản phẩm 1 lần, không lặp, không từ chủ quan/quà tặng/giá-ship/màu phôi, không bịa thông tin) giữ nguyên.
+
+### 🤖 Nhờ Claude Desktop viết lại tiêu đề (v9.76, dùng ở MÁY CHÍNH)
+
+Không gọi API, không cần key: script mở **Claude Desktop** với prompt + ảnh đầu tiên, Claude đưa 2–3 phương án tiêu đề theo rule Etsy (Seller Handbook) và skill `etsy-title-tag`; bạn chọn 1 phương án rồi script đưa nó vào dữ liệu listing để các máy ảo dán.
+
+**Cách dùng (ở trang listing NGUON, máy chính có cài Claude Desktop):**
+1. Bấm **🤖 Nhờ Claude viết lại tiêu đề** (hoặc **Alt+T**). Script copy **ảnh sản phẩm đầu tiên** (bỏ ảnh nghi là bảng size, bản 794px) vào Clipboard dạng ảnh và mở link `claude://claude.ai/new?q=…` — Claude Desktop hiện lên với prompt đã điền sẵn (tiêu đề gốc + rule).
+2. Trong Claude: **Ctrl+V** (dán ảnh) → **Enter** (gửi).
+3. Claude trả lời 2–3 phương án (⭐ đề xuất), mỗi phương án 1 dòng lý do (số ký tự/số từ, rule áp dụng) + tiêu đề trong **khối code**. Bấm nút **Copy** ở tiêu đề ưng ý.
+4. Quay lại trang listing nguồn, bấm **📥 Dùng tiêu đề đã copy** (hoặc **Alt+Shift+T**). Script kiểm tra (1 dòng, ≤ 140 ký tự; tự bỏ khối code ```` ``` ````, dấu ngoặc kép, số thứ tự) rồi chạy như **Alt+C** (chỉ lấy dữ liệu, không tải ảnh) nhưng dùng tiêu đề Claude. Dữ liệu nằm trong Clipboard, dán ở máy ảo bằng Alt+V như thường.
+
+**Ở máy ảo (Alt+V):** hộp thoại có 2 ô — **Claude viết lại (mặc định)** và **Bản gốc** (tiêu đề gốc của listing nguồn). Cột "Tên sản phẩm" trên Sheet vẫn ghi tiêu đề gốc. Tag giữ nguyên như listing nguồn.
+
+**Prompt gửi Claude** (rút từ `etsy-title-tag`): 3 phương án khác chiến lược (loại sản phẩm lên đầu / câu chữ thiết kế lên đầu / mùa vụ-dịp lên đầu), ≤ 140 ký tự, < 15 từ, danh từ sản phẩm đúng 1 lần trong 60 ký tự đầu, chỉ dùng thông tin thấy trên ảnh/tiêu đề gốc (không bịa chất liệu/size/cá nhân hoá), không lặp từ, không từ chủ quan/cụm quà tặng/giá-ship/màu phôi, đếm ký tự bằng code. (Từ v9.77: **giữ nguyên** tên thương hiệu/nhân vật/phim có sẵn trong tiêu đề gốc, không thêm tên mới — không còn yêu cầu Claude bỏ chúng.) Viết bằng tiếng Anh (ít ký tự mã hoá nên link ngắn); lời giải thích trả lời bằng tiếng Việt. Link dài quá ~2.000 ký tự (tiêu đề rất dài/nhiều dấu) thì tự dùng bản prompt rút gọn.
+
+**Lưu ý**
+- Cần Claude Desktop (đã đăng nhập) và cho phép trình duyệt mở link `claude://` (lần đầu trình duyệt hỏi; có thể tích "luôn cho phép").
+- Không copy được ảnh vào Clipboard thì script **tải ảnh về thư mục Tải xuống** và báo — kéo ảnh vào ô chat.
+- Dùng hạn mức gói của bạn trên Claude Desktop (không tính tiền API).
+- Thay đổi định dạng gói dữ liệu: có thêm `|||ORIG|||<tiêu đề gốc>` sau mã nguồn (`|||SRC|||<id>`), chỉ khi dùng tiêu đề Claude. Máy ảo còn bản cũ vẫn dán được (dán tiêu đề Claude), chỉ mất mã nguồn nên chưa đánh dấu "đã đăng" — cập nhật lên 9.76 ở các máy ảo.
+
+### Hộp thoại gọn hơn: tiêu đề luôn có 2 ô, bỏ phần Tag và các cảnh báo (v9.75)
+
+- **Tiêu đề luôn có 2 ô** để tích chọn: **Tự sửa theo rule** (mặc định) và **Bản gốc**, kể cả khi rule không đổi gì (khi đó 2 ô giống nhau). Hộp thoại **chọn ảnh / Custom options** luôn có phần này; nếu không có ảnh/Custom options thì hộp thoại riêng chỉ hiện khi rule thật sự đổi tiêu đề (không đổi gì thì dán thẳng như cũ).
+- **Tag giữ nguyên** đúng như listing nguồn: không xử lý, không hiển thị trong hộp thoại (bỏ toàn bộ phần xử lý tag của v9.72: cắt 13 tag/20 ký tự, bỏ trùng, chuyển cụm `gift for …` xuống tag). Cụm `Gift for …` vẫn bị bỏ khỏi tiêu đề nhưng không còn được thêm vào tag.
+- **Bỏ mọi cảnh báo ⚠️** trong hộp thoại: cảnh báo tiêu đề (số từ, từ lặp, nhiều danh từ, thương hiệu), cảnh báo tag, và chữ ⚠️ ở nhãn "nghi là bảng size". Vẫn giữ các dòng 🧹 cho biết rule đã bỏ gì khỏi tiêu đề.
+- **Bỏ 2 thông báo** "Listing này đang có N ảnh, còn chỗ cho M ảnh…" và "Thư viện của bạn có N ảnh bảng size…". Chỉ còn **1 cảnh báo ngắn khi vượt giới hạn**: `Quá 20 ảnh: chọn N, chỉ còn chỗ cho M` (nút dán bị khoá tới khi chọn lại cho đủ chỗ). Khung "Ảnh mới thêm vào cuối lưới…" (khi listing đích đã có ảnh) được rút còn 1 dòng.
+
+### Hộp thoại chọn ảnh: sửa lỗi không thấy ảnh, tiêu đề 2 ô chọn, link listing nguồn (v9.74)
+
+- **Sửa lỗi không hiện ảnh:** từ v9.72, phần "Tiêu đề & Tag" + "Custom options" chiếm gần hết chiều cao hộp thoại nên lưới ảnh bị ép còn vài pixel (chỉ thấy các viền cam). Giờ cả phần thân hộp thoại **cuộn được** (từ thông tin listing đến lưới ảnh), còn dòng "Sau khi upload xong" và nút **Bắt đầu dán + upload / Huỷ** luôn nằm cố định ở đáy. Đã thử ở màn hình 800×860 và 1000×600.
+- **Tiêu đề: 2 ô, tích chọn dùng bản nào:** **Tự sửa theo rule** (mặc định) và **Bản gốc**, mỗi ô sửa tay được, có đếm ký tự riêng. Bấm hoặc gõ vào ô nào thì tự tích ô đó. Nếu rule không đổi gì ở tiêu đề thì chỉ hiện 1 ô. Phần **Tag giữ nguyên** như cũ (ô sửa tay + nút ↩ Bản gốc).
+- **"Listing nguồn" là link** mở trang listing nguồn (`https://www.etsy.com/listing/<id>`) ở tab mới.
+- Bỏ dòng hướng dẫn "Bấm nút ✂️ trên ảnh #1…" (nút ✂️ trên ảnh #1 vẫn còn).
+
+### Cột "Tên sản phẩm" trên Sheet luôn là tiêu đề gốc (v9.73)
+
+Từ v9.72, tiêu đề dán vào Etsy có thể đã được làm sạch/sửa tay. Cột F của Google Sheet vẫn ghi **tiêu đề gốc của listing nguồn** (đúng như trên trang nguồn), để dễ đối chiếu sản phẩm. Chỉ ảnh hưởng tên ghi lên Sheet, không đổi gì ở tiêu đề dán vào Etsy.
+
+### Tự làm sạch tiêu đề + tag theo rule Etsy khi dán (v9.72)
+
+> **Từ v9.75 chỉ còn xử lý TIÊU ĐỀ, tag giữ nguyên** — phần Tag và cảnh báo bên dưới đã bỏ, xem mục v9.75.
+
+Khi **Alt+V**, script áp các rule của Etsy (Seller Handbook "New Guidance for Listing Titles" + Help Center) lên tiêu đề/tag lấy từ listing nguồn. **Không gọi API, không tốn tiền**, và chỉ là *đề xuất* — bạn xem/sửa trong hộp thoại trước khi dán.
+
+**Tiêu đề**
+- Bỏ cụm bán hàng: `free shipping`, `on sale`, `30% off`, `discount`, `bestseller`, `trending`...
+- Bỏ từ chủ quan: `perfect`, `beautiful`, `amazing`, `stunning`...
+- Bỏ cụm quà tặng (`Gift for Him`, `Gift for Dog Lovers`, chữ `Gift` lẻ); `gift box/card/bag...` là sản phẩm nên giữ. Cụm `gift for …` (≤ 20 ký tự) được chuyển xuống thành tag nếu còn chỗ.
+- Bỏ đoạn lặp (đoạn mà mọi từ đã có trong 1 đoạn trước đó), tự cắt nếu quá **140 ký tự** (bỏ dần đoạn cuối).
+- Chỉ **cảnh báo, không tự sửa**: từ 15 từ trở lên, từ lặp, nhiều danh từ sản phẩm (`shirt, tee, hoodie`), tên thương hiệu/nhân vật dễ dính bản quyền (script không tự thay/viết lại những từ này).
+
+**Tag**
+- Tối đa **13** tag, mỗi tag ≤ **20 ký tự** (dài hơn thì rút gọn bớt từ cuối, không được thì bỏ), bỏ tag trùng (không phân biệt hoa/thường, số ít/số nhiều), bỏ ký tự Etsy không cho phép, không để tag bắt đầu bằng `'` hay `-`.
+- Cảnh báo tag 1 từ và khi chưa đủ 13 tag.
+
+**Hộp thoại**
+- Chung hộp thoại chọn ảnh/Custom options nếu có (không thêm hộp thoại thứ hai); không có ảnh/Custom options thì hiện hộp thoại riêng. Có ô sửa tay tiêu đề + tag (đếm ký tự/tag trực tiếp), nút **↩ Bản gốc**, và danh sách việc đã làm / cảnh báo.
+- Dữ liệu đã sạch và không có cảnh báo tiêu đề thì **không hiện gì**, dán thẳng như cũ.
+- Bỏ tick **Luôn hiện phần này khi dán** → lần sau tự dán bản đã làm sạch (thông báo ghi "🧹 đã tự làm sạch"); **Alt+Shift+V** vẫn ép hiện hộp thoại.
+- Tên sản phẩm ghi vào cột F của Google Sheet là **tiêu đề gốc** của listing nguồn, không phải bản đã làm sạch/sửa tay (xem v9.73).
+- Chưa làm (mức 2): nhờ AI viết lại câu chữ — cần Claude API và tốn phí.
+
+### Dọn code: bỏ phần kiểm tra tạm đã xong (v9.71)
+
+Bỏ các thứ chỉ dùng cho đợt chuyển đổi Sheet vừa rồi (không đổi chức năng đang dùng):
+
+- **Bỏ cảnh báo "mã Apps Script cũ"** (v9.70): thông báo vàng, chữ "mã Sheet cũ" trên panel, dòng cảnh báo trong hộp 🏷️ và số `phienBanMa` trong mã Apps Script. Cảnh báo này còn báo nhầm khi mã dán đã có cột "Tên sản phẩm" nhưng thiếu số phiên bản.
+- **Bỏ hàm `doiIdThanhLink`** khỏi mã Apps Script (chỉ chạy 1 lần để đổi các dòng cũ từ số ID thành link). Script vẫn đọc được cả dòng cũ (số ID) lẫn dòng mới (link).
+- Vẫn giữ: nút **Kiểm tra kết nối**, cột **Tên sản phẩm**, thông báo lỗi Google chi tiết và tự giãn nhịp khi đồng bộ lỗi (v9.61).
+- Mã Apps Script đã triển khai trên Sheet **không cần dán lại**: bỏ số phiên bản chỉ làm mã gọn hơn, bản đang chạy vẫn tương thích.
+
+### Tự báo khi mã Apps Script trên Sheet còn bản cũ (v9.70)
+
+Cập nhật userscript **không** tự cập nhật mã Apps Script trên Google (2 thứ riêng) — nên sau v9.69 có thể Sheet vẫn chạy mã cũ, không có cột "Tên sản phẩm". Mã Apps Script giờ trả về số phiên bản (`phienBanMa`), script so với số cần có:
+
+- Mã cũ: hiện thông báo vàng kèm cách cập nhật (1 lần mỗi lần tải trang), nút trên panel đổi thành **"· ⚠️ mã Sheet cũ"**, và hộp 🏷️ Đánh dấu listing ghi rõ cảnh báo.
+- Bấm **Kiểm tra** trong hộp 🏷️: báo "Mã Apps Script là bản mới (có cột "Tên sản phẩm")" nếu đã đúng bản.
+- Lưu ý: phải dán **mã copy từ bản script ≥ 9.70** (nút 📋 Copy mã Apps Script) rồi **Triển khai → Phiên bản mới**; copy từ bản script cũ thì vẫn ra mã cũ.
+
+### Thêm cột "Tên sản phẩm" vào Sheet (v9.69)
+
+- Mỗi dòng ✅ "đã đăng" ghi thêm **cột F: Tên sản phẩm** (tiêu đề listing lúc dán, gọn khoảng trắng, tối đa 300 ký tự). Các cột A–E giữ nguyên nên script đọc Sheet không bị ảnh hưởng.
+- Tên bắt đầu bằng `=`, `+`, `-` hoặc `@` được thêm dấu `'` phía trước để Google Sheets không hiểu nhầm là công thức.
+- **Cần cập nhật mã Apps Script** (1 lần): 🏷️ Đánh dấu listing → **📋 Copy mã Apps Script** → dán đè mã cũ → Lưu → Triển khai → Quản lý các bản triển khai → ✏️ → Phiên bản mới → Triển khai (giữ nguyên URL). Mã mới tự thêm tiêu đề "Tên sản phẩm" vào ô F1 của Sheet đang có.
+- Các dòng đã ghi trước đó **không có tên** (script không biết tên của chúng); chỉ các lần đăng từ bản 9.69 trở đi mới có. Chưa cập nhật mã Apps Script thì Sheet vẫn chạy như cũ, chỉ thiếu cột F.
+
 ### Sheet chỉ ghi "đã đăng", cột B là link sản phẩm (v9.65)
 
 - **📋 "đã lấy" cũng chỉ lưu ở máy này** (giống 👁 từ v9.64). Google Sheet giờ chỉ nhận ✅ "đã đăng" — thứ duy nhất cần chia sẻ giữa các máy. Sự kiện xem/lấy còn trong hàng chờ từ bản cũ được bỏ.
@@ -2112,6 +2376,54 @@ Xử lý theo 2 mức, tuỳ mức độ "mất thông tin" của việc chuyể
 - Chữ Hán/Nhật Kanji không có bảng chuyển đổi riêng (không khả thi khi không dùng thư viện lớn)
   nên được **giữ nguyên** nhưng vẫn nằm trong danh sách cần kiểm tra lại.
 
+## Auto Tracking: xung đột với script cũ "Etsy Auto Tracking (from Google Sheet)"
+
+**Triệu chứng**: tìm thấy tracking nhưng không điền; modal "Complete order" mở ra rồi tắt rất nhanh;
+console có log từ **2 file** cùng lúc (`Etsy Order Scraper + Earnings -> Excel.user.js` và
+`Etsy Auto Tracking (from Google Sheet).user.js`), có khi cùng 1 đơn bị báo "found" ở script này
+nhưng "not found" ở script kia.
+
+**Nguyên nhân**: từ bản 3.0 Auto Tracking đã được **gộp vào Order Scraper** và script riêng bị xoá
+khỏi repo, nhưng bản cũ vẫn **còn cài trong Violentmonkey** (cập nhật không tự xoá nó). Cả hai dùng
+cùng ID phần tử (`at-start`, `at-pause`, `at-stop`, `at-log`...) và script cũ lấy nút bằng
+`document.getElementById('at-start')` nên bám luôn vào nút của panel Order Scraper → **1 lần bấm
+Start chạy 2 vòng cùng lúc**, 2 vòng tranh nhau mở/đóng modal của cùng 1 đơn.
+
+**Cách xử lý (bạn làm ở MỖI shop)**: mở Violentmonkey → xoá (hoặc tắt) script
+**"Etsy Auto Tracking (from Google Sheet)"** → F5 trang đơn hàng.
+
+**Script này đã được chặn xung đột**: phần Auto Tracking dùng ID riêng (`eos-at-...`) nên script cũ
+không còn bám vào nút của nó được; và nếu phát hiện script cũ còn chạy (có `#at-panel`) thì hiện
+khung đỏ cảnh báo và **khoá nút Start** cho tới khi bạn xoá script cũ.
+
+## Auto Tracking: không chạy trùng khi bấm Start nhiều lần, Stop dừng ngay
+
+Phát hiện từ video lỗi: log hiện **"Fetching Sheet" 2 lần** và **"Stopped by user" / "All done" 2 lần**
+— tức đã có **2 vòng chạy song song** trên cùng các đơn. Nguyên nhân: cờ "đang chạy" chỉ bật khi
+`runAll()` bắt đầu, tức **sau khi tải xong Sheet (mất vài giây)**; bấm Start thêm lần nữa trong lúc
+đó vẫn lọt qua kiểm tra → tải Sheet nhiều lần và chạy nhiều vòng cùng lúc. Hai vòng cùng bấm menu
+"Update progress" của 1 đơn sẽ đóng/mở chồng nhau nên dropdown không mở → đứng yên chờ hết 8 giây.
+
+Đã sửa:
+
+- Bấm Start lúc đang tải Sheet chỉ báo "Đang tải Sheet để bắt đầu..." và bỏ qua; `runAll()` cũng
+  từ chối chạy khi đã có 1 vòng đang chạy.
+- **Stop dừng ngay** (vài trăm ms), không còn phải đợi hết 8 giây của bước đang chờ, và không còn ghi
+  `ERROR` giả khi chỉ bấm Stop.
+
+Nếu đơn vẫn đứng yên sau dòng `found ...`, log sẽ báo rõ `ERROR processing row: Timeout waiting for:
+dropdown open for order ...` — gửi dòng đó để xác định tiếp.
+
+## Cột Personalization lấy mọi tuỳ chọn cá nhân hoá, không chỉ nhãn "Personalization"
+
+Mỗi listing tự đặt tên cho ô tuỳ chọn của khách (vd `Personalization`, `Outline Section`,
+`Primary Color`...). Trước đây script chỉ đọc đúng nhãn **"Personalization"** nên đơn dùng tên khác
+(vd `Outline Section: Minnie (with bow)`) bị bỏ trống cột Personalization.
+
+Giờ script lấy **giá trị của mọi dòng tuỳ chọn khác** trong khối sản phẩm — trừ các dòng cố định
+đã có cột riêng (`Quantity`, `Style & Size`/`Size`, `Color`). Nếu 1 sản phẩm có nhiều tuỳ chọn thì
+nối bằng ` | ` (vd `Minnie (with bow) | Emma`). Chỉ xuất **giá trị**, không kèm tên nhãn.
+
 ## Cột PrintingMethod và Account
 
 Thêm 2 cột ở ĐẦU file Excel xuất ra:
@@ -2159,13 +2471,7 @@ bảng màu, script sẽ giữ nguyên `A/B/C` thay vì điền đúng màu.
 thị, value là tên CHÍNH THỨC trong bảng màu — khớp được bí danh nào thì điền ra đúng tên chính
 thức đó, không điền nguyên văn tên Etsy ghi.
 
-**Sửa trực tiếp trên panel, không cần sửa code**: bấm nút **"🎨 Sửa quy đổi màu"** trong panel để
-mở hộp thoại sửa bí danh cho cả 6 loại áo. Mỗi ô là 1 loại áo, mỗi dòng 1 quy đổi dạng
-`Tên Etsy=Tên chính thức` (vd `Dark Heather=Dark Grey Heather`) — dòng trống hoặc không có dấu
-`=` sẽ bị bỏ qua. Bấm **"💾 Lưu"** để áp dụng ngay (không cần tải lại trang) và lưu lại qua
-`GM_setValue` nên vẫn còn sau khi đóng trình duyệt — cửa sổ **không tự đóng** sau khi lưu, để
-bạn tiếp tục sửa/kiểm tra ngay trong hộp thoại. Nút **"🗑️ Xoá hết"** xoá trắng tất cả các ô,
-cũng CHƯA lưu ngay — vẫn cần bấm "Lưu" nếu muốn áp dụng việc xoá đó.
+**Chỉ sửa trong code** (từ v3.5): đã bỏ nút "🎨 Sửa quy đổi màu" và hộp thoại trên panel — bảng bí danh nằm cứng trong `BI_DANH_MAU` (đầu file script), dùng chung cho mọi shop.
 
 Phần "Tên Etsy" của 1 dòng có thể là:
 
@@ -2177,7 +2483,7 @@ Phần "Tên Etsy" của 1 dòng có thể là:
   nên nếu vừa có bí danh cho cả tổ hợp vừa có bí danh cho từng mảnh riêng, bí danh cho **cả tổ
   hợp** sẽ được ưu tiên dùng.
 
-Các bí danh mặc định (dùng làm giá trị khởi tạo lần đầu, trước khi bạn tự sửa):
+Các bí danh trong **bảng chuẩn** hiện tại (bản 1):
 
 | Loại áo | Etsy ghi | Điền ra |
 |---|---|---|
@@ -2187,11 +2493,24 @@ Các bí danh mặc định (dùng làm giá trị khởi tạo lần đầu, tr
 | Bella Canvas Youth | `Dark Heather` | `Dark Grey Heather` |
 | Toddler | `Violet` | `Lavender` |
 | Toddler | `Dark Heather` | `Vintage Smoke` |
+| Toddler | `Blue` | `Light Blue` |
+| Toddler | `Blossom/Light Pink` (cả tổ hợp) | `Pink` |
+| Toddler | `Pepper/Dark Heather` (cả tổ hợp) | `Vintage Smoke` |
+| Toddler | `Moss/Military Green` (cả tổ hợp) | `Military Green` |
+| Comfort Colors Adult | `Yam/Orange` (cả tổ hợp) | `Yam` |
+| Bella Canvas Youth | `Blossom/Light Pink` (cả tổ hợp) | `Pink` |
 | Sweatshirt/Hoodie | `Blue` | `Light Blue` |
 | Sweatshirt/Hoodie | `Pink` | `Light Pink` |
+| Sweatshirt/Hoodie | `Forest` | `Forest Green` (v3.8) |
 
-Gặp thêm trường hợp tương tự (tên Etsy ghi khác tên chính thức) thì mở panel, thêm 1 dòng vào
-đúng ô của loại áo đó rồi bấm Lưu — không cần sửa code.
+Từ v3.9, riêng **Sweatshirt/Hoodie** các bí danh trên áp dụng cả cho **màu đơn không có `/`** (vd `Forest` → `Forest Green`, `Blue` → `Light Blue`, `Pink` → `Light Pink`). Các loại áo khác vẫn giữ nguyên màu đơn.
+
+### Dùng chung 1 bảng cho nhiều shop (mỗi shop 1 trình duyệt)
+
+Bảng `BI_DANH_MAU` đặt cứng trong code nên mọi shop luôn giống nhau. Cần đổi quy đổi màu: nhờ sửa
+`BI_DANH_MAU`, tăng `@version`, merge vào `main`, rồi ở **mỗi shop** bấm **"⟳ Cập nhật"** → xác nhận
+→ F5. Số phiên bản trên panel giúp kiểm tra shop nào chưa cập nhật. (Bảng cũ đã lưu trong trình
+duyệt từ các bản trước không còn được dùng.)
 
 ## Tự động copy dữ liệu vào clipboard
 
@@ -2210,6 +2529,171 @@ lại trang, và không bị bật nhầm lại sau khi quét xong.
 
 Dòng hướng dẫn "Lấy Earnings theo danh sách mã đơn (nhập tay)" phía trên ô nhập mã đơn cũng đã
 được bỏ.
+
+## Gọn lại giao diện panel, nút chạy có hiệu ứng, log tiếng Việt (v3.5)
+
+- Bỏ dòng "Đã lưu: xx dòng" và nút "🎨 Sửa quy đổi màu" (panel ngắn hơn, ~430px thay vì dài hơn).
+- Bỏ dòng trạng thái "Idle / Running…". Thay vào đó **nút đang chạy sẽ có vệt sáng chạy ngang +
+  viền sáng** (quét đơn, Earnings theo mã đơn, Bắt đầu điền tracking); khi tạm dừng thì nút
+  "Tạm dừng" sáng lên và đổi thành "▶ Tiếp tục". Các nút khác vẫn bị khoá khi đang chạy.
+- Khối Auto Tracking dùng chung kiểu nút/ô nhập/màu với Order Scraper (trước trông như 2 script
+  ghép lại); nhãn nút: Bắt đầu / Tạm dừng / Dừng.
+- Dòng log trong panel Auto Tracking chuyển sang tiếng Việt ngắn gọn (vd `Đơn 4222… (Tên)...`,
+  `Thấy: mã / DVVC`, `✓ Đã điền xong.`, `✗ Lỗi khi điền: …`). Console (F12) vẫn giữ thông báo
+  kỹ thuật gốc cho việc debug.
+
+## Auto Tracking: lỗi HTTP 401 dù Sheet đã chia sẻ công khai (v3.6)
+
+Script đọc Sheet bằng `GM_xmlhttpRequest`, mặc định gửi kèm cookie Google của trình duyệt. Khi trình
+duyệt đang đăng nhập (nhiều) tài khoản Google không có quyền, Google trả **401** kể cả với Sheet đã
+để "Anyone with the link". Từ v3.6, gặp 401/403 script **tự thử lại không gửi cookie** (nặc danh);
+Sheet hạn chế vẫn đọc được ở lần đầu nhờ cookie. Nếu vẫn lỗi, thông báo nói rõ cần kiểm tra chia sẻ
+và Sheet phải là Google Sheets gốc (không phải file `.xlsx` tải lên Drive).
+
+## Gildan: thêm "Y" cho size Youth + quy đổi màu Ivory/Natural (v3.7)
+
+- Title có **Gildan** và **Youth** (vd `Gildan Youth`, `Gildan-Youth Tee`): size chữ tự thêm `Y`
+  phía trước khi xuất Excel/clipboard — `M` → `YM`, `XL` → `YXL` (không thêm lại nếu đã có `Y`;
+  size không phải dạng chữ như `5-6T` giữ nguyên; Gildan Adult không đổi).
+- Quy đổi màu mới cho áo Gildan (Adult và Youth): `Ivory/Natural` → `Natural` (bảng `BI_DANH_MAU.gildan`).
+- v3.9.1 (chỉ đổi màu): Gildan thêm `Moss/Military Green` → `Military Green`.
+- v3.9.2 (chỉ đổi màu): Comfort Colors Youth `Navy` → `True Navy` (áp dụng cả màu đơn lẫn từng mảnh trong màu ghép).
+- v3.9.3 (chỉ đổi màu): Comfort Colors Youth `Red` → `Ko có` (xưởng không có màu này).
+- v3.9.4 (chỉ đổi màu): Bella Canvas Adult thêm `Blossom/Light Pink` → `Pink` (Bella Youth đã có từ trước).
+- v3.9.5 (chỉ đổi màu): Gildan thêm `Pepper/Dark Heather` → `Dark Heather`.
+- v3.13.1 (chỉ đổi màu): Bella Canvas Adult thêm `Chambray/Light Blue` → `Light Blue`.
+- v3.21.1 (chỉ đổi màu): Gildan thêm `Forest` → `Forest Green` (áp dụng cả màu đơn không có `/`; các bí danh Gildan khác đều là tổ hợp nên không đổi).
+
+## Tự báo có bản mới, kể cả bản nhỏ (v3.10)
+
+Mỗi lần mở trang đơn hàng, script tự đọc `@version` mới nhất trên GitHub (`main`) và so với bản đang chạy
+theo từng số (3.9.4 < 3.9.5 < 3.10). Có bản mới thì nút **⟳ Cập nhật** đổi thành nút vàng **⬆ 3.9.5**
+kèm thông báo; bấm vào để mở trang cài đặt rồi xác nhận trong Violentmonkey + F5. Script KHÔNG thể tự cài
+thầm lặng (Violentmonkey bắt buộc xác nhận). Muốn Violentmonkey tự cập nhật nền: Violentmonkey → Settings →
+đặt "Auto update interval" (số ngày, mặc định 1) và bấm "Check for updates" khi cần. Thêm
+`@connect raw.githubusercontent.com` để đọc được phiên bản (Violentmonkey có thể hỏi cho phép 1 lần).
+
+## PrintingMethod luôn là DTG (v3.11)
+
+Cột `PrintingMethod` khi xuất Excel/clipboard giờ **luôn là `DTG`** cho mọi sản phẩm, không còn phân biệt
+title hay quốc gia (luật cũ: mặc định DTF, chỉ DTG với Comfort Youth / Bella Adult / đơn ngoài US). Muốn
+quay lại luật cũ, đặt `LUON_DTG = false` trong `xacDinhPhuongPhapInTheoTitle`.
+
+## Điền tracking: phân biệt "chưa có tracking" / "không có trên Sheet" + bảng tổng kết (v3.12)
+
+- Đơn **có dòng trên Sheet nhưng chưa có tracking** (ô trống, hoặc chỉ là ghi chú như `NGOÀI US`, hoặc cũ quá hạn):
+  log ghi **"Chưa tìm được Tracking → bỏ qua."**
+- Đơn **không có trên Sheet** (không khớp mã đơn lẫn tên khách): log ghi **"Chưa tìm được trên Sheet → bỏ qua."**
+- Khi chạy **xong toàn bộ** (không bị bấm Dừng), nếu có đơn không tìm thấy trên Sheet thì hiện **1 bảng**
+  liệt kê mã đơn + tên khách, có nút **📋 Copy mã đơn** và **Đóng**. Đơn chỉ thiếu tracking không vào bảng này.
+
+## Điền tracking: so khớp tên phải kèm mã đơn dạng 12345 / 12345a / 12345b (v3.13)
+
+Thứ tự khớp: (1) mã đơn Etsy khớp **hoàn toàn** mã đơn trên Sheet → dùng luôn; (2) không khớp thì so **tên khách**,
+và nếu trùng tên thì **phải so lại mã đơn trên Sheet**: chỉ nhận khi mã đó là mã đơn Etsy + tuỳ chọn 1 chữ cái
+(`12345`, `12345a`, `12345b`). Trùng tên nhưng mã đơn khác hẳn (đơn khác của cùng 1 khách) thì **không nhận** và
+báo "Chưa tìm được trên Sheet". Nếu có nhiều dòng thoả (vd `12345a` và `12345b`), lấy dòng nằm **sau cùng** trên
+Sheet. Log ghi rõ mã đơn trên Sheet đã khớp, vd `Thấy (theo tên + mã đơn 12345a): ...`.
+
+## Nút Copy tiêu đề sản phẩm ngay trên danh sách đơn (v3.14)
+
+Mỗi sản phẩm trong danh sách đơn có 1 nút nhỏ **Copy** ngay sau tiêu đề listing. Bấm vào copy **toàn bộ tiêu
+đề** vào clipboard, nút đổi thành **✓ Copied** (nền xanh) khoảng 2 giây rồi trở lại "Copy". Nút tự thêm cho cả
+sản phẩm mới hiện ra khi lọc/đổi trang. Tiêu đề được nhận diện theo vị trí (đoạn chữ dài đầu tiên phía trên các
+dòng Quantity / Style & Size / Color của khối sản phẩm), nên nếu Etsy đổi cấu trúc trang mà nút không hiện hoặc
+copy sai đoạn chữ thì cần chỉnh lại hàm `timTieuDeSanPham`.
+
+## Sửa lỗi Personalization nhiều dòng không ra cột Personalization (v3.14.1)
+
+**Nguyên nhân**: với 1 số listing Etsy hiển thị Personalization bằng thẻ **`<div>`** thay vì `<span>`
+(`<div class="text-gray-lighter">Personalization</div><div class="pre-wrap strong">1. Dad - Charizard⏎2. Kid 1 - …</div>`),
+trong khi script chỉ đọc nhãn/giá trị dạng `<span>` → bỏ trống cột. Lỗi không nằm ở việc xuống dòng.
+
+**Sửa**: đọc được cả kiểu `<div>` (cả nhãn "Personalization" lẫn nhãn tuỳ ý khác như "Outline Section"). Giá trị nhiều
+dòng được trim từng dòng, bỏ dòng trống và nối bằng ` | ` thành 1 dòng
+(vd `1. Dad - Charizard | 2. Kid 1 - Charmeleon | 3. Est. 2026`) — để khi dán vào Google Sheets không bị xuống
+dòng làm lệch cột. Nhiều tuỳ chọn cá nhân hoá trong cùng 1 sản phẩm vẫn nối bằng ` | ` như trước.
+
+## Auto Tracking: dừng cả lượt khi Etsy không nhận lệnh gửi + nghỉ ngẫu nhiên giữa các đơn (v3.15)
+
+**Hiện tượng**: modal điền tracking vẫn điền được nhưng nút **Complete order quay mãi**, modal bị đóng, các đơn
+sau lỗi giống hệt cho đến khi F5. Console có `net::ERR_CONNECTION_CLOSED` ở `/api/v3/ajax/bespoke…/batch-complete`
+(kết nối gửi bị Etsy cắt; dòng `"undefined" is not valid JSON` là code của Etsy đọc phản hồi rỗng).
+
+**Sửa**:
+1. Nếu sau khi bấm Complete order mà modal **không đóng** (hoặc nút gửi kẹt ở trạng thái quay/khoá) → script coi là
+   Etsy không nhận lệnh, **dừng cả lượt ngay**, đóng modal và báo đỏ "bấm F5 rồi Bắt đầu lại" (không còn chạy tiếp
+   các đơn sau để chúng lỗi dây chuyền). Sau F5 bấm Bắt đầu lại: đơn đã điền xong không còn nút Complete order nên tự bỏ qua.
+2. (v3.16) **Tổng thời gian từ lúc modal mở tới lúc bấm Complete order là 2 giây** (trước đó ngẫu nhiên 2–5 giây;
+   đổi hằng số `TONG_THAO_TAC_MODAL_MS`), và 3 thao tác (chọn DVVC, điền tracking, bấm Complete) mỗi cái bắt đầu ở 1
+   thời điểm **ngẫu nhiên** trong 2 giây đó. Các bước khác — quét đơn, tra tracking, nghỉ giữa các đơn (2 giây sau mỗi
+   đơn đã điền, 0,15 giây với đơn bỏ qua) — **giữ nguyên như trước**. Bấm Dừng trong lúc chờ vẫn thoát ngay.
+
+## Bỏ qua đơn "Payment Processing" khi quét và báo mã đơn (v3.17)
+
+Đơn Etsy đang ở trạng thái **Payment Processing** (chưa xử lý xong thanh toán, chưa nên gửi/in) **không được xuất**
+vào Excel/clipboard (cả nút "Quét đơn" lẫn "Quét đơn + Earnings"). Sau khi quét xong hiện **1 bảng** liệt kê từng đơn bị
+bỏ qua dạng `Mã đơn - Payment Processing`, có nút **📋 Copy danh sách** và **Đóng**. Nếu cả trang đều là đơn Payment
+Processing thì không xuất gì, chỉ hiện bảng này. Nhận diện bằng nhãn trạng thái `Payment Processing` ngay trong khối
+đơn (`span#payment-status-msg` / nút popover cùng tên); các đơn khác không bị ảnh hưởng.
+
+## Sửa lỗi quét Earnings bấm nhầm nút Get Help (v3.17.1)
+
+**Hiện tượng**: đang quét "Quét đơn + Earnings" thì khung **Etsy Seller Support / Get Help** ở góc dưới phải bị mở ra.
+
+**Nguyên nhân (nghi nhất, đã tái hiện bằng test)**: để đóng bảng chi tiết đơn, script bấm nút có chữ ẩn "Close" — nhưng lấy
+nút **đầu tiên trên cả trang**. Khung Get Help cũng có nút "Close" (nút bật/tắt) và nằm trước bảng đơn trong DOM nên bị bấm
+nhầm → khung mở ra thay vì đóng bảng đơn.
+
+**Sửa**: chỉ xét các nút Close đang **hiển thị** và chọn nút **gần tab "Earnings" nhất** (cùng khối bảng chi tiết đơn),
+không còn bấm các nút Close khác trên trang. Chưa thử trên Etsy thật; nếu vẫn thấy Get Help mở ra thì gửi lại ảnh/HTML
+của nút Close để kiểm tra tiếp.
+
+## Lấy Earnings nhanh bằng API nội bộ của Etsy (v3.18)
+
+Khi mở tab Earnings, Etsy gọi `GET /api/v3/ajax/shop/<shopId>/mission-control/orders/earnings/<orderId>/details/all`
+trả JSON chứa `{ amount: 2875, divisor: 100, … }` = số tiền "You earned" ($28.75). Từ v3.18 script gọi thẳng API này (dùng
+đăng nhập sẵn có của trang) thay vì mở bảng → bấm tab → chờ hiệu ứng đếm → đóng bảng: khoảng **0,3 giây/đơn** thay vì ~3 giây,
+và chạy được cả khi tab bị ẩn. Áp dụng cho cả "Quét đơn + Earnings" lẫn "Earnings theo mã đơn" (không cần tìm kiếm nữa).
+
+**Chống sai**: không biết chắc đường dẫn của số "earned" trong JSON nên script **tự học ở đơn đầu tiên**: đơn đó vẫn lấy bằng cách
+bấm giao diện như cũ (số thật trên màn hình), rồi tìm trong JSON đối tượng `{amount, divisor}` cho ra **đúng số đó**
+(log Console: `Earnings qua API: dùng đường dẫn …`). Khớp thì các đơn sau mới dùng API. Tự quay lại cách bấm giao diện khi: JSON
+không có số khớp ở đơn đầu, API lỗi ≥ 3 lần, bị giới hạn tốc độ (HTTP 429), hoặc không xác định được mã shop. Mỗi lần xuất học
+lại từ đầu. Mã shop lấy từ các yêu cầu `/api/v3/ajax/shop/<id>/` mà trang đã gọi (hoặc từ đường dẫn ảnh sản phẩm).
+Thanh thông báo hiện dấu ⚡ khi đang đi bằng API.
+
+**v3.20 — bỏ bước mở đơn đầu để "học"**: đã biết chắc số "You earned" nằm ở `total` ngoài cùng nên cả lượt quét đi bằng API
+**từ đơn đầu tiên** (không còn mở bảng đơn nào). Thay vào đó mỗi phản hồi được **kiểm tra trước khi tin**: `type` phải là
+`Etsy_Order_Fulfillment_EarningsDetails`, `total` phải là số hợp lệ, và với đơn "đơn giản" (không hoàn tiền, không chi phí quảng
+cáo, không phí vận chuyển riêng) phải đúng `total = buyer_paid_details.total_paid + fees_and_credits_details.total` (vd
+34,46 − 5,71 = 28,75). Đơn phức tạp thì nhận `total` của Etsy. Phản hồi không qua kiểm tra → đơn đó bấm giao diện; API lỗi ≥ 3 lần,
+bị 429 hoặc không xác định được mã shop → cả lượt quay lại cách bấm giao diện.
+
+**v3.19 — đã xem JSON thật**: số "You earned" nằm ở khoá **`total` ngoài cùng** (`total.amount = 2875`, `divisor = 100`). Các khoá
+`total` lồng bên trong (`fees_and_credits_details.total` = tổng phí, `refunds_details.total` = hoàn tiền, …) là số khác — script ưu
+tiên đường dẫn `total` ngoài cùng nếu nó khớp số trên giao diện ở đơn đầu (tránh nhầm với 1 khoá `total` lồng cùng ra `0.00`),
+không khớp thì mới đi tìm. Số này đã gồm hoàn tiền/phí/thuế đúng như tab Earnings (vd đơn 4257504007: 34,46 − 5,71 = 28,75).
+
+## Ghi chú của đơn (Buyer note / Private note) xuất vào cột Personalization (v3.21)
+
+Khi quét ("Quét đơn" / "Quét đơn + Earnings"), ghi chú của đơn được thêm vào ô **Personalization**, **mỗi ghi chú 1 dòng riêng** (xuống dòng
+thật trong ô) và **có nhãn** để không lẫn với Personalization thật:
+
+```
+charmander                                  ← Personalization thật (nếu có)
+Buyer note: Please use DTF (Direct-to-Film) printing. Thanks!
+Private note: Chill Ash Saltwater
+```
+
+- **Nhận diện**: khối có `data-tooltip="Buyer note"` (ghi chú của khách) và `data-tooltip="Private note"` (ghi chú riêng của bạn), nội dung ở
+  `.flag-body` bên cạnh. Ghi chú nhiều dòng (vd `Chill⏎Ash⏎Saltwater`) được gộp thành 1 dòng, cách nhau 1 dấu cách.
+- **Đơn nhiều sản phẩm**: ghi chú thuộc cả đơn nên được thêm vào Personalization của **tất cả các dòng** của đơn đó.
+- **File Excel** giữ xuống dòng trong ô (muốn thấy rõ thì bật *Wrap text* cho cột). **Clipboard**: ô Personalization có xuống dòng được bọc
+  trong ngoặc kép nên khi dán (Ctrl+V) vào Google Sheets vẫn là **1 ô nhiều dòng**, không tách thành nhiều hàng.
+- **Thông báo**: sau khi xuất hiện bảng `N đơn có ghi chú` với từng dòng dạng `Mã đơn - Private note, Buyer note` (có nút 📋 Copy danh
+  sách / Đóng). Nếu có cả đơn Payment Processing thì bảng Payment Processing hiện trước, đóng xong mới hiện bảng ghi chú.
+- Lưu ý: vì ghi chú nằm chung trong cột Personalization nên các script/quy trình đọc cột này (vd gửi đơn lên Merchize/ZooTop) cũng sẽ thấy ghi chú.
 
 ## Đóng bảng "Order details" sau mỗi đơn
 
@@ -2300,6 +2784,457 @@ Khi đang chạy bất kỳ chức năng nào (quét + Earnings, hoặc lấy Ea
 panel sẽ hiện thêm nút **"⏹ Dừng"**. Bấm nút này để dừng giữa chừng — script sẽ dừng sau khi xử
 lý xong đơn hiện tại, rồi vẫn xuất file Excel với dữ liệu đã lấy được đến thời điểm đó.
 
+# Google Sheets - Gửi đơn lên Merchize
+
+Userscript chạy trên Google Sheets (cùng kiểu với script "Import Cost/Earnings"): đọc đơn trên
+trang tính đang mở, tự tra Merchize SKU, gộp các dòng cùng orderNumber thành 1 đơn rồi gửi lên
+Merchize qua API `POST /order/external/orders`. Thay cho bước import file trên Merchize.
+
+- File script: [`merchize-order-sender.user.js`](merchize-order-sender.user.js)
+- Cài đặt: Violentmonkey → **Create a new script** → dán toàn bộ nội dung file → **Save**.
+- Mỗi tab account là 1 store Merchize riêng, có **Base URL** và **Access Token** riêng, lưu theo
+  **tên tab** (đổi tên tab thì phải cài lại).
+
+## Cài đặt lần đầu
+
+1. Mở Google Sheet, **mở tab account cần cài**, bấm nút cam **Merchize** (kéo thả được).
+2. Điền **Base URL** của store đó và dán **Access Token** (trang API documents của store, tab
+   ACCESS TOKEN) → **Lưu store Merchize cho tab này**. Làm lại cho từng tab account.
+   - Tìm Base URL: đăng nhập đúng store trên seller.merchize.com → F12 → Network → Fetch/XHR →
+     F5 → bấm 1 dòng bất kỳ → copy **Request URL** dán vào ô Base URL, script tự cắt tới
+     `/bo-api` (vd `https://bo-group-1-2.merchize.com/zoi24ff/bo-api`).
+   - Token chỉ lưu trong Violentmonkey trên máy này, không nằm trong Sheet hay GitHub.
+   - Khi panel đang mở, dòng trạng thái tự đổi theo tab đang chọn: **✅ store Merchize <mã store>**
+     hoặc **❌ chưa có store Merchize**; tab dùng ZooTop hiện thêm **✅ ZooTop: <tên file>**. Nút
+     store hiện luôn mã store (vd `Store Merchize: e36qbb2`), bấm để làm mới khi dòng trạng thái
+     chưa hiện.
+3. Bấm **1. Cập nhật catalog** (catalog dùng chung cho mọi store, chỉ cần làm 1 lần).
+   Bấm lại khi Merchize thêm màu mới.
+4. Ở **mỗi tab account**, điền `Cũ` vào cột AC của các đơn cũ để không bị gửi lên Merchize lần nữa.
+
+## Dùng hàng ngày
+
+1. Copy đơn từ file Excel dán vào tab account như bình thường, dán link design vào cột F/G.
+2. Bấm **2. Kiểm tra**: điền SKU vào cột AB và liệt kê đơn lỗi, chưa gửi gì lên Merchize.
+3. Sửa lỗi nếu có, bấm **3. Gửi đơn (ZooTop / Merchize)**: đơn đủ SKU ZooTop thì ghi vào sheet fulfill
+   ZooTop (tab đã gắn sheet), còn lại gửi lên Merchize. Cost thật do Worker tự điền vào Y.
+
+Đơn chờ gửi = dòng có orderNumber (cột C) và cột AC còn trống. Dòng tổng màu xanh (không có
+orderNumber) bị bỏ qua.
+
+Từ v1.28, Kiểm tra / Gửi đơn chỉ đọc **200 dòng cuối** của tab (tính theo
+cột C, không cắt ngang đơn nhiều dòng). Đơn chờ gửi nằm cao hơn thì không được gửi; muốn đổi số
+dòng thì sửa `SO_DONG_CUOI` đầu script.
+
+| Cột | Nội dung |
+|---|---|
+| AB | Merchize SKU tự tra |
+| AC | Tên nhà cung cấp khi gửi thành công (`Merchize` / `ZooTop`) / `Cũ` / `Lỗi: ...` |
+| AD | Mã đơn Merchize (ID nội bộ, dùng khi hỏi hỗ trợ). Mã đơn Etsy gửi lên thành External number |
+
+Đơn bị lỗi: sửa dữ liệu rồi **xoá ô AC** của các dòng đơn đó để gửi lại. Gửi lại đơn đã bị
+cancel: thêm hậu tố chữ vào orderNumber (vd `4181764944a`) vì Merchize không nhận trùng
+External number. Mã trong Sheet phải giống hệt mã đã gửi lên Merchize (Worker khớp đúng mã,
+không tự bỏ hậu tố), nên sửa luôn orderNumber trong Sheet thành `4181764944a`.
+
+## Bảng điều khiển (v1.32)
+
+- Tab đã cài đủ chỉ hiện 2 dòng: `✅ Tab "<tab>": <tên store> (đã có token)` và (nếu tab dùng ZooTop)
+  `✅ ZooTop: <tên file>`. Bấm vào dòng để hiện ô sửa. Tab chưa cài thì hiện sẵn các ô nhập.
+- Tên store: script tự hỏi API Merchize `bo-master-1-eks.merchize.store/api/seller/stores/by-slug/<mã>/authorize`
+  (lấy `name`) bằng Access Token của store. Chưa lấy được tên thì hiện mã store.
+- Bỏ store của 1 tab: bấm dòng ✅ store > **Bỏ store của tab này**. Script xoá store + sheet ZooTop của tab trên máy và
+  báo Worker (kể cả mục trong biến `STORES`), Worker thôi tra tracking, Request update cho tab đó.
+- Nút 3 hiện hộp xác nhận: số đơn sẽ gửi Merchize / ZooTop, nhắc điền `Cũ` vào cột AC cho đơn cũ.
+- **1. Catalog SKU** mở một mục gồm: **Xem catalog SKU các nhà cung cấp** (thứ tự gửi, link sheet SKU / sheet
+  fulfill, quy chuẩn tra SKU của ZooTop và Merchize cho tab đang mở) và nút **Cập nhật catalog Merchize**. Gildan
+  được cố định trong code (v1.56): title chứa `gildan` + `youth` → `500BUS`, `gildan` + `adult` → `5000US`
+  (`MA_SAN_PHAM` / `xacDinhMaSanPham`); sau khi cập nhật script bấm **Cập nhật catalog Merchize** một lần.
+- Đã bỏ nút Đánh dấu dòng cũ và Điền cost thật (Worker vẫn tự điền cost thật).
+
+## Thêm account / file Sheet mới (không cần sửa Cloudflare)
+
+Cài 1 lần trên mỗi máy: bấm **Cài Worker (link + key, 1 lần)** (hoặc menu Violentmonkey > Cài / đổi
+Worker), nhập link Worker và 1 key trong `SECRET_KEYS`.
+
+Mỗi tab account mới: dán Base URL, Access Token và **Secret key webhook** của store (Merchize >
+Webhook), bấm **Lưu store Merchize cho tab này**; tab dùng ZooTop thì dán link sheet fulfill rồi bấm
+**Lưu sheet ZooTop cho tab này**. Script tự gửi lên Worker (Worker nhận webhook bằng secret key riêng
+của từng store, không cần thêm vào `SECRET_KEYS`). Tab đã cài từ trước được tự gửi lên Worker khi
+mở tab. Nếu script báo `⚠️ Worker chưa vào được file`: share file cho email service account trong
+thông báo (Sheet đơn: Editor, file ZooTop: quyền xem). Worker lưu trong KV `cfg` (`GET/POST /config`),
+ghi đè lên mục cùng tên trong biến `STORES` / `ZOOTOP`.
+
+## Đơn thiếu link design không còn bị "dính" Merchize (v1.58)
+
+Trước đây đơn đủ SKU ZooTop nhưng thiếu link design bị báo lỗi, đồng thời nút **2. Kiểm tra** vẫn điền
+SKU **Merchize** vào cột AB. Dán link design xong bấm gửi thì AB đã có SKU Merchize nên đơn bị ép sang
+Merchize dù có SKU ZooTop. Từ v1.58, đơn thiếu link design **không bị điền SKU vào AB** (giữ nguyên ô AB),
+nên sau khi dán link design script tra lại bình thường và đơn đi ZooTop. Đơn ĐÃ bị điền SKU Merchize từ
+trước: xoá ô AB của các dòng đó rồi Kiểm tra / Gửi lại.
+
+## Chỉ định bằng dấu # (v1.57)
+
+Chỉ định nhà cung cấp ở cột AC giờ dùng `#ZooTop` / `#Merchize` (gõ `@` trong Google Sheets hay bật menu smart chip).
+Dòng đã ghi `@...` từ trước vẫn được nhận. Lỗi "đơn này đã có dòng được gửi/đánh dấu trước đó" nghĩa là một dòng khác
+cùng mã đơn đã có trạng thái ở AC (không phải `#...`): tìm mã đơn bằng Ctrl+F, xoá trạng thái đó hoặc gõ chỉ định cho
+đủ mọi dòng.
+
+## Gỡ Teb, cố định Gildan (v1.56)
+
+- Gỡ toàn bộ Teb: nút / ô nhập sheet Teb, danh sách Ghép Teb, đọc SKU LIST, ghi sheet Teb, `@Teb`; Worker không còn đọc
+  sheet Teb, không còn biến `TEB`, Telegram không còn dòng Teb. Biến `TEB` cũ trên Cloudflare có thể xoá.
+- Danh sách **Loại áo thêm** bỏ khỏi giao diện, thay bằng mã cố định: Gildan youth → `500BUS`, Gildan adult → `5000US`.
+
+## Cập nhật script và chặn đơn thiếu link design (v1.53)
+
+- Nút **Cập nhật script (đang dùng vX)** (cũng có trong menu Violentmonkey): đọc bản mới nhất trên GitHub
+  (`LINK_CAP_NHAT`, nhánh `main`); mới hơn thì mở tab cài đặt của Violentmonkey, bấm xác
+  nhận rồi tải lại trang Sheet. Script cũng có `@updateURL` / `@downloadURL` nên Violentmonkey tự kiểm tra định kỳ.
+  Worker không tự cập nhật: dán code mới vào Cloudflare rồi Deploy.
+- Đơn nào cũng không được đẩy (ZooTop, Merchize) nếu có dòng thiếu cả design front lẫn design back: bị ghi
+  `Lỗi: thiếu link design (dòng N)`. Trước đây đơn ZooTop không bị kiểm tra này.
+
+## Chỉ định nhà cung cấp cho từng đơn (v1.47)
+
+Gõ `#ZooTop` hoặc `#Merchize` (không phân biệt hoa thường) vào cột AC của đơn trước khi bấm Kiểm tra / Gửi
+đơn. Đơn đó vẫn tính là chờ gửi và chỉ đi đúng nhà cung cấp đã chọn (bỏ qua thứ tự ưu tiên ZooTop > Merchize).
+Không tìm được SKU của bên đó (hoặc tab chưa gắn sheet) thì đơn bị đánh dấu `Lỗi: chỉ định ...`, không tự chuyển bên.
+Gửi xong AC ghi tên nhà cung cấp như bình thường. Đơn nhiều dòng chỉ cần ghi ở 1 dòng.
+
+## Tự điền SKU trước (v1.50)
+
+Điền SKU vào cột **AB** của dòng chờ gửi (AC trống hoặc `@...`) thì dòng đó gửi đúng SKU này, không tra bảng.
+Nhà cung cấp theo SKU: có trong bảng SKU ZooTop → ZooTop, có trong catalog Merchize → Merchize. SKU không có ở đâu
+thì ghi thêm `#ZooTop` / `#Merchize` ở AC để ép. Đơn nhiều dòng: dòng có SKU dùng SKU đó, dòng trống tự tra theo
+nhà cung cấp của đơn. Lưu ý: nút Kiểm tra cũng điền SKU vào AB, nên nếu sau đó sửa màu / size thì xoá ô AB của
+dòng đó để script tra lại.
+
+## ZooTop ngoài US, đoán hãng vận chuyển (v1.49)
+
+- Thứ tự: **ZooTop → Merchize** (Teb đã gỡ hoàn toàn từ v1.56).
+- Đơn **ngoài US**: tra bảng SKU quốc tế (`ZOOTOP_QT`, file `1wsnF3NT...`, gid 0) trước: cột B `G5000-DTG` (mã loại áo
+  - kiểu in; `G5000` = Gildan Adult, `C1717` = Comfort Adult, ở `ZOOTOP_QT_MA`), E Color, F Size, H SKU. Không có thì
+  tra các bảng ZooTop khác. Đơn ngoài US chỉ nhận SKU bắt đầu bằng **G** hoặc **C** (mã `UT...` chỉ đi trong US); không
+  có thì đơn đi Merchize.
+- Worker: tracking không có tên hãng thì đoán theo đầu mã: `92...` / `94...` / `42...` = USPS, `20...` / `GM...` = DHL (cho mọi nguồn).
+- Tracking từ sheet ZooTop chỉ lấy mã thật (8+ ký tự chữ/số, ít nhất 6 chữ số); chữ ghi chú như `NGOÀI US`, `Priority` bị bỏ qua.
+- `GET /debug?key=<SECRET_KEY>&ma=<mã đơn Etsy>`: các trường tiền của đơn từ API tracking và search/v3 của Merchize, cost Worker
+  đang tính, mẫu webhook fulfillment cost gần nhất (không kèm thông tin khách). Dùng khi cost lệch với Merchize.
+- Webhook `Order payment fulfillment cost` và `... cost paid` đều ghi `price` vào Base Cost (Y).
+- Telegram: gõ `/update` để cập nhật ngay (giống mở `/run?key=`), kết quả là tin tóm tắt như mỗi lần chạy; `/help` xem lệnh.
+
+## ZooTop (v1.43)
+
+- Gắn sheet fulfill: mở tab, bấm dòng **ZooTop** trên bảng, dán link sheet fulfill ZooTop (mở đúng tab, link có
+  `#gid=`) rồi bấm **Lưu sheet ZooTop cho tab này** (tự gửi lên Worker). Để trống rồi bấm Lưu = bỏ dùng ZooTop.
+- Chọn đơn: tab đã gắn sheet ZooTop, đơn mà **mọi dòng** đều tìm được SKU ZooTop thì đi ZooTop (ưu tiên hơn
+  Merchize), mỗi sản phẩm 1 dòng. Tra SKU trong file SKU ZooTop (`ZOOTOP_FILE_SKU`, 3 tab theo gid):
+  - gid 193554855: Product Name (I), Type (K, so với cột A PrintingMethod), Color (L), Size (M), SKU (N) cho
+    Gildan Adult (Gildan Unisex T-Shirt 5000) và Comfort Adult (Comfort Colors Unisex T-Shirt 1717).
+  - gid 1487135370 (DTF) và gid 2135860525 (DTG): Product Name (B), Color (E), Size (F), SKU (G) cho Adult Hoodie,
+    Adult Sweatshirt, Bella Adult, Gildan Youth (tên sản phẩm ở `ZOOTOP_TEN`).
+  - Màu so không phân biệt hoa thường; size chuẩn hoá (XXL = 2XL).
+  - Title (cột H) khớp theo cụm tên loại áo, bỏ dấu và ký tự lạ (v1.55): `Comfort-Adult Tee`, `COMFORT ADULT T-Shirt` đều là `comfort adult`.
+- Sheet fulfill (v1.45): A DATE, B trạng thái, C Tracking Number, D order_id ... AA note, AB tracking_number, AC
+  tracking_carrier, AF Total Cost. Ghi nối tiếp (dòng trống kế tiếp theo cột D), chỉ cột D đến AA: order_id, store_code trống,
+  shipping_type `SELLER` (đổi ở `ZOOTOP_SHIPPING_TYPE`), buyer_first_name = tên đầy đủ, phone, email, country,
+  state, city, address 1/2, postcode, quantity, sku, design_front/back (F/G), mockup_front (D). Sheet đơn: AB = SKU
+  ZooTop, AC = `ZooTop` cho mọi dòng của đơn.
+- Worker: đọc sheet ZooTop của tab (share cho service account, quyền xem), với mọi đơn trong 10 ngày có mã trong sheet ZooTop (không xét cột AC):
+  tracking (AB, trống thì C) + hãng (AC) vào AE/AF, Base Cost (Y) = tổng Total Cost (AF) các dòng của đơn. Telegram
+  báo `Tracking ZooTop mới` / `Cost ZooTop`.
+
+## Luật AU (v1.21)
+
+- **SKU Merchize tra thẳng catalog.** Luật AU: Comfort Adult (1717US) gửi **Australia** dùng **1717AU**
+  (Comfort Colors 1717 Made in AU) nếu có đúng màu + size, không có thì dùng 1717US. Bấm **1. Catalog SKU** >
+  **Cập nhật catalog Merchize** một lần để tải thêm 1717AU.
+- Teb Print đã được gỡ khỏi script và Worker ở v1.56 (không còn ghi sheet Teb, không còn biến `TEB`). Dòng cũ có AC =
+  `Teb` vẫn được giữ nguyên và Worker bỏ qua chúng khi tra Merchize.
+
+## /fullupdate, /update rút gọn và đơn bị huỷ ở nhà cung cấp
+
+- **`/update` và lịch tự động** chỉ báo bản rút gọn: các shop quét được / lỗi, tracking mới, cost, đơn cần xử lý, "Đã tra N đơn, còn N đơn thiếu tracking" (sau lệnh `/update` có nhắc gõ `/fullupdate`).
+- **`/fullupdate`** chạy giống `/update` nhưng báo đầy đủ: phân loại đơn theo Date Fulfill từng tab, thời gian từng bước, và một tin riêng liệt kê các đơn đang chờ tra tracking kèm trạng thái trên Merchize (`order_progress_status`, `tracking_status`; đơn tách thì liệt kê từng đơn mã + chữ cái; không thấy trong 100 đơn mới nhất thì ghi rõ). Link `/run?key=...&full=1` cũng cho bản đầy đủ.
+- **Đơn bị huỷ ở nhà cung cấp này rồi fulfill ở nhà cung cấp kia** (đều có base cost nên bị ghi đè qua lại): nhà cung cấp hiện tại do cột AC quyết định. AC = `Merchize` thì Worker không lấy tracking/cost từ sheet ZooTop; AC = `ZooTop` thì Worker không lấy tracking/cost từ Merchize (cả lịch chạy lẫn webhook). Dòng ZooTop có cột B (trạng thái) chứa cancel/huỷ cũng bị bỏ qua. Khi đổi nhà cung cấp, nhớ đổi AC cho đúng.
+
+## Lệnh /update trên Telegram
+
+Bot trả lời ngay "Đang cập nhật, kết quả sẽ gửi khi xong..." rồi mới chạy. Lệnh chạy trong thời gian Cloudflare cho phép sau khi trả lời (khoảng 30 giây), nên Worker giới hạn 20 giây: quá hạn thì dừng tra thêm, ghi Sheet và gửi tin tóm tắt kèm dòng "Dừng sớm ...", nhắn /update lần nữa để chạy tiếp (các đơn chưa tra được xoay vòng tiếp nối). Lệnh `statistic-issues` của các store được gọi song song để chạy nhanh hơn. Lịch tự động (cron) và link /run không bị giới hạn này. Để nhanh hơn: các sheet ZooTop được đọc cùng lúc và chỉ đọc các cột cần dùng (C:D, AB:AC, AF), các thông báo chờ trong KV đọc song song. Tin /update còn có mục "Phân loại đơn theo Date Fulfill" cho từng tab: số đơn trong 10 ngày, đã có tracking, chờ tra, ZooTop, AC trống/chỉ định, lỗi, đánh dấu Cũ (AC = "Cũ", không có ngày), thiếu ngày (có trạng thái khác nhưng không đọc được Date Fulfill nên bị bỏ qua, kèm vài mã đơn mẫu), quá 10 ngày; dùng để biết vì sao đơn không được tra tracking. Tin /update có dòng "Thời gian (giây)" cho biết từng bước mất bao lâu (đọc Sheet, thông báo chờ, ZooTop, Request update, tra tracking Merchize, ghi Sheet).
+
+## /debug chẩn đoán đơn không có tracking
+
+`/debug?key=<key>&ma=<mã đơn Etsy>` (kể cả đơn chỉ có trên Merchize dưới dạng mã + chữ cái) in thêm: `top100` (số đơn trong danh sách 100 đơn mới nhất của store mà lịch chạy dùng, thời điểm đơn cũ nhất trong đó, và các đơn Merchize cùng mã), `dongTrenSheet` (AC, AD, AE, AF, ngày fulfill, base cost của các dòng đơn trên Sheet), `workerSeTraTracking` (đơn có đủ điều kiện để Worker tra tracking không) và `apiTrackingTheoAD` (kết quả API tracking theo các mã RX trong cột AD).
+
+## Tự điền lại "Merchize" khi đã xử lý lỗi (Worker)
+
+Đơn có AC dạng `Lỗi...` do Merchize báo (vd `Lỗi địa chỉ: ...`) nhưng đã nằm trên Merchize (AD có mã RX, Date Fulfill trong 10 ngày): khi đã có tracking ở AE, hoặc Merchize đã chuyển đơn sang sản xuất / giao hàng (`order_progress_status` chứa production, shipp, deliver hoặc complet), Worker tự điền lại `Merchize` cho các dòng AC đang là `Lỗi...` của đơn, rồi tra tracking bình thường ở các lần sau. Tin Telegram có mục "Tự điền lại "Merchize" (đã xử lý lỗi)". Lỗi do script báo trước khi gửi (chưa có mã RX, vd `Lỗi: thiếu tên người nhận`) không bị đụng tới. Từ ngày 28/11 cùng cơ chế áp dụng cho AC dạng `Cần xử lý: ...` (yêu cầu Request update, vd `out of stock`): có tracking ở AE, hoặc yêu cầu trên Merchize không còn mở (`order_request_attention_status` khác `open`), thì tự điền lại `Merchize`; yêu cầu còn mở thì giữ nguyên dù đơn đã sản xuất.
+
+## Telegram: shop quét được / shop lỗi
+
+Dưới dòng "Cập nhật tự động lúc ..." của tin tóm tắt có thêm 2 mục: "Quét được các shop" (liệt kê tab gọi API Merchize thành công, không có lỗi nào) và "Các shop lỗi" (kèm lỗi cụ thể, vd `Merchize 403: Something went wrong. Please sign in again.` là token hết hạn; hoặc `chưa có Base URL hoặc token`). Lỗi được giải thích bằng tiếng Việt kèm lỗi gốc trong ngoặc: 401/403 là token hết hạn hoặc không hợp lệ; 404 là sai Base URL; 400/422 là yêu cầu không hợp lệ; 429 là quá nhiều request; 5xx là lỗi máy chủ Merchize; lỗi mạng; vượt giới hạn request của Cloudflare. Shop lỗi token: cập nhật lại Access Token trong panel Merchize của tab đó. Kết quả `/run` cũng có trường `shop`.
+
+## Khoá kiểu in bằng #DTF / #DTG ở cột A (v1.80)
+
+Cột A (Printing method) ghi `#DTF` hoặc `#DTG` (không phân biệt hoa thường) thì kiểu in của cả đơn được cố định: đơn gửi đúng kiểu in đó (Merchize gửi `printing_method`, ZooTop tra SKU theo kiểu in đó), không xuất hiện trong hộp thoại gợi ý đổi kiểu in và không bị bộ nhớ kiểu in tự đổi. Ô cột A trên Sheet giữ nguyên `#DTF` / `#DTG`. Đơn nhiều dòng: chỉ cần 1 dòng có `#...` là cả đơn dùng kiểu in đó; nếu có cả `#DTG` và `#DTF` thì DTG thắng.
+
+## Giao diện mới của hộp thoại gợi ý kiểu in (v1.78)
+
+Hộp thoại "Gợi ý đổi kiểu in để tối ưu chi phí" được làm lại:
+- **Chia nhóm theo mức tiết kiệm:** "Nên đổi" (từ 1$, mặc định đã tích), "Cân nhắc" (0.5$ đến dưới 1$) và "Ít đáng kể" (dưới 0.5$, thu gọn, bấm tiêu đề nhóm để mở). Mỗi nhóm có ô tích cả nhóm và tổng tiết kiệm của nhóm.
+- **Hai chế độ xem:** "Bảng" (mỗi đơn 1 hàng: ảnh mockup, mã đơn kèm nhãn ZooTop / Merchize, giá DTG, giá DTF, nút chọn `DTG | DTF`, số tiền tiết kiệm, nút Nhớ) và "Thẻ ảnh lớn" (thẻ có ảnh lớn, bấm vào thẻ để chọn, nhãn tiết kiệm ở góc). Chế độ xem được nhớ cho lần sau.
+- **Nút chọn kiểu in `DTG | DTF`:** kiểu in hiện tại màu xám, bấm kiểu in đích (xanh) để đổi, bấm lại kiểu hiện tại để giữ nguyên.
+- **Thanh công cụ:** lọc Tất cả / ZooTop / Merchize, "Chọn tất cả" / "Bỏ chọn tất cả", "Chọn đơn tiết kiệm từ X$ trở lên".
+- **Thanh dưới cố định:** "Đã chọn k/N đơn, tiết kiệm X$", liên kết "Danh sách các mockup đã nhớ kiểu in", nút "Chốt và Gửi đơn". ✕ hoặc Esc để tắt bảng (không gửi đơn nào).
+- **Nhớ kiểu in:** nút `Nhớ` trên từng đơn (tích thì lần sau đơn có mockup đó tự dùng kiểu in đã chọn), như v1.73.
+- **v1.79:** hàng trong chế độ Bảng to hơn 1,5 lần (ảnh mockup 72px, chữ lớn hơn). Bấm vào ảnh mockup (ở Bảng và ở danh sách mockup đã nhớ) mở ảnh lớn: link ảnh Etsy `il_794xN` được đổi thành `il_fullxN`.
+
+## Gợi ý kiểu in DTG / DTF cho đơn Merchize (v1.66)
+
+Khi bấm "3. Gửi đơn" (hoặc Bước 2), các đơn gửi Merchize hợp lệ (cột A là DTG hoặc DTF) cũng được gợi ý kiểu in như đơn ZooTop, chung 1 hộp thoại "Gợi ý đổi kiểu in để tối ưu chi phí" (mỗi dòng ghi `[Merchize]` hoặc `[ZooTop]`, kèm ảnh mockup, mặc định không đổi). Từ v1.71 gợi ý cho mọi đơn có kiểu in còn lại rẻ hơn (không còn ngưỡng 0.5$, và theo cả 2 chiều DTG sang DTF hoặc DTF sang DTG); mỗi dòng ghi số tiền tiết kiệm, và thông báo sau khi gửi có tổng tiền tiết kiệm của các đơn đã đổi. Hai kiểu bằng giá thì không gợi ý. Đơn gửi Merchize có nước nhận ngoài US mặc định in DTG nên không được gợi ý đổi kiểu in (v1.72; đơn ZooTop vẫn gợi ý như cũ). Dưới ô tích luôn có chữ kiểu in: chưa tích thì hiện kiểu in hiện tại (màu xám), tích thì hiện kiểu in đích DTF hoặc DTG (màu xanh) (v1.75). **Nhớ kiểu in theo link mockup (v1.73):** mỗi đơn có ô "Nhớ kiểu in của mockup này". Tích ô này rồi bấm "Chốt và Gửi đơn": đơn được tích đổi thì nhớ kiểu in mới, đơn không tích đổi thì nhớ giữ kiểu hiện tại, gắn với link mockup (cột D). Lần sau đơn có đúng link mockup đó (đơn nhiều link thì tất cả link đều đã nhớ cùng một kiểu) sẽ tự dùng kiểu đã nhớ, không còn hiện trong hộp thoại, thông báo ghi "Tự áp dụng kiểu in đã nhớ" kèm mã đơn. **Đơn nhiều áo (v1.74):** cả đơn dùng chung 1 kiểu in, và DTG thắng: chỉ cần 1 áo bất kỳ có mockup đã nhớ là DTG, hoặc các dòng của đơn đang lẫn DTG và DTF ở cột A, thì cả đơn tự đổi sang DTG (không hỏi, thông báo ghi "Tự áp dụng kiểu in đã nhớ"). Cả đơn tự đổi sang DTF khi mọi link mockup của đơn đều đã nhớ là DTF. Các trường hợp khác vẫn gợi ý theo giá như bình thường. Kiểu đã nhớ chỉ áp dụng khi kiểu đó có giá (Merchize) hoặc có SKU (ZooTop). Dưới hộp thoại có liên kết "Danh sách các mockup đã nhớ kiểu in (N)" (v1.76) mở bảng gồm kiểu in (chọn lại DTG hoặc DTF), ảnh mockup, link, và nút Xóa từng mockup; thay đổi lưu ngay và áp dụng từ lần gửi sau; dữ liệu nhớ lưu trong Violentmonkey của từng máy (GM "mz_nho_kieu_in"). Giá lấy từ file `merchize-gia.json` trên GitHub (tạo từ 7 file "SKU information" của Merchize: Bella 3001, Youth 3001Y, Comfort 1717, Youth 9018, Gildan 18000, Gildan 18500, Toddler 3321; Tier 1, 0 đến 999 sản phẩm), script tự tải và nhớ 6 giờ.
+- Hộp thoại (v1.67, rút gọn ở v1.71): ô "Chọn tất cả" nằm đầu cột tích, chỉ có 1 nút "Chốt và Gửi đơn" (đơn nào không tích thì giữ nguyên kiểu in). Đơn có nhiều link mockup khác nhau (cột D của các dòng) thì hiện ảnh của tất cả, bỏ link trùng, tối đa 8 ảnh (v1.69). Nút ✕ (hoặc phím Esc) ở góc trên để tắt bảng: tắt bảng nghĩa là không gửi đơn nào (v1.68).
+- Chi phí 1 đơn = sản phẩm đầu: base + phí ship sản phẩm đầu; sản phẩm tiếp theo (và mỗi cái thêm khi số lượng lớn hơn 1): base + phí ship thêm. Vùng ship: US, EU (27 nước EU), còn lại là ROW. Phí ship giống nhau giữa DTG và DTF nên chênh lệch chính là chênh base cost.
+- Chưa có giá cho Gildan 5000 (`5000US`, `500BUS`) và 1717 Made in AU (`1717AU`), nên các đơn này không được gợi ý. File chưa có phí mặt thứ 2 (design_back) nên chưa tính. Đơn có dòng cột A không phải DTG/DTF cũng bỏ qua.
+- Đơn nào được tích sẽ đổi kiểu in, ghi lại vào cột A rồi gửi với `printing_method` mới. Khi Merchize đổi giá hoặc có thêm sản phẩm: gửi file "SKU information" mới để cập nhật `merchize-gia.json`.
+
+## Đơn Etsy bị tách thành nhiều đơn Merchize (Worker)
+
+Merchize có thể tách 1 đơn Etsy thành nhiều đơn với mã Etsy + 1 chữ cái (`4238855261a`, `4238855261b`...). Quy tắc khớp mã đơn trên Sheet với Merchize:
+- **Khớp chính xác từng ký tự trước.** Có đơn Merchize trùng đúng mã (vd `4238855261`) thì chỉ dùng đơn đó, không xét các đơn có thêm chữ cái.
+- **Đơn khớp chính xác mà đã bị huỷ** (Merchize hiện "Canceled fulfillment", đã được thay bằng đơn mã + chữ cái, vd `4240248424` huỷ và `4240248424a` thay thế) coi như không có: Worker bỏ qua đơn huỷ khi khớp mã, tracking và cost, rồi dùng các đơn mã + chữ cái đang hoạt động. AD đang giữ mã RX của đơn huỷ sẽ được đổi sang mã của đơn thay thế. Nhận biết đơn huỷ bằng trường trạng thái có chữ cancel trong dữ liệu Merchize; mở `/debug?key=<key>&ma=<mã đơn>` để xem `daHuy`, `trangThaiCuaDon` và `donMaCongChuCai`.
+- **Chỉ khi không có đơn khớp chính xác** mới tìm các đơn Merchize có mã = mã Sheet + 1 chữ cái. Mã nào đã là một đơn riêng trên Sheet (vd Sheet có cả `4238855261` và `4238855261a`) thì không bị gộp vào đơn gốc.
+- **Cột AD là gốc:** AD được điền/cập nhật theo logic khớp mã ở trên, rồi tracking được tra theo các mã RX trong AD.
+- Với đơn tách: AD ghi các mã RX cách nhau `, `; AE ghi tracking của các đơn con (cách nhau `, `); AF ghi hãng vận chuyển; Y ghi tổng cost các đơn con. Đơn con nào có tracking sau thì lần chạy sau tự bổ sung (đơn tách được tra lại trong 10 ngày).
+- Dữ liệu lấy từ 100 đơn mới nhất của store (đã dùng sẵn cho ma RX và cost), webhook vẫn chỉ khớp chính xác mã đơn.
+
+## Đơn ngoài US chỉ đi Merchize (v1.77)
+
+Từ v1.77 đơn có nước nhận ngoài US không còn đi ZooTop: bấm "3. Gửi đơn" (kể cả Bước 1 và Bước 2) các đơn này đều gửi thẳng lên Merchize, không tra bảng SKU quốc tế ZooTop. Đơn ngoài US mà AC ghi `#ZooTop`, hoặc cột AB điền SKU của ZooTop, sẽ báo lỗi `đơn ngoài US chỉ đi Merchize` (đổi sang `#Merchize` hoặc xóa chỉ định). Đơn US không đổi. Đơn ngoài US mặc định in DTG nên không có gợi ý đổi kiểu in. (Các mục về bảng SKU ngoài US của ZooTop ở phần dưới chỉ còn là lịch sử.)
+
+## Bảng SKU ngoài US mới + gợi ý kiểu in (v1.63)
+
+- **Đơn ZooTop ngoài US** chỉ tra [bảng SKU quốc tế](https://docs.google.com/spreadsheets/d/1mCPCCleDu4GuYZhmWr_-BAPdkUiuhvo2rqKYk9hELtI/edit?gid=1986553200) (tab gid 1986553200, Made In US), không dùng các tab SKU thường nữa. Mẫu có sẵn: Gildan 5000 (`G5000`), Comfort 1717 (`C1717`), sweatshirt Gildan 18000, hoodie Gildan 18500, size S đến 3XL. Cột B: `<mã>-DTG` là DTG, `<mã>-DTF` hoặc `<mã>` (không hậu tố) là DTF. Mẫu/size khác (Bella, Youth, XS, 4XL, 5XL...) báo lỗi.
+- **Gợi ý kiểu in** khi bấm "3. Gửi đơn" / Bước 2, cho mọi đơn ZooTop tự tra SKU (đơn có SKU điền tay ở AB thì bỏ qua): so chi phí cả đơn theo [bảng giá](https://docs.google.com/spreadsheets/d/1rEn1FYVfS9RW8Of8mL-262vQj6GDehYPhfJD2wRSBD0/edit?gid=445207736) (ship by sellers): sản phẩm đầu dùng cột tổng, sản phẩm tiếp theo (và mỗi cái thêm khi số lượng > 1) dùng base + ship thêm, mỗi sản phẩm có design_back cộng phí mặt thứ 2. Gợi ý kiểu in rẻ hơn (từ v1.71 không còn ngưỡng 0.5$, cả 2 chiều). Dùng dòng Promotion cho Gildan 5000 và Comfort 1717. Chỉ gợi ý kiểu mà SKU và giá đều có.
+- Hộp thoại liệt kê đơn gợi ý đổi (mặc định không đổi), mỗi đơn kèm ảnh mockup (cột D) thu nhỏ, bấm vào ảnh để xem lớn (v1.64). Thông báo sau khi gửi liệt kê mã các đơn gửi thành công (Merchize và ZooTop). Đơn nào được tích sẽ đổi kiểu in, ghi lại vào cột A của sheet rồi tra SKU theo kiểu mới. Không đọc được bảng giá thì giữ nguyên kiểu in.
+
+## Mockup front và back cho đơn ZooTop (v1.70)
+
+Đơn ZooTop: dòng có link design_front (cột F) thì điền mockup_front (cột W của sheet ZooTop); dòng có link design_back (cột G) thì điền mockup_back (cột X). Dòng có cả front và back thì điền cả W và X. Ảnh dùng là mockup ở cột D của sheet đơn (sheet đơn chỉ có 1 cột mockup nên W và X cùng ảnh). Dòng chỉ có design_back thì chỉ điền X.
+
+## Đơn nhiều dòng đã có dòng được gửi (v1.65)
+
+Đơn nào đã có ít nhất một dòng có trạng thái ở AC (đã gửi/đánh dấu) thì các dòng còn lại (AC trống) của đơn đó được bỏ qua, không còn ghi `Lỗi: đơn này đã có dòng được gửi/đánh dấu trước đó` và không bị đưa vào danh sách đơn lỗi của Bước 2. Thông báo chỉ ghi chú "Bỏ qua N đơn đã có dòng được gửi/đánh dấu trước đó (không báo lỗi): <mã đơn>".
+
+## Gửi đơn 2 bước (v1.58)
+
+- **3. Gửi đơn - Bước 1:** đơn chưa chỉ định gì được coi như `#ZooTop` (chỉ khi tab đã gắn sheet ZooTop; tab không có ZooTop thì chạy như cũ). Đơn có `#Merchize` hoặc SKU tự điền vẫn đi đúng nhà cung cấp đã chỉ định. Đơn lỗi (thiếu SKU ZooTop, thiếu link design, Merchize/ZooTop từ chối...) được ghi `Lỗi: ...` ở AC và lưu lại danh sách theo từng tab.
+- Khi báo "không có đơn nào chờ gửi", script nhắc thêm rằng chỉ quét 200 dòng cuối có mã đơn và cho biết đang đọc từ dòng nào đến dòng nào (v1.60).
+- **4. Bước 2: gửi lại đơn lỗi** (chỉ hiện sau khi Bước 1 lưu đơn lỗi, nằm cạnh nút 3; nút đang chạy có viền và vệt sáng chạy ngang như Auto Tracking)**:** sau khi sửa xong các đơn lỗi, bấm nút này. Chỉ các đơn đã lưu ở Bước 1 được xét lại, dòng đang ghi `Lỗi: ...` được coi như đã sửa, ưu tiên ZooTop rồi mới đến Merchize. Đơn nào vẫn lỗi thì bỏ qua, báo rõ lỗi gì và xóa danh sách chờ.
+
+## Quy tắc tra SKU
+
+| Title (viết kiểu nào cũng được) | Mã Merchize |
+|---|---|
+| Bella Adult | 3001US |
+| Bella Youth | 301YUS |
+| Comfort Adult | 1717US |
+| Comfort Youth | 9018US |
+| Toddler | 3321US |
+| Sweatshirt Adult | 1800US |
+| Hoodie Adult | 1850US |
+
+SKU = mã sản phẩm + màu (cột I) + size (cột J) tra trong catalog. Màu ghép `A/B` (vd
+`Pepper/Dark Heather`) sẽ thử từng mảnh, chỉ nhận khi đúng 1 mảnh khớp. `XXL` được hiểu là `2XL`.
+Tên màu/size trên Sheet phải đúng tên trong catalog Merchize (quy đổi làm ở bước xuất đơn từ Etsy).
+Mã màu/size của Merchize khác nhau theo từng sản phẩm nên không tự sinh SKU mà luôn tra catalog.
+
+## Dữ liệu gửi lên
+
+- `order_id` = orderNumber, `identifier` = cột Account (trống thì dùng tên tab).
+- `shipping_info` từ cột N-V; country "United States" tự đổi thành `US`.
+- Mỗi dòng là 1 item: `image` = mockUpFront (D), `design_front`/`design_back` = link ở F/G (chỉ
+  nhận ô bắt đầu bằng `http`), `printing_method` = cột A (DTG/DTF), `quantity` = cột K.
+- Không gửi nếu thiếu: tên/địa chỉ/city/postalCode, quốc gia không nhận ra, thiếu mockUp, thiếu
+  cả 2 link design, hoặc không tra được SKU.
+
+## Tracking + cost thật
+
+Không có nút riêng trên Sheet: **Worker** tự tra tracking, mã RX và cost thật qua API 30 phút/lần
+(và khi mở `/run`), xem phần Worker bên dưới. Cost từ API = tổng `fulfillment_cost` × số lượng −
+giảm giá + `shipping_cost`, cộng 3.5$ thuế nhập khẩu nếu nước nhận thuộc danh sách châu Âu (đã đối
+chiếu: đơn 4181224261 API 37.58 + 3.5 = 41.08 đúng cost thật), chỉ điền khi ô Y đang trống.
+
+# Merchize Webhook - Cloudflare Worker (tự ghi vào Google Sheet)
+
+Chạy 24/7, **không cần mở Sheet**:
+
+- **Webhook (real time):** Merchize gửi thông báo → Worker gửi Telegram (lỗi địa chỉ, lỗi import,
+  ticket) và **ghi ngay vào Google Sheet** trong vài giây.
+- **Lịch 30 phút/lần:** chạy lại thông báo chưa ghi được (đơn chưa có trong Sheet, lỗi tạm thời), và
+  tra API tracking cho đơn 10 ngày gần nhất còn thiếu tracking để bù thông báo bị sót.
+
+- File code: [`merchize-webhook-worker.js`](merchize-webhook-worker.js)
+- Đơn chưa có mã RX (AD trống): mỗi store 1 request `search/v3` lấy 100 đơn mới nhất, ghi mã RX vào AD rồi
+  tra tracking theo lô 50 đơn/request; chỉ đơn không có trong 100 đơn đó mới tra từng đơn.
+- Tối ưu mỗi lần chạy: tra tracking song song 6 đơn/lần; đơn cũ tra trước; bỏ qua đơn fulfill
+  hôm nay (chưa thể có tracking); hạn mức request tính trước nên không bao giờ vượt 50. Muốn cập nhật nhanh hơn: đặt lịch
+  `*/15 * * * *` (15 phút/lần, Telegram 96 tin/ngày).
+- Miễn phí trên gói Free của Cloudflare. Giới hạn: tối đa 50 request ra ngoài mỗi lần chạy, nên
+  mỗi giờ tra khoảng 40 đơn chưa có mã RX (đơn đã có mã RX tra gộp 50 đơn/1 request), lần sau tra
+  tiếp các đơn còn lại.
+
+## Ghi vào Sheet
+
+Tìm dòng trong các tab khai báo ở biến `STORES` theo mã đơn Etsy (cột C) và Account (cột B, nếu
+thông báo có gửi). Ticket tìm theo mã RX ở cột AD.
+
+| Nguồn | Ghi vào |
+|---|---|
+| Order invalid address | AC = `Lỗi địa chỉ: <loại lỗi> - <chi tiết>` |
+| Order importer error | AC = `Lỗi import: <lỗi>` |
+| Order changed tracking / API tracking | AE = tracking, AF = hãng vận chuyển (AC giữ nguyên) |
+| Order payment fulfillment cost | Y (dòng đầu của đơn) = cost thật |
+| API tracking | Y (chỉ khi ô Y trống) = giá sản phẩm + phí ship (+3.5$ thuế nếu gửi đi châu Âu) |
+| Order issue updated | AG = `<trạng thái> [vấn đề]: <tin nhắn mới nhất>` |
+| Lịch: đơn "Request update" trên Merchize | AC = `Cần xử lý: <note>` (vd màu không ship Worldwide), AD = mã RX; Telegram báo 1 lần mỗi yêu cầu |
+| Mọi nguồn có mã Merchize | AD = mã `RX-...` thật |
+
+Khớp đơn theo đúng mã đơn Etsy trong cột C (đơn gửi lại có hậu tố như `4181764944a` thì cột C
+cũng phải ghi `4181764944a`). API tracking không trả về tên khách hàng nên không đối chiếu theo
+tên. **Mã đơn Merchize (AD), Tracking (AE), Hãng vận chuyển (AF), Ticket (AG) chỉ ghi ở dòng đầu**
+của đơn nhiều dòng (dòng sau nếu còn giá trị cũ sẽ bị xoá); AC ghi cho mọi dòng của đơn.
+Cost Merchize ưu tiên **`ffm_cost.total`** của đơn (API search/v3, 1 request/store lấy 100 đơn mới nhất): đây là tổng
+Merchize trừ thật, gồm cả phụ phí như `usps_peak_surcharge`. Đơn trong 10 ngày có số này thì ô Y được ghi đè khi khác
+(cả đơn đã có tracking). Đơn không có trong 100 đơn đó thì dùng cách cũ: cost từ API: ô Y trống thì điền. Đơn Merchize trong 10 ngày đã có tracking vẫn được tra lại theo lô (50 đơn/request)
+để bắt cost Merchize cập nhật sau: Worker nhớ cost API lần trước của từng đơn (KV `apicost:<tab>`) và chỉ ghi đè ô Y
+khi cost API thay đổi, nên số thực trừ từ webhook hoặc số sửa tay được giữ nếu Merchize không đổi gì.
+
+**Chỉ đơn có tag `api`:** Worker chỉ xét đơn Request update có tag `api` trên Merchize, đơn CSV (tag `csv_merchize`) bị bỏ qua.
+
+**Đơn cần xử lý (Request update, chỉ đơn tạo trong 10 ngày gần nhất):** mỗi lần chạy, với từng store Worker gọi
+`GET <baseUrl>/order/orders/statistic-issues` (API nội bộ trang Orders). Có đơn `issue_request_update`
+thì lấy danh sách qua `search/v3?order_issue_type=issue_request_update`, yêu cầu mới thì lấy nội
+dung qua `/order/orders/<id>/require-attention`, ghi AC và nhắn Telegram `🛑 Đơn cần xử lý trên
+Merchize` (mỗi yêu cầu 1 lần). Tin tóm tắt mỗi lần chạy có dòng số đơn đang cần xử lý.
+
+**Báo đã xử lý qua bot Telegram:** cài 1 lần bằng cách mở
+`https://merchize-webhook.<subdomain>.workers.dev/telegram-setup?key=<SECRET_KEY>` (thấy
+`"ok":true` là xong). Sau đó trong nhóm/chat Telegram (đúng `TELEGRAM_CHAT_ID`):
+
+- Trả lời (reply) tin `🛑 Đơn cần xử lý` bằng `xong`, hoặc
+- Gõ `/xong <mã đơn>` (nhiều mã cách nhau dấu cách), `/help` để xem hướng dẫn.
+
+Bot trả lời `✅`, ghi AC = `Đã xử lý request` và không liệt kê yêu cầu đó nữa. Nếu Merchize mở
+yêu cầu mới cho cùng đơn thì vẫn báo lại. Trong nhóm, bot cần tắt Group Privacy (BotFather >
+/setprivacy > Disable) hoặc dùng lệnh `/xong`, vì mặc định bot chỉ nhận lệnh và tin reply.
+
+Ghi Sheet thất bại (sai quyền, sai khoá...) thì thông báo được giữ lại để lịch chạy lại, và
+Telegram báo lỗi (tối đa 1 tin/giờ).
+
+Sau **mỗi lần** lịch chạy (kể cả khi không có gì mới), Telegram gửi 1 tin tóm tắt, vd:
+
+```
+🔄 Cập nhật tự động lúc 12:30
+Tracking mới: 1 đơn (4179216794)
+Cost thật: 2 đơn (4179216794, 4181224261)
+Đã tra 2 đơn, còn 5 đơn thiếu tracking. Lần chạy tiếp theo: 13:00
+```
+
+Không có gì mới thì tin ghi `Không có giá trị mới để điền.` kèm số đơn đã tra / còn thiếu.
+
+Tin không còn dòng số dư từng store (đã bỏ từ v1.58, Worker cũng không gọi API số dư nữa nên mỗi lần chạy
+tiết kiệm được 1 lượt gọi cho mỗi store).
+
+**Chạy ngay không cần đợi lịch:** mở `https://merchize-webhook.<subdomain>.workers.dev/run?key=<SECRET_KEY>`
+(`<SECRET_KEY>` là 1 key bất kỳ trong `SECRET_KEYS`). Trang trả về số đơn đã tra / có tracking mới /
+cost mới, hoặc nội dung lỗi.
+
+Giờ theo giờ Việt Nam. Lịch `*/30 * * * *` chạy vào phút 00 và 30 mỗi giờ; lịch `0 */2 * * *` chạy 2 tiếng/lần
+(giờ UTC chẵn = giờ lẻ Việt Nam: 01:00, 03:00, ...). Gõ `/update` trên Telegram để chạy ngay. Lịch sử các lần chạy
+xem ở Worker → **Observability** (hoặc **Logs**) trên Cloudflare.
+
+## Bước 1: Tạo bot Telegram
+
+1. Trong Telegram, nhắn cho **@BotFather** → gõ `/newbot` → đặt tên → nhận **Bot token**.
+2. Mở bot vừa tạo, bấm **Start** và gửi 1 tin nhắn bất kỳ.
+3. Mở `https://api.telegram.org/bot<BOT_TOKEN>/getUpdates`, tìm `"chat":{"id":...` → **Chat ID**.
+
+## Bước 2: Tạo Service Account Google (để Worker ghi vào Sheet)
+
+1. Vào https://console.cloud.google.com (đăng nhập tài khoản Google nào cũng được) → chọn
+   project có sẵn hoặc **New Project**.
+2. Ô tìm kiếm trên cùng gõ **Google Sheets API** → **Enable**.
+3. Menu **IAM & Admin** → **Service Accounts** → **Create service account** → đặt tên
+   `merchize-worker` → **Create and continue** → **Done** (bỏ qua phần cấp quyền).
+4. Bấm vào service account vừa tạo → tab **Keys** → **Add key** → **Create new key** → **JSON**
+   → tải về file `.json`. Giữ bí mật file này.
+5. Copy email của service account (dạng `merchize-worker@<project>.iam.gserviceaccount.com`).
+6. Mở Google Sheet → **Share** → dán email đó → quyền **Editor** → bỏ tick "Notify" → **Share**.
+   Nếu Sheet có vùng bảo vệ (**Data** → **Protect sheets and ranges**), mở từng vùng →
+   **Change permissions** → **Custom** → thêm email service account, nếu không Worker sẽ bỏ qua
+   các ô bị khoá và báo Telegram.
+7. Lấy **SPREADSHEET_ID** từ link Sheet: `https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit`.
+
+## Bước 3: Tạo Worker và KV trên Cloudflare
+
+1. **Compute** → **Workers & Pages** → **Create application** → **Start with Hello World!** →
+   tên `merchize-webhook` → **Deploy**.
+2. **Edit code** → xoá hết → dán toàn bộ [`merchize-webhook-worker.js`](merchize-webhook-worker.js)
+   → **Deploy**.
+3. **Storage & databases** → **Workers KV** → **Create** → tên `merchize-events`.
+4. Worker → tab **Bindings** → **Add binding** → **KV namespace** → Variable name `EVENTS`,
+   namespace `merchize-events`.
+
+## Bước 4: Khai báo biến bí mật
+
+Worker → **Settings** → **Variables and Secrets** → **Add**, Type **Secret**:
+
+| Tên biến | Giá trị |
+|---|---|
+| `SECRET_KEYS` | Secret key webhook của các store, cách nhau dấu phẩy |
+| `TELEGRAM_BOT_TOKEN` | Bot token ở bước 1 |
+| `TELEGRAM_CHAT_ID` | Chat ID ở bước 1 |
+| `GOOGLE_SERVICE_ACCOUNT` | Mở file `.json` ở bước 2 bằng Notepad, copy **toàn bộ** nội dung dán vào |
+| `SPREADSHEET_ID` | ID của Google Sheet ở bước 2 |
+| `STORES` | Danh sách tab account và store Merchize tương ứng, dạng JSON (xem dưới) |
+
+Mẫu `STORES` (tên tab phải **đúng từng ký tự**, kể cả khoảng trắng; Base URL và Access Token lấy
+giống lúc cài trong userscript):
+
+```json
+{
+  "ETSY_ US 04 (PAKISTAN 01)": { "baseUrl": "https://bo-group-1-2.merchize.com/zoi24ff/bo-api", "token": "ACCESS_TOKEN_STORE_1" },
+  "ETSY_ INDIA 02": { "baseUrl": "https://bo-group-1-2.merchize.com/yum7lr1/bo-api", "token": "ACCESS_TOKEN_STORE_2" }
+}
+```
+
+**Tab nằm ở file Google Sheet khác** (vd 1 store quản lý ở file riêng): thêm `spreadsheetId` (ID
+file đó) và `sheet` (tên tab thật trong file, bỏ qua nếu trùng tên mục) vào mục của store đó:
+
+```json
+"Store Rieng": { "baseUrl": "https://bo-group-1-2.merchize.com/<store>/bo-api", "token": "TOKEN", "spreadsheetId": "ID_FILE_KHAC", "sheet": "Tên tab trong file" }
+```
+
+File đó phải **Share cho email service account (Editor)**. Tab phải có cùng bố cục cột với tab
+account hiện tại (C orderNumber ... W Date Fulfill, Y Base Cost, AB-AG). Mỗi file tốn thêm 1 request
+đọc mỗi lần chạy.
+
+Biến `READ_KEY` của bản cũ không còn dùng, có thể xoá.
+
+## Bước 5: Bật lịch chạy
+
+Worker → **Settings** → **Trigger Events** (hoặc **Triggers**) → **Add** → **Cron Triggers** →
+nhập `0 */2 * * *` (2 tiếng/lần), `0 * * * *` (mỗi giờ) hoặc `*/30 * * * *` (30 phút/lần) → **Add**. Mỗi lần chạy
+tiếp nối danh sách đơn của lần trước nên đặt lịch nào cũng tra lần lượt hết.
+
+## Bước 6: Cài webhook trên từng store Merchize
+
+Merchize → **Settings** → **Webhook** → **Add webhook**: Endpoint = URL Worker, Events: **Order
+invalid address**, **Order importer error**, **Order changed tracking**, **Order payment
+fulfillment cost**, **Order issue updated**. Thử bằng **More action** → **Webhook simulator**
+(tin Telegram có chữ `[TEST]`).
+
 # Etsy Deposit Tracker
 
 Userscript cho trang sao kê `https://www.etsy.com/your/account/payments/monthly-statement*`.
@@ -2382,3 +3317,149 @@ Không còn phương án dự phòng, nên khi có vấn đề script báo thẳ
 - Không tìm thấy shop id hoặc API lỗi: hiện "Lỗi: ..." và dừng.
 - Số dòng tải được ít hơn tổng Etsy báo: vẫn hiện kết quả, kèm "CẢNH BÁO: kết quả có thể thiếu"
   và tháng bị thiếu.
+
+# Dashboard tiền Etsy (Google Apps Script)
+
+Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
+
+| Khoản | Lấy từ |
+|---|---|
+| Earnings (tiền nhận ước tính) | Cột X của các tab account |
+| Base Cost (tiền fulfill) | Cột Y của các tab account |
+| Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
+
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v2.0.1) + [`etsy-money-dashboard-ui.html`](etsy-money-dashboard-ui.html) (giao diện)
+- Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
+  nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
+
+## Cài đặt
+
+1. Mở file Sheet ff → **Extensions → Apps Script** → xoá code mẫu, dán toàn bộ `etsy-money-dashboard.gs` → **Lưu**.
+2. Tải lại Sheet, menu **Dashboard tiền** hiện trên thanh menu → **Làm mới tất cả**. Lần đầu Google hỏi quyền
+   (đọc Sheet, đọc Gmail) → cho phép.
+3. Script tự tạo các tab:
+   - `Cài đặt Dashboard`: câu tìm kiếm Gmail, ngày bắt đầu đọc email, danh sách tab đơn (tự dò các tab có mã đơn ở cột C).
+     Tab ở file khác thì điền **File ID**. Cột **Từ khoá nhận diện Funds**: email nhận tiền hoặc tên shop có trong email,
+     cách nhau dấu phẩy, để biết khoản Funds thuộc account nào.
+   - `Funds`: mỗi email 1 dòng (Ngày, Account, Số tiền, Bỏ qua, Tiêu đề, Người nhận, Message ID). Có thể gõ tay thêm dòng.
+     Dòng sai thì ghi `x` vào cột **Bỏ qua**, không xoá dòng (xoá thì lần sau email đó được ghi lại).
+   - `Dashboard`: chọn **Năm** và **Account** ở ô vàng, số liệu đổi ngay. Có thẻ tổng, bảng theo tháng, bảng theo account
+     (kèm số đơn thiếu Earnings / Base Cost, tô đỏ) và 2 biểu đồ.
+   - `_DuLieuDashboard` (ẩn): số liệu đã gộp theo tháng + account, Dashboard tính từ tab này.
+4. **Bật tự làm mới mỗi giờ** trong menu nếu muốn tự cập nhật (đọc cả Gmail).
+
+## Câu tìm kiếm Gmail
+
+Mặc định: `(from:etsy.com OR from:payoneer.com) (deposit OR funds OR "payment received" OR "sent you")`.
+Nên dán thử câu này vào ô tìm kiếm Gmail: chỉ nên ra email báo tiền về, nếu lẫn email khác thì sửa câu ở ô B3 tab
+`Cài đặt Dashboard` (vd thêm `subject:"..."` theo đúng tiêu đề email báo tiền). Số tiền lấy từ số đứng sau các từ
+deposit / funds / received / sent / payment... (dạng `$1,234.56`, `USD 12.30`, `12.30 USD`). Email không có số tiền
+thì bỏ qua và báo số lượng sau khi làm mới. Mỗi lần chỉ đọc lại từ 3 ngày trước lần quét gần nhất.
+
+## Công thức
+
+- Lãi ước tính = Earnings - Base Cost
+- Lãi thực = Funds - Base Cost (Funds về chậm hơn đơn nên so theo tháng chỉ mang tính tương đối)
+- Funds - Earnings: chênh lệch giữa tiền thực nhận và tiền ước tính
+
+## Lỗi thiếu quyền Gmail (v1.1)
+
+Báo `Specified permissions are not sufficient ... https://mail.google.com/`: lúc cấp quyền đã bỏ tích ô Gmail (màn hình cấp
+quyền của Google cho chọn từng quyền). Từ v1.1, bấm **Làm mới tất cả** sẽ tự hỏi lại quyền Gmail. Nếu không hiện hộp hỏi:
+Extensions → Apps Script → chọn hàm `capQuyenGmail` → **Chạy** → tích ô Gmail (hoặc **Chọn tất cả**) → Tiếp tục, rồi làm mới lại.
+Nếu project có file `appsscript.json` khai báo `oauthScopes` thì phải thêm `https://mail.google.com/` vào danh sách đó.
+
+## Project có `appsscript.json` khai báo quyền (v1.2)
+
+Project Apps Script dùng chung với script khác có file `appsscript.json` liệt kê sẵn `oauthScopes` thì Google chỉ cấp đúng
+các quyền trong danh sách đó, nên báo `Specified permissions are not sufficient` hoặc `Phạm vi không hợp lệ`. Cách sửa:
+mở `appsscript.json`, thêm `"https://www.googleapis.com/auth/gmail.readonly"` vào mảng `oauthScopes` (chỉ quyền đọc Gmail),
+Lưu, chọn hàm `capQuyenGmail` → **Chạy** → cho phép. Từ v1.2 script dùng quyền `gmail.readonly` thay vì `mail.google.com`
+và không còn báo lỗi `requireScopes` khi manifest chưa có quyền này.
+
+## Funds bằng VND, tự nhận shop (v1.3)
+
+- Email Etsy báo tiền có dạng `Your funds of ₫9,608,870 VND are on the way!` (từ `support@etsy.com`). Câu tìm kiếm mặc định
+  đổi thành `from:support@etsy.com subject:(funds "on the way")`. Gmail tìm cụm trong ngoặc kép phải liền nhau, nên câu
+  `"Your funds of VND are on the way!"` không khớp (ở giữa còn số tiền).
+- Đọc được số tiền VND (`₫9,608,870 VND`, `9.608.870 VND`). Tab `Funds` thêm cột H Số tiền gốc, I Tiền tệ, J Tỉ giá;
+  cột C (USD) = H / J. Tỉ giá lấy từ ô B5 tab `Cài đặt Dashboard` (mặc định `GOOGLEFINANCE("CURRENCY:USDVND")`, tỉ giá
+  hiện tại, gõ số cố định cũng được). Sửa cột J của từng dòng nếu muốn đúng tỉ giá ngày nhận.
+- Tự nhận account theo dòng `Shop OlavenStore` trong email (tab có tên chứa `OlavenStore`), không cần điền từ khoá.
+- Đổi câu tìm kiếm hoặc ngày bắt đầu thì lần làm mới sau quét lại Gmail từ đầu.
+
+## Không tìm thấy email Funds (v1.4)
+
+Script chỉ đọc được Gmail của **tài khoản Google đang mở Sheet** (người bấm menu / chủ trigger). Email báo tiền của shop
+gửi về Gmail khác (vd mỗi shop 1 Gmail) thì ở Gmail của shop: **Cài đặt → Chuyển tiếp và POP/IMAP → Thêm địa chỉ chuyển
+tiếp** (địa chỉ Gmail đang mở Sheet, xác nhận mã), rồi tạo **bộ lọc** `from:support@etsy.com subject:(funds "on the way")`
+→ **Chuyển tiếp tới** địa chỉ đó. Email cũ thì chọn và bấm Chuyển tiếp tay. Email chuyển tiếp tay có tiêu đề `Fwd: ...` và
+người gửi là Gmail của shop, nên câu tìm kiếm khi đó bỏ `from:support@etsy.com` (vd `subject:(funds "on the way")`).
+Từ v1.4, khi không tìm thấy email nào, thông báo in ra câu tìm kiếm đã dùng và tài khoản Gmail đang đọc.
+
+## Chỉ lấy được vài khoản Funds gần nhất (v1.5)
+
+- Nguyên nhân: mốc "lần quét gần nhất" lưu chung cho cả file. Lần chạy bằng tài khoản Google không có email đã đặt mốc,
+  nên khi đổi sang đúng tài khoản thì chỉ đọc 3 ngày gần nhất. Từ v1.5 mốc lưu **riêng theo từng tài khoản Google** (và
+  theo câu tìm kiếm + ngày bắt đầu), thêm menu **Quét lại Gmail từ đầu** để đọc lại mọi email từ ngày ở ô B4.
+- Câu tìm kiếm mặc định đổi thành `subject:(funds "on the way")` (bỏ `from:support@etsy.com`) để lấy cả email chuyển tiếp
+  `FW: Your funds of ...`. Email FW trùng khoản đã có (cùng account, tiền tệ, số tiền, cách nhau tối đa 3 ngày) tự bỏ qua.
+- Account lấy theo dòng `Your funds for your shop <Tên shop>`. Shop không có tab đơn thì Account là chính tên shop
+  (vd `YourNicknameshop`), không còn ghi `Chưa rõ`.
+
+## Chỉ thống kê đơn có đủ Earnings và Base Cost (v1.6)
+
+Số đơn, Earnings, Base Cost (và các cột Lãi tính từ đó) chỉ tính những đơn có **cả** ô X (Earnings) và ô Y (Base Cost).
+Đơn thiếu 1 trong 2 không cộng vào, chỉ đếm ở 2 cột **Đơn thiếu Earnings** / **Đơn thiếu Base Cost** của bảng theo account.
+Funds không đổi (vẫn tính mọi khoản).
+
+## Tiền tệ theo email Funds + thống kê nhà cung cấp fulfill (v1.7)
+
+- **Tiền tệ theo account:** mỗi account dùng loại tiền của email Funds (vd OlavenStore nhận VND, NewdesignPuertoRico nhận USD).
+  Funds hiện đúng số tiền trong email; Earnings, Base Cost (USD) quy ra VND theo tỉ giá ô B5 tab `Cài đặt Dashboard`.
+  Muốn ép loại tiền thì điền `USD`/`VND` ở cột E (Tiền tệ hiển thị) của tab `Cài đặt Dashboard`.
+- Dashboard thêm ô **Đơn vị tiền** (I4): `Theo account` (mặc định: theo account đang chọn, chọn Tất cả thì USD), `USD`, `VND`.
+  Ô J4 hiện đơn vị đang dùng, tiêu đề cột ghi kèm đơn vị. Bảng theo account: mỗi dòng theo tiền tệ của account đó
+  (có cột Tiền tệ, bỏ dòng Tổng vì khác loại tiền).
+- **Thống kê nhà cung cấp fulfill** theo cột AC của đơn: ZooTop, Merchize (gồm cả các dòng Worker ghi `Lỗi địa chỉ`,
+  `Cần xử lý`, `Đã xử lý request`), Teb, Cũ, Khác, trống = Chưa rõ. Bảng **Theo nhà cung cấp** (lọc theo Năm, Account):
+  Đơn, % số đơn, Earnings, Base Cost, Lãi ước tính, **Lãi TB / đơn**, **Base Cost TB / đơn**, **Biên lãi** (Lãi / Earnings),
+  kèm biểu đồ tròn số đơn và biểu đồ cột lãi / base cost trung bình mỗi đơn.
+- Thẻ tổng thêm **Lãi TB / đơn** và **Biên lãi ước tính**.
+
+## Tỉ giá Etsy và tỉ giá riêng từng nhà cung cấp (v1.8)
+
+Tab `Cài đặt Dashboard`:
+
+- **Ô B5 - Tỉ giá Etsy** (1 USD = ? VND): dùng cho **Earnings** và **Funds** (Funds USD ↔ VND). Mặc định là tỉ giá Google
+  Finance, gõ đè số tỉ giá Etsy áp dụng.
+- **Cột G:H - Tỉ giá nhà cung cấp**: dùng cho **Base Cost** của đơn fulfill ở nhà cung cấp đó. Script tự thêm tên nhà cung cấp
+  (ZooTop, Merchize, ...) khi gặp lần đầu, bạn chỉ điền tỉ giá. Để trống thì dùng tỉ giá Etsy.
+- Tab `Funds`: cột J đổi thành **Tỉ giá riêng (trống = tỉ giá Etsy)**. Các tỉ giá Google Finance do bản cũ tự điền vào cột J
+  được xoá 1 lần khi cập nhật, cột C tính lại theo tỉ giá Etsy. Muốn 1 khoản dùng tỉ giá khác thì điền vào cột J của dòng đó.
+- `_DuLieuDashboard` thêm cột K Earnings VND, L Base Cost VND (đã quy đổi sẵn theo tỉ giá trên).
+
+## Ẩn tháng bằng 0 (v1.9)
+
+Bảng **Theo tháng** chỉ hiện tháng có số liệu với Account đang chọn (có đơn đủ Earnings + Base Cost hoặc có Funds).
+Tháng chỉ có số liệu ở account khác, hoặc chỉ có đơn thiếu số liệu, không hiện nữa (kể cả dòng "Chưa có ngày").
+
+## Giao diện Dashboard mới (v2.0)
+
+Menu **Dashboard tiền → Mở giao diện Dashboard** mở cửa sổ giao diện tối (dark), cùng số liệu với tab `Dashboard`:
+
+- Đầu trang: 3 tab **Tổng quan / Theo tháng / Nhà cung cấp & Account**, nút **i** (cách tính), **Làm mới số liệu**
+  (đọc lại tab đơn + Gmail, giống menu Làm mới tất cả), **Đặt lại** (bộ lọc về mặc định).
+- Bộ lọc **Năm, Account, Đơn vị tiền** (giống tab Dashboard, ban đầu lấy theo ô B4/E4/I4 của tab Dashboard).
+- Tổng quan: 5 thẻ Earnings, Base Cost, Lãi ước tính, Số đơn, Funds (kèm Earnings TB / đơn, Base Cost / Earnings,
+  Biên lãi, Lãi TB / đơn, Lãi thực); biểu đồ xu hướng theo tháng (cột Earnings, đổi được sang Funds / Lãi / Base Cost, đường
+  biên lãi); **Cấu trúc lợi nhuận** (Earnings → trừ Base Cost → Lãi ước tính → chênh lệch Funds → Lãi thực); biểu đồ theo
+  account và theo nhà cung cấp (đường biên lãi so với biên lãi chung).
+- Theo tháng: bảng đủ cột kèm dòng Tổng. Nhà cung cấp & Account: 2 bảng như tab Dashboard (account tô đỏ đơn thiếu số liệu).
+
+Cài đặt (1 lần): trong Apps Script bấm **+ → HTML**, đặt tên đúng `DashboardUI`, xoá nội dung mẫu, dán toàn bộ
+`etsy-money-dashboard-ui.html` → Lưu. Biểu đồ dùng Chart.js tải từ cdnjs nên máy cần có mạng.
+
+Lỗi `Các quyền được chỉ định không đủ để gọi Ui.showModalDialog ... script.container.ui` (v2.0.1): project có
+`appsscript.json` tự khai báo `oauthScopes`, cần thêm `"https://www.googleapis.com/auth/script.container.ui"` vào danh sách đó,
+Lưu, mở lại giao diện và cho phép. Từ v2.0.1 menu tự báo hướng dẫn này thay vì hiện lỗi.

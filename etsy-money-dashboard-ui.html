@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard tiền Etsy</title>
+<!-- Giao diện Dashboard tiền Etsy. Trong Apps Script: tạo file HTML tên "DashboardUI", dán toàn bộ file này. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --nen: #0a1020;
+    --the: #111a2e;
+    --the-2: #16213a;
+    --vien: #22304f;
+    --chu: #e8eefc;
+    --chu-phu: #8f9bb8;
+    --xanh: #4f8cff;
+    --xanh-dam: #2f5fd0;
+    --ngoc: #2ee6d6;
+    --do: #ff6b6b;
+    --cam: #ffb454;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--nen); color: var(--chu);
+    font-family: "Segoe UI", Roboto, system-ui, -apple-system, sans-serif; font-size: 13px; }
+  button, select { font: inherit; }
+  .trang { padding: 14px 18px 18px; min-width: 1100px; }
+
+  /* Đầu trang */
+  header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; }
+  h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: .2px; }
+  .mo-ta { margin: 2px 0 0; color: var(--chu-phu); font-size: 12px; }
+  .tabs { display: flex; gap: 4px; padding: 4px; background: var(--the); border: 1px solid var(--vien); border-radius: 10px; }
+  .tabs button { border: 0; background: var(--the-2); color: var(--chu-phu); padding: 7px 26px; border-radius: 7px; cursor: pointer; min-width: 150px; }
+  .tabs button.on { background: var(--xanh); color: #fff; }
+  .nut { display: flex; gap: 8px; justify-content: flex-end; }
+  .nut button { border: 0; border-radius: 7px; padding: 7px 16px; cursor: pointer; background: var(--the-2); color: var(--chu); border: 1px solid var(--vien); }
+  .nut button.chinh { background: var(--xanh); border-color: var(--xanh); color: #fff; }
+  .nut button.tron { width: 30px; padding: 7px 0; background: var(--xanh); border-color: var(--xanh); color: #fff; font-weight: 600; }
+  .nut button:disabled { opacity: .5; cursor: wait; }
+
+  /* Bộ lọc */
+  .loc { display: flex; align-items: center; gap: 14px; margin: 12px 0; color: var(--chu-phu); flex-wrap: wrap; }
+  .loc label { display: flex; align-items: center; gap: 6px; }
+  .loc select { background: var(--the); color: var(--chu); border: 1px solid var(--vien); border-radius: 7px; padding: 5px 8px; min-width: 110px; }
+  .loc .dv { color: var(--ngoc); font-weight: 600; }
+  .loc .cap-nhat { margin-left: auto; font-size: 12px; }
+
+  .the { background: var(--the); border: 1px solid var(--vien); border-radius: 10px; padding: 14px 16px; }
+  .the h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .the .hoi { margin: 2px 0 10px; color: var(--chu-phu); font-size: 12px; }
+
+  /* KPI */
+  .kpi { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 12px; }
+  .kpi .nhan { font-size: 11px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: #c9d3ea; }
+  .kpi .so { font-size: 26px; font-weight: 600; margin: 6px 0 2px; white-space: nowrap; }
+  .kpi .phu { font-size: 11px; color: var(--chu-phu); min-height: 15px; }
+  .kpi .dong { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--vien); font-size: 11px; color: var(--chu-phu); }
+  .kpi .dong b { color: var(--chu); font-weight: 600; }
+
+  /* Bố cục Tổng quan */
+  .luoi { display: grid; grid-template-columns: 1fr 370px; gap: 12px; }
+  .trai { display: grid; grid-template-rows: auto auto; gap: 12px; min-width: 0; }
+  .hai-cot { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .bieu-do { position: relative; height: 230px; }
+  .bieu-do.nho { height: 220px; }
+  .tieu-de-the { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .tieu-de-the select { background: var(--the-2); color: var(--chu); border: 1px solid var(--vien); border-radius: 6px; padding: 3px 6px; font-size: 12px; }
+
+  /* Cấu trúc lợi nhuận */
+  .cau-truc .dau { display: flex; justify-content: space-between; align-items: flex-end; border: 1px solid var(--vien); border-radius: 8px; padding: 10px 12px; margin: 8px 0 10px; }
+  .cau-truc .dau .nho { font-size: 10px; letter-spacing: .6px; color: var(--chu-phu); text-transform: uppercase; }
+  .cau-truc .dau .lon { font-size: 22px; font-weight: 600; }
+  .cau-truc .dau .cuoi { text-align: right; }
+  .cau-truc .dau .cuoi .nho, .cau-truc .dau .cuoi .lon { color: var(--ngoc); }
+  .buoc { background: var(--the-2); border: 1px solid var(--vien); border-radius: 8px; padding: 9px 12px; margin-bottom: 8px; }
+  .buoc .h { display: flex; justify-content: space-between; font-weight: 600; }
+  .buoc .p { display: flex; justify-content: space-between; color: var(--chu-phu); font-size: 11px; margin-top: 3px; }
+  .buoc .thanh { height: 5px; background: #24314f; border-radius: 3px; margin-top: 7px; overflow: hidden; }
+  .buoc .thanh i { display: block; height: 100%; background: #56658a; border-radius: 3px; }
+  .am { color: var(--do); }
+  .duong { color: var(--ngoc); }
+  .buoc.moc { border-color: #2c4a8a; }
+  .buoc.moc .thanh i { background: var(--xanh); }
+  .ket-qua { border: 1px solid var(--ngoc); border-radius: 10px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; margin-top: 10px;
+    background: linear-gradient(90deg, rgba(46,230,214,.08), rgba(46,230,214,0)); }
+  .ket-qua .nho { font-size: 11px; letter-spacing: .6px; color: var(--ngoc); text-transform: uppercase; font-weight: 600; }
+  .ket-qua .lon { font-size: 24px; font-weight: 600; color: var(--ngoc); text-align: right; }
+  .ket-qua .p { font-size: 11px; color: var(--chu-phu); }
+
+  /* Bảng */
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: right; font-weight: 600; color: #c9d3ea; background: var(--the-2); padding: 8px 10px; border-bottom: 1px solid var(--vien); white-space: nowrap; }
+  td { text-align: right; padding: 7px 10px; border-bottom: 1px solid #1a2540; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+  tbody tr:hover td { background: #141f37; }
+  tfoot td { font-weight: 700; border-top: 1px solid var(--chu-phu); border-bottom: 0; }
+  .bang + .bang { margin-top: 12px; }
+  .canh-bao { color: var(--do); font-weight: 600; }
+
+  .an { display: none !important; }
+  .hop-nen { position: fixed; inset: 0; background: rgba(4,8,18,.7); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  .hop { max-width: 640px; background: var(--the); border: 1px solid var(--vien); border-radius: 12px; padding: 18px 20px; line-height: 1.55; }
+  .hop h3 { margin: 0 0 8px; }
+  .hop ul { margin: 0; padding-left: 18px; color: #c9d3ea; }
+  .hop button { margin-top: 12px; }
+  .thong-bao { position: fixed; right: 18px; bottom: 18px; max-width: 460px; background: var(--the-2); border: 1px solid var(--vien); border-radius: 10px;
+    padding: 12px 14px; white-space: pre-line; font-size: 12px; z-index: 11; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+  .dang-tai { display: flex; align-items: center; justify-content: center; height: 70vh; color: var(--chu-phu); font-size: 14px; }
+  .trong { color: var(--chu-phu); text-align: center; padding: 30px 0; }
+</style>
+</head>
+<body>
+<div class="trang">
+  <header>
+    <div>
+      <h1>Tổng quan lợi nhuận</h1>
+      <p class="mo-ta">Theo dõi Earnings, Base Cost và tiền thực nhận (Funds), xem doanh thu còn lại bao nhiêu sau chi phí fulfill.</p>
+    </div>
+    <nav class="tabs">
+      <button data-tab="tong-quan" class="on">Tổng quan</button>
+      <button data-tab="thang">Theo tháng</button>
+      <button data-tab="chi-tiet">Nhà cung cấp & Account</button>
+    </nav>
+    <div class="nut">
+      <button class="tron" id="nutInfo" title="Cách tính">i</button>
+      <button id="nutLamMoi" title="Đọc lại các tab đơn và Gmail">Làm mới số liệu</button>
+      <button class="chinh" id="nutDatLai">Đặt lại</button>
+    </div>
+  </header>
+
+  <div class="loc">
+    <label>Năm <select id="chonNam"></select></label>
+    <label>Account <select id="chonAcc"></select></label>
+    <label>Đơn vị tiền <select id="chonDv"></select></label>
+    <span>Đang xem: <span class="dv" id="dvDang">USD</span></span>
+    <span class="cap-nhat" id="capNhat"></span>
+  </div>
+
+  <div id="dangTai" class="dang-tai">Đang tải số liệu...</div>
+
+  <!-- TAB TỔNG QUAN -->
+  <section id="tab-tong-quan" class="an">
+    <div class="kpi">
+      <div class="the"><div class="nhan">Earnings</div><div class="so" id="kEarn"></div><div class="phu">Tiền nhận ước tính</div>
+        <div class="dong"><span>Earnings TB / đơn</span><b id="kEarnTB"></b></div></div>
+      <div class="the"><div class="nhan">Base Cost</div><div class="so" id="kCost"></div><div class="phu">Tiền fulfill</div>
+        <div class="dong"><span>Base Cost / Earnings</span><b id="kCostTL"></b></div></div>
+      <div class="the"><div class="nhan">Lãi ước tính</div><div class="so" id="kLai"></div><div class="phu">Earnings - Base Cost</div>
+        <div class="dong"><span>Biên lãi ước tính</span><b id="kBien"></b></div></div>
+      <div class="the"><div class="nhan">Số đơn</div><div class="so" id="kDon"></div><div class="phu">Đơn có đủ Earnings và Base Cost</div>
+        <div class="dong"><span>Lãi TB / đơn</span><b id="kLaiTB"></b></div></div>
+      <div class="the"><div class="nhan">Funds</div><div class="so" id="kFunds"></div><div class="phu">Tiền thực nhận từ email</div>
+        <div class="dong"><span>Lãi thực</span><b id="kLaiThuc"></b></div></div>
+    </div>
+
+    <div class="luoi">
+      <div class="trai">
+        <div class="the">
+          <div class="tieu-de-the">
+            <div><h2>Xu hướng tiền và biên lãi</h2><p class="hoi">Earnings (hoặc chỉ số khác) và biên lãi ước tính thay đổi thế nào qua từng tháng?</p></div>
+            <select id="chonCot">
+              <option value="e">Cột: Earnings</option>
+              <option value="f">Cột: Funds</option>
+              <option value="lai">Cột: Lãi ước tính</option>
+              <option value="laiThuc">Cột: Lãi thực</option>
+              <option value="c">Cột: Base Cost</option>
+            </select>
+          </div>
+          <div class="bieu-do"><canvas id="bdXuHuong"></canvas></div>
+        </div>
+        <div class="hai-cot">
+          <div class="the">
+            <h2>Lợi nhuận theo account</h2>
+            <p class="hoi">Account nào mang lại nhiều Earnings và lãi nhất?</p>
+            <div class="bieu-do nho"><canvas id="bdAcc"></canvas></div>
+          </div>
+          <div class="the">
+            <h2>Hiệu quả theo nhà cung cấp</h2>
+            <p class="hoi">Nhà cung cấp nào nhận nhiều đơn và giữ biên lãi tốt?</p>
+            <div class="bieu-do nho"><canvas id="bdNcc"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="the cau-truc">
+        <h2>Cấu trúc lợi nhuận</h2>
+        <p class="hoi">Earnings bị trừ những gì trước khi thành lãi thực?</p>
+        <div class="dau">
+          <div><div class="nho">Bắt đầu</div><div class="lon" id="ctEarn"></div><div class="mo-ta">Earnings</div></div>
+          <div style="color:var(--chu-phu)">&rarr;</div>
+          <div class="cuoi"><div class="nho">Còn lại</div><div class="lon" id="ctCuoi"></div><div class="mo-ta">Lãi thực</div></div>
+        </div>
+        <div id="ctBuoc"></div>
+        <div class="ket-qua">
+          <div><div class="nho">Lãi thực</div><div class="p" id="ctTyLe"></div></div>
+          <div><div class="lon" id="ctLaiThuc"></div><div class="p" style="text-align:right">Funds - Base Cost</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB THEO THÁNG -->
+  <section id="tab-thang" class="an">
+    <div class="the">
+      <h2>Theo tháng</h2>
+      <p class="hoi">Earnings, Base Cost tính theo tháng Date Fulfill; Funds tính theo ngày nhận tiền. Chỉ hiện tháng có số liệu.</p>
+      <div id="bangThang"></div>
+    </div>
+  </section>
+
+  <!-- TAB NHÀ CUNG CẤP & ACCOUNT -->
+  <section id="tab-chi-tiet" class="an">
+    <div class="the bang">
+      <h2>Theo nhà cung cấp fulfill</h2>
+      <p class="hoi">Lọc theo Năm và Account. Nhà cung cấp lấy theo cột AC của đơn.</p>
+      <div id="bangNcc"></div>
+    </div>
+    <div class="the bang">
+      <h2>Theo account</h2>
+      <p class="hoi">Lọc theo Năm. Khi Đơn vị tiền là "Theo account", mỗi dòng tính theo tiền tệ email Funds của account đó.</p>
+      <div id="bangAcc"></div>
+    </div>
+  </section>
+</div>
+
+<div id="hopInfo" class="hop-nen an">
+  <div class="hop">
+    <h3>Cách tính</h3>
+    <ul>
+      <li>Số đơn, Earnings, Base Cost chỉ tính đơn có đủ cả Earnings (cột X) và Base Cost (cột Y). Đơn thiếu được đếm ở bảng Theo account.</li>
+      <li>Lãi ước tính = Earnings - Base Cost. Biên lãi = Lãi ước tính / Earnings.</li>
+      <li>Lãi thực = Funds - Base Cost. Funds về chậm hơn đơn nên so theo tháng chỉ mang tính tương đối.</li>
+      <li>Quy ra VND: Earnings và Funds USD theo tỉ giá Etsy (ô B5 tab Cài đặt Dashboard), Base Cost theo tỉ giá từng nhà cung cấp (cột G:H, trống = tỉ giá Etsy). Funds VND là số đúng trong email.</li>
+      <li>Đơn vị "Theo account": theo tiền tệ email Funds của account đang chọn; chọn Tất cả thì dùng USD.</li>
+      <li>Nút "Làm mới số liệu" đọc lại các tab đơn và Gmail (giống menu Làm mới tất cả).</li>
+    </ul>
+    <button class="chinh" onclick="anHop()" style="border:0;border-radius:7px;padding:7px 16px;background:var(--xanh);color:#fff;cursor:pointer">Đóng</button>
+  </div>
+</div>
+<div id="thongBao" class="thong-bao an"></div>
+
+<script>
+var TAT_CA = 'Tất cả';
+var THEO_ACC = 'Theo account';
+var D = null;
+var BD = {};
+var $ = function (id) { return document.getElementById(id); };
+
+// ---------- Gọi Apps Script ----------
+function goi(ham) {
+  return new Promise(function (ok, loi) {
+    if (!(window.google && google.script && google.script.run)) { ok(window.DU_LIEU_MAU); return; }
+    google.script.run.withSuccessHandler(ok).withFailureHandler(loi)[ham]();
+  });
+}
+
+// ---------- Định dạng số ----------
+function soEN(v, le) { return v.toLocaleString('en-US', { minimumFractionDigits: le, maximumFractionDigits: le }); }
+function tien(v, dv) {
+  if (v === null || v === undefined || isNaN(v)) return '-';
+  var am = v < 0 ? '-' : '';
+  var a = Math.abs(v);
+  return dv === 'VND' ? am + soEN(a, 0) + ' ₫' : am + '$' + soEN(a, 2);
+}
+function tienGon(v, dv) {
+  if (v === null || v === undefined || isNaN(v)) return '-';
+  var am = v < 0 ? '-' : '';
+  var a = Math.abs(v);
+  if (dv === 'VND') {
+    if (a >= 1e9) return am + soEN(a / 1e9, 2) + ' tỷ ₫';
+    if (a >= 1e6) return am + soEN(a / 1e6, 2) + ' tr ₫';
+    return am + soEN(a, 0) + ' ₫';
+  }
+  if (a >= 1e6) return am + '$' + soEN(a / 1e6, 2) + 'M';
+  if (a >= 1e3) return am + '$' + soEN(a / 1e3, 2) + 'K';
+  return am + '$' + soEN(a, 2);
+}
+// Nhãn trục biểu đồ: gọn, tối đa 1 số lẻ.
+function tienTruc(v, dv) {
+  var am = v < 0 ? '-' : '', a = Math.abs(v);
+  var g = function (x) { return x.toLocaleString('en-US', { maximumFractionDigits: 1 }); };
+  if (dv === 'VND') return am + (a >= 1e9 ? g(a / 1e9) + ' tỷ' : a >= 1e6 ? g(a / 1e6) + ' tr' : g(a));
+  return am + '$' + (a >= 1e6 ? g(a / 1e6) + 'M' : a >= 1e3 ? g(a / 1e3) + 'K' : g(a));
+}
+function pt(v) { return v === null || v === undefined || isNaN(v) ? '-' : soEN(v * 100, 1) + '%'; }
+function tenThang(t) { var m = /^(\d{4})-(\d{2})$/.exec(t); return m ? 'T' + Number(m[2]) + '/' + m[1] : t; }
+
+// ---------- Tính toán ----------
+function dvXem() {
+  var s = $('chonDv').value, a = $('chonAcc').value;
+  if (s !== THEO_ACC) return s;
+  return a === TAT_CA ? 'USD' : (D.accTe[a] || 'USD');
+}
+function dvCuaAcc(acc) { var s = $('chonDv').value; return s === THEO_ACC ? (D.accTe[acc] || 'USD') : s; }
+function hopNam(r) { var n = $('chonNam').value; return n === TAT_CA || r.thang.indexOf(n + '-') === 0; }
+function hopAcc(r) { var a = $('chonAcc').value; return a === TAT_CA || r.acc === a; }
+function cong(rows, dv) {
+  var t = { don: 0, e: 0, c: 0, f: 0, tE: 0, tC: 0 };
+  rows.forEach(function (r) {
+    t.don += r.don; t.tE += r.tE; t.tC += r.tC;
+    if (dv === 'VND') { t.e += r.eVnd; t.c += r.cVnd; t.f += r.fVnd; } else { t.e += r.eUsd; t.c += r.cUsd; t.f += r.fUsd; }
+  });
+  t.lai = t.e - t.c;
+  t.laiThuc = t.f - t.c;
+  t.lech = t.f - t.e;
+  t.bien = t.e ? t.lai / t.e : null;
+  t.laiTB = t.don ? t.lai / t.don : null;
+  t.eTB = t.don ? t.e / t.don : null;
+  t.cTB = t.don ? t.c / t.don : null;
+  return t;
+}
+function nhom(rows, khoa) {
+  var m = {};
+  rows.forEach(function (r) { var k = r[khoa]; if (!k) return; (m[k] = m[k] || []).push(r); });
+  return m;
+}
+
+// ---------- Vẽ ----------
+function veTatCa() {
+  var dv = dvXem();
+  $('dvDang').textContent = dv;
+  var rows = D.rows.filter(function (r) { return hopNam(r) && hopAcc(r); });
+  var t = cong(rows, dv);
+
+  // KPI
+  $('kEarn').textContent = tienGon(t.e, dv);
+  $('kEarnTB').textContent = tien(t.eTB, dv);
+  $('kCost').textContent = tienGon(t.c, dv);
+  $('kCostTL').textContent = pt(t.e ? t.c / t.e : null);
+  $('kLai').textContent = tienGon(t.lai, dv);
+  $('kBien').textContent = pt(t.bien);
+  $('kDon').textContent = soEN(t.don, 0);
+  $('kLaiTB').textContent = tien(t.laiTB, dv);
+  $('kFunds').textContent = tienGon(t.f, dv);
+  $('kLaiThuc').textContent = tienGon(t.laiThuc, dv);
+
+  // Tháng: chỉ tháng có số liệu
+  var theoThang = nhom(rows, 'thang');
+  var thang = Object.keys(theoThang).sort(function (a, b) {
+    var x = /^\d{4}-/.test(a), y = /^\d{4}-/.test(b);
+    return x === y ? a.localeCompare(b) : (x ? -1 : 1);
+  }).filter(function (k) { var s = cong(theoThang[k], dv); return s.don || s.f; });
+  var dsThang = thang.map(function (k) { var s = cong(theoThang[k], dv); s.ten = k; return s; });
+
+  veCauTruc(t, dv);
+  veXuHuong(dsThang, dv);
+  veBangThang(dsThang, t, dv);
+
+  // Nhà cung cấp
+  var theoNcc = nhom(rows, 'ncc');
+  var dsNcc = D.nccs.filter(function (n) { return theoNcc[n]; }).map(function (n) { var s = cong(theoNcc[n], dv); s.ten = n; return s; })
+    .filter(function (s) { return s.don; });
+  veNcc(dsNcc, t, dv);
+  veBangNcc(dsNcc, t, dv);
+
+  // Account (lọc theo Năm)
+  var rowsNam = D.rows.filter(hopNam);
+  var theoAcc = nhom(rowsNam, 'acc');
+  var accChon = $('chonAcc').value;
+  var dsAccBd = Object.keys(theoAcc).filter(function (a) { return accChon === TAT_CA || a === accChon; })
+    .map(function (a) { var s = cong(theoAcc[a], dv); s.ten = a; return s; })
+    .filter(function (s) { return s.don || s.f; }).sort(function (a, b) { return b.e - a.e; });
+  veAcc(dsAccBd, dv);
+  veBangAcc(Object.keys(D.accTe).map(function (a) {
+    var d = dvCuaAcc(a); var s = cong(theoAcc[a] || [], d); s.ten = a; s.dv = d; return s;
+  }));
+}
+
+function veCauTruc(t, dv) {
+  $('ctEarn').textContent = tienGon(t.e, dv);
+  $('ctCuoi').textContent = tienGon(t.laiThuc, dv);
+  $('ctLaiThuc').textContent = tienGon(t.laiThuc, dv);
+  $('ctTyLe').textContent = t.e ? pt(t.laiThuc / t.e) + ' Earnings còn lại' : '';
+  var phan = function (v) { return t.e ? Math.max(0, Math.min(100, Math.abs(v) / t.e * 100)) : 0; };
+  var buoc = [
+    { ten: 'Base Cost', so: -t.c, mo: pt(t.e ? t.c / t.e : null) + ' Earnings', con: t.lai, thanh: phan(t.c) },
+    { ten: 'Lãi ước tính', so: t.lai, mo: 'Biên lãi ' + pt(t.bien), con: t.lai, thanh: phan(t.lai), moc: true, bang: true },
+    { ten: 'Funds so với Earnings', so: t.lech, mo: 'Funds ' + tienGon(t.f, dv), con: t.laiThuc, thanh: phan(t.lech) }
+  ];
+  $('ctBuoc').innerHTML = buoc.map(function (b) {
+    var lop = b.bang ? '' : (b.so < 0 ? 'am' : 'duong');
+    var dau = b.bang ? '= ' : (b.so < 0 ? '- ' : '+ ');
+    return '<div class="buoc' + (b.moc ? ' moc' : '') + '"><div class="h"><span>' + b.ten + '</span><span class="' + lop + '">' +
+      dau + tienGon(Math.abs(b.so), dv) + '</span></div><div class="p"><span>' + b.mo + '</span><span>còn ' +
+      tienGon(b.con, dv) + '</span></div><div class="thanh"><i style="width:' + b.thanh + '%"></i></div></div>';
+  }).join('');
+}
+
+// Chart.js dùng chung
+Chart.defaults.color = '#8f9bb8';
+Chart.defaults.font.family = '"Segoe UI", Roboto, system-ui, sans-serif';
+Chart.defaults.font.size = 11;
+Chart.defaults.borderColor = '#1e2a44';
+function nenCot(ctx) {
+  var c = ctx.chart, a = c.chartArea;
+  if (!a) return '#4f8cff';
+  var g = c.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+  g.addColorStop(0, '#5b97ff'); g.addColorStop(1, '#2a4fb8');
+  return g;
+}
+function tooltipTien(dv) {
+  return function (c) {
+    var v = c.parsed.y !== undefined && c.chart.config.options.indexAxis !== 'y' ? c.parsed.y : c.parsed.x;
+    return c.dataset.label + ': ' + (c.dataset.yAxisID === 'y1' || c.dataset.xAxisID === 'x1' ? pt(v) : tien(v, dv));
+  };
+}
+function ve(id, cfg) { if (BD[id]) BD[id].destroy(); BD[id] = new Chart($(id), cfg); }
+
+function veXuHuong(ds, dv) {
+  var cot = $('chonCot').value;
+  var ten = $('chonCot').selectedOptions[0].textContent.replace('Cột: ', '');
+  ve('bdXuHuong', {
+    data: {
+      labels: ds.map(function (s) { return tenThang(s.ten); }),
+      datasets: [
+        { type: 'line', label: 'Biên lãi ước tính', data: ds.map(function (s) { return s.bien; }), yAxisID: 'y1',
+          borderColor: '#2ee6d6', backgroundColor: '#2ee6d6', stepped: 'middle', borderWidth: 2, pointRadius: 0, order: 0 },
+        { type: 'bar', label: ten, data: ds.map(function (s) { return s[cot]; }), yAxisID: 'y',
+          backgroundColor: nenCot, borderRadius: 6, maxBarThickness: 90, order: 1 }
+      ]
+    },
+    options: {
+      maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } }, tooltip: { callbacks: { label: tooltipTien(dv) } } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, ticks: { callback: function (v) { return tienTruc(v, dv); } } },
+        y1: { position: 'right', grid: { display: false }, suggestedMin: 0, suggestedMax: 0.6, ticks: { callback: function (v) { return soEN(v * 100, 0) + '%'; } } }
+      }
+    }
+  });
+}
+
+function veAcc(ds, dv) {
+  ve('bdAcc', {
+    type: 'bar',
+    data: {
+      labels: ds.map(function (s) { return s.ten.replace(/^ETSY_/, ''); }),
+      datasets: [
+        { label: 'Earnings', data: ds.map(function (s) { return s.e; }), backgroundColor: '#4f8cff', borderRadius: 5, maxBarThickness: 26 },
+        { label: 'Lãi ước tính', data: ds.map(function (s) { return s.lai; }), backgroundColor: '#2ee6d6', borderRadius: 5, maxBarThickness: 26 }
+      ]
+    },
+    options: {
+      indexAxis: 'y', maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } }, tooltip: { callbacks: { label: tooltipTien(dv) } } },
+      scales: { x: { beginAtZero: true, ticks: { callback: function (v) { return tienTruc(v, dv); } } }, y: { grid: { display: false } } }
+    }
+  });
+}
+
+function veNcc(ds, t, dv) {
+  ve('bdNcc', {
+    data: {
+      labels: ds.map(function (s) { return s.ten; }),
+      datasets: [
+        { type: 'line', label: 'Biên lãi', data: ds.map(function (s) { return s.bien; }), yAxisID: 'y1', borderColor: '#2ee6d6',
+          backgroundColor: '#2ee6d6', stepped: 'middle', borderWidth: 2, pointRadius: 0, order: 0 },
+        { type: 'line', label: 'Biên lãi chung ' + pt(t.bien), data: ds.map(function () { return t.bien; }), yAxisID: 'y1',
+          borderColor: '#8f9bb8', borderDash: [5, 4], borderWidth: 1, pointRadius: 0, order: 0 },
+        { type: 'bar', label: 'Earnings', data: ds.map(function (s) { return s.e; }), yAxisID: 'y', backgroundColor: nenCot,
+          borderRadius: 5, maxBarThickness: 60, order: 1 }
+      ]
+    },
+    options: {
+      maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
+        tooltip: { callbacks: { label: tooltipTien(dv), afterBody: function (it) { var s = ds[it[0].dataIndex];
+          return ['Đơn: ' + soEN(s.don, 0), 'Lãi TB / đơn: ' + tien(s.laiTB, dv), 'Base Cost TB / đơn: ' + tien(s.cTB, dv)]; } } } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, ticks: { callback: function (v) { return tienTruc(v, dv); } } },
+        y1: { position: 'right', grid: { display: false }, suggestedMin: 0, suggestedMax: 0.6, ticks: { callback: function (v) { return soEN(v * 100, 0) + '%'; } } }
+      }
+    }
+  });
+}
+
+// ---------- Bảng ----------
+function bang(cot, dong, chan) {
+  var h = '<table><thead><tr>' + cot.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>';
+  h += dong.length ? dong.map(function (d) { return '<tr>' + d.map(function (o) { return '<td>' + o + '</td>'; }).join('') + '</tr>'; }).join('')
+    : '<tr><td colspan="' + cot.length + '" class="trong">Chưa có số liệu</td></tr>';
+  h += '</tbody>';
+  if (chan) h += '<tfoot><tr>' + chan.map(function (o) { return '<td>' + o + '</td>'; }).join('') + '</tr></tfoot>';
+  return h + '</table>';
+}
+function mau(v, s) { return v < 0 ? '<span class="am">' + s + '</span>' : s; }
+
+function veBangThang(ds, t, dv) {
+  var dong = function (s, ten) {
+    return [ten, soEN(s.don, 0), tien(s.e, dv), tien(s.c, dv), mau(s.lai, tien(s.lai, dv)), tien(s.f, dv),
+      mau(s.laiThuc, tien(s.laiThuc, dv)), mau(s.lech, tien(s.lech, dv)), tien(s.laiTB, dv), pt(s.bien)];
+  };
+  $('bangThang').innerHTML = bang(['Tháng', 'Đơn', 'Earnings', 'Base Cost', 'Lãi ước tính', 'Funds', 'Lãi thực', 'Funds - Earnings',
+    'Lãi TB / đơn', 'Biên lãi'], ds.map(function (s) { return dong(s, tenThang(s.ten)); }), ds.length ? dong(t, 'Tổng') : null);
+}
+
+function veBangNcc(ds, t, dv) {
+  var tong = ds.reduce(function (a, s) { return a + s.don; }, 0);
+  $('bangNcc').innerHTML = bang(['Nhà cung cấp', 'Đơn', '% số đơn', 'Earnings', 'Base Cost', 'Lãi ước tính', 'Lãi TB / đơn',
+    'Base Cost TB / đơn', 'Biên lãi'], ds.map(function (s) {
+    return [s.ten, soEN(s.don, 0), pt(tong ? s.don / tong : null), tien(s.e, dv), tien(s.c, dv), mau(s.lai, tien(s.lai, dv)),
+      tien(s.laiTB, dv), tien(s.cTB, dv), pt(s.bien)];
+  }));
+}
+
+function veBangAcc(ds) {
+  $('bangAcc').innerHTML = bang(['Account', 'Tiền tệ', 'Đơn', 'Earnings', 'Base Cost', 'Lãi ước tính', 'Funds', 'Lãi thực',
+    'Funds - Earnings', 'Đơn thiếu Earnings', 'Đơn thiếu Base Cost'], ds.map(function (s) {
+    var thieu = function (n) { return n ? '<span class="canh-bao">' + soEN(n, 0) + '</span>' : '0'; };
+    return [s.ten, s.dv, soEN(s.don, 0), tien(s.e, s.dv), tien(s.c, s.dv), mau(s.lai, tien(s.lai, s.dv)), tien(s.f, s.dv),
+      mau(s.laiThuc, tien(s.laiThuc, s.dv)), mau(s.lech, tien(s.lech, s.dv)), thieu(s.tE), thieu(s.tC)];
+  }));
+}
+
+// ---------- Bộ lọc, tab, nút ----------
+function datChon(id, ds, gt) {
+  var s = $(id);
+  s.innerHTML = ds.map(function (x) { return '<option>' + x + '</option>'; }).join('');
+  s.value = ds.indexOf(String(gt)) >= 0 ? String(gt) : ds[0];
+}
+function napDuLieu(d) {
+  D = d;
+  var nam = [];
+  D.rows.forEach(function (r) { var y = r.thang.slice(0, 4); if (/^\d{4}$/.test(y) && nam.indexOf(y) < 0) nam.push(y); });
+  nam.sort().reverse();
+  var loc = D.loc || {};
+  datChon('chonNam', [TAT_CA].concat(nam), $('chonNam').value || loc.nam || TAT_CA);
+  datChon('chonAcc', [TAT_CA].concat(Object.keys(D.accTe)), $('chonAcc').value || loc.acc || TAT_CA);
+  datChon('chonDv', [THEO_ACC, 'USD', 'VND'], $('chonDv').value || loc.dv || THEO_ACC);
+  $('capNhat').textContent = 'Cập nhật: ' + (D.capNhat || '-') + ' · v' + D.phienBan;
+  $('dangTai').classList.add('an');
+  moTab(document.querySelector('.tabs button.on').dataset.tab);
+  veTatCa();
+}
+function moTab(ten) {
+  document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === ten); });
+  ['tong-quan', 'thang', 'chi-tiet'].forEach(function (t) { $('tab-' + t).classList.toggle('an', t !== ten || !D); });
+}
+function bao(chu, giay) {
+  var h = $('thongBao'); h.textContent = chu; h.classList.remove('an');
+  clearTimeout(bao.t); bao.t = setTimeout(function () { h.classList.add('an'); }, (giay || 8) * 1000);
+}
+function anHop() { $('hopInfo').classList.add('an'); }
+
+document.querySelectorAll('.tabs button').forEach(function (b) { b.onclick = function () { moTab(b.dataset.tab); }; });
+['chonNam', 'chonAcc', 'chonDv', 'chonCot'].forEach(function (id) { $(id).onchange = function () { if (D) veTatCa(); }; });
+$('nutInfo').onclick = function () { $('hopInfo').classList.remove('an'); };
+$('hopInfo').onclick = function (e) { if (e.target === this) anHop(); };
+$('nutDatLai').onclick = function () {
+  $('chonNam').value = TAT_CA; $('chonAcc').value = TAT_CA; $('chonDv').value = THEO_ACC; $('chonCot').value = 'e';
+  if (D) veTatCa();
+};
+$('nutLamMoi').onclick = function () {
+  var n = $('nutLamMoi'); n.disabled = true; n.textContent = 'Đang làm mới...';
+  goi('lamMoiTuGiaoDien').then(function (kq) { napDuLieu(kq.duLieu); bao(kq.thongBao, 12); })
+    .catch(function (e) { bao('Lỗi: ' + (e && e.message || e)); })
+    .then(function () { n.disabled = false; n.textContent = 'Làm mới số liệu'; });
+};
+
+goi('layDuLieuGiaoDien').then(napDuLieu).catch(function (e) { $('dangTai').textContent = 'Không tải được số liệu: ' + (e && e.message || e); });
+</script>
+</body>
+</html>

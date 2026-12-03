@@ -1,13 +1,17 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      2.35
-// @description  Quet don hang Etsy, co the lay them Earnings tung don (bang cach bam vao ma don de mo bang order details, khong bi mat trang danh sach), tu dong xoa du lieu cu va xuat ra file Excel (khong header). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
+// @version      3.21.1
+// @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_deleteValue
 // @grant        GM_setClipboard
+// @grant        GM_xmlhttpRequest
+// @connect      docs.google.com
+// @connect      accounts.google.com
+// @connect      raw.githubusercontent.com
 // @require      https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js
 // @run-at       document-idle
 // @updateURL    https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-order-earnings.user.js
@@ -49,7 +53,7 @@
   // hoa/thuong, khoang trang du khi so khop). Them 1 gia tri vao mang tuong ung la du, khong
   // can sua ham resolveColorForGarment ben duoi. Neu Etsy hien ten mau KHAC voi ten chinh
   // thuc trong bang mau (vd "Dark Heather" thay vi "Dark Grey Heather"), sua trong bang
-  // DEFAULT_BI_DANH ben duoi (hoac tren panel "🎨 Sua quy doi mau" - xem giai thich duoi day).
+  // BI_DANH_MAU ben duoi.
   const BANG_MAU_COMFORT_ADULT = [
     'White', 'Ivory', 'Banana', 'Butter', 'Mustard', 'Grey', 'Granite', 'Pepper', 'Orange',
     'Yam', 'Bay', 'Moss', 'Light Green', 'Island Reef', 'Khaki', 'Chambray', 'Espresso',
@@ -94,69 +98,49 @@
   // value la ten CHINH THUC dung trong bang mau tuong ung ben tren - dien ra se dung ten CHINH
   // THUC (value), khong dung nguyen van manh doc duoc tren Etsy (key).
   //
-  // Day CHI LA GIA TRI MAC DINH (dung lam "hat giong" lan dau va cho nut "Khoi phuc mac dinh"
-  // trong panel) - nguoi dung co the tu sua danh sach nay ngay tren panel (nut "🎨 Sua quy doi
-  // mau") ma khong can sua code. Gia tri THAT SU dang dung nam trong bien biDanhHienTai o duoi,
-  // duoc doc/ghi qua GM_getValue/GM_setValue.
-  const DEFAULT_BI_DANH = {
-    comfort_adult: { 'orange': 'Burnt Orange' },
-    comfort_youth: {},
-    bella_adult: { 'dark heather': 'Dark Grey Heather', 'blue': 'Baby Blue' },
-    bella_youth: { 'dark heather': 'Dark Grey Heather' },
-    toddler: { 'violet': 'Lavender', 'dark heather': 'Vintage Smoke' },
-    sweatshirt_hoodie: { 'blue': 'Light Blue', 'pink': 'Light Pink' }
+  // BANG QUY DOI MAU: nguon DUY NHAT, dung chung cho moi shop. Can doi quy doi cho tat ca shop thi
+  // sua truc tiep o day, tang @version roi bam "Cap nhat" tren tung shop (khong con sua tren panel).
+  // Key la ten (hoac to hop "A/B") XUAT HIEN TREN ETSY, khong phan biet hoa/thuong; value la ten
+  // CHINH THUC se dien ra.
+  const BI_DANH_MAU = {
+    comfort_adult: { 'orange': 'Burnt Orange', 'yam/orange': 'Yam' },
+    comfort_youth: { 'navy': 'True Navy', 'red': 'Ko có' },
+    bella_adult: { 'dark heather': 'Dark Grey Heather', 'blue': 'Baby Blue', 'blossom/light pink': 'Pink', 'chambray/light blue': 'Light Blue' },
+    bella_youth: { 'dark heather': 'Dark Grey Heather', 'blossom/light pink': 'Pink' },
+    toddler: {
+      'violet': 'Lavender',
+      'dark heather': 'Vintage Smoke',
+      'blue': 'Light Blue',
+      'blossom/light pink': 'Pink',
+      'pepper/dark heather': 'Vintage Smoke',
+      'moss/military green': 'Military Green'
+    },
+    sweatshirt_hoodie: { 'blue': 'Light Blue', 'pink': 'Light Pink', 'forest': 'Forest Green' },
+    // Ao Gildan (Adult + Youth, title chua "Gildan"): chi quy doi to hop, chua co bang mau chuan
+    gildan: { 'ivory/natural': 'Natural', 'moss/military green': 'Military Green', 'pepper/dark heather': 'Dark Heather', 'forest': 'Forest Green' }
   };
-
-  // Ten hien thi cho tung loai ao tren panel (dung khi dung nut "🎨 Sua quy doi mau").
-  const TEN_HIEN_THI_LOAI_AO = {
-    comfort_adult: 'Comfort Colors Adult',
-    comfort_youth: 'Comfort Colors Youth',
-    bella_adult: 'Bella Canvas Adult',
-    bella_youth: 'Bella Canvas Youth',
-    toddler: 'Toddler',
-    sweatshirt_hoodie: 'Sweatshirt / Hoodie'
-  };
-
-  const COLOR_ALIAS_STORAGE_KEY = 'etsy_scraper_color_aliases_v1';
-
-  // Doc bang bi danh dang luu (GM_setValue) - neu chua co (lan dau chay) hoac loi thi dung
-  // DEFAULT_BI_DANH lam gia tri khoi tao. Day la bien MUTABLE, duoc cap nhat truc tiep moi khi
-  // nguoi dung bam Luu trong panel "🎨 Sua quy doi mau" (khong can tai lai trang de ap dung).
-  function docBiDanhDaLuu() {
-    try {
-      const raw = GM_getValue(COLOR_ALIAS_STORAGE_KEY, null);
-      if (!raw) return JSON.parse(JSON.stringify(DEFAULT_BI_DANH));
-      const parsed = JSON.parse(raw);
-      // Dam bao du 6 loai ao (phong khi ban cu chua co du key, hoac them loai ao moi sau nay).
-      return Object.assign(JSON.parse(JSON.stringify(DEFAULT_BI_DANH)), parsed);
-    } catch (e) {
-      return JSON.parse(JSON.stringify(DEFAULT_BI_DANH));
-    }
-  }
-
-  let biDanhHienTai = docBiDanhDaLuu();
-
   // Xac dinh loai ao tu "title" (phan chu cua "Style & Size", vd "Comfort-Adult Tee",
   // "Bella-Youth Tee", "Toddler Tee", "Sweatshirt-Adult", "Hoodie-Adult"...) de chon dung
   // bang mau + bang bi danh tuong ung. Tra ve null neu khong nhan ra loai ao nao ben duoi.
   function xacDinhBangMauTheoAo(title) {
     const t = (title || '').toLowerCase();
-    if (t.includes('toddler')) return { mau: BANG_MAU_TODDLER, biDanh: biDanhHienTai.toddler };
+    if (t.includes('toddler')) return { mau: BANG_MAU_TODDLER, biDanh: BI_DANH_MAU.toddler };
     if (t.includes('sweatshirt') || t.includes('hoodie')) {
-      return { mau: BANG_MAU_SWEATSHIRT_HOODIE, biDanh: biDanhHienTai.sweatshirt_hoodie };
+      return { mau: BANG_MAU_SWEATSHIRT_HOODIE, biDanh: BI_DANH_MAU.sweatshirt_hoodie, apDungMauDon: true };
     }
     if (t.includes('comfort') && t.includes('youth')) {
-      return { mau: BANG_MAU_COMFORT_YOUTH, biDanh: biDanhHienTai.comfort_youth };
+      return { mau: BANG_MAU_COMFORT_YOUTH, biDanh: BI_DANH_MAU.comfort_youth, apDungMauDon: true };
     }
     if (t.includes('comfort') && t.includes('adult')) {
-      return { mau: BANG_MAU_COMFORT_ADULT, biDanh: biDanhHienTai.comfort_adult };
+      return { mau: BANG_MAU_COMFORT_ADULT, biDanh: BI_DANH_MAU.comfort_adult };
     }
     if (t.includes('bella') && t.includes('youth')) {
-      return { mau: BANG_MAU_BELLA_YOUTH, biDanh: biDanhHienTai.bella_youth };
+      return { mau: BANG_MAU_BELLA_YOUTH, biDanh: BI_DANH_MAU.bella_youth };
     }
     if (t.includes('bella') && t.includes('adult')) {
-      return { mau: BANG_MAU_BELLA_ADULT, biDanh: biDanhHienTai.bella_adult };
+      return { mau: BANG_MAU_BELLA_ADULT, biDanh: BI_DANH_MAU.bella_adult };
     }
+    if (t.includes('gildan')) return { mau: [], biDanh: BI_DANH_MAU.gildan, apDungMauDon: true };
     return null;
   }
 
@@ -171,10 +155,18 @@
   // dien, bang cach so tung manh voi bang mau chuan (va bang bi danh) cua dung loai ao. Xem
   // giai thich o tren.
   function resolveColorForGarment(colorRaw, title) {
-    if (!colorRaw || !colorRaw.includes('/')) return colorRaw;
+    if (!colorRaw) return colorRaw;
     const thongTinAo = xacDinhBangMauTheoAo(title);
     if (!thongTinAo) return colorRaw;
     const { mau: bangMau, biDanh } = thongTinAo;
+    // Mau DON (khong co "/"): mac dinh giu nguyen; chi Sweatshirt/Hoodie va Comfort Youth (apDungMauDon) moi
+    // quy doi theo bang bi danh (vd "Forest" -> "Forest Green", "Blue" -> "Light Blue").
+    if (!colorRaw.includes('/')) {
+      if (!thongTinAo.apDungMauDon) return colorRaw;
+      const chuanDon = chuanHoaTenMau(colorRaw);
+      const khoaKhop = Object.keys(biDanh).find((k) => chuanHoaTenMau(k) === chuanDon);
+      return khoaKhop !== undefined ? biDanh[khoaKhop] : colorRaw;
+    }
 
     const biDanhChuanHoa = {};
     Object.keys(biDanh).forEach((k) => { biDanhChuanHoa[chuanHoaTenMau(k)] = biDanh[k]; });
@@ -204,13 +196,17 @@
   }
 
   // ====== XAC DINH PHUONG PHAP IN (COT "PrintingMethod") ======
-  // Mac dinh moi san pham la DTF. La DTG neu roi vao 1 trong 2 truong hop:
+  // TU v3.11: LUON LA DTG cho moi san pham (khong phan biet title / quoc gia). Muon quay lai luat cu
+  // (DTF mac dinh, chi DTG cho Comfort Youth / Bella Adult / don ngoai US) thi dat LUON_DTG = false.
+  // Luat cu: Mac dinh moi san pham la DTF. La DTG neu roi vao 1 trong 2 truong hop:
   //   - Title la "Comfort Youth" hoac "Bella Adult" (theo tu khoa, khong phan biet hoa/thuong).
   //   - Don KHONG giao o United States (dia chi "country" khac "United States").
   // Neu 1 don co NHIEU san pham ma co IT NHAT 1 san pham la DTG, thi TAT CA san pham con
   // lai trong CUNG DON DO cung phai in DTG (xu ly rieng, xem ham apDungPhuongPhapInChungChoDon
   // ben duoi, ap dung SAU KHI da xac dinh tung san pham rieng le).
+  const LUON_DTG = true;
   function xacDinhPhuongPhapInTheoTitle(title, country) {
+    if (LUON_DTG) return 'DTG';
     const t = (title || '').toLowerCase();
     if (country && country.trim().toLowerCase() !== 'united states') return 'DTG';
     if (t.includes('comfort') && t.includes('youth')) return 'DTG';
@@ -229,13 +225,12 @@
   // Doc truc tiep tu metadata @version cua chinh script (GM_info luon co san, khong can
   // khai bao @grant) de hien thi tren panel (ca luc thu nho) - tranh phai sua 2 cho moi
   // lan bump version. '2.12' chi la gia tri du phong neu vi ly do nao do GM_info khong co.
-  const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.35';
+  const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.4';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
   const UPDATE_URL = 'https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-order-earnings.user.js';
 
-  const STORAGE_KEY = 'etsy_scraped_orders_v1';
   // Luu vi tri + trang thai thu nho/mo rong cua panel
   const PANEL_STATE_KEY = 'etsy_scraper_panel_state_v1';
   // Trang thai Bat/Tat rieng cho tung nut Quet don (moi trinh duyet/profile = 1 account rieng),
@@ -269,18 +264,6 @@
   const WAIT_TIMEOUT = 15000; // 15s cho moi buoc
 
   // ====== TIEN ICH CHUNG ======
-  function getStoredData() {
-    try {
-      return JSON.parse(GM_getValue(STORAGE_KEY, '[]'));
-    } catch (e) {
-      return [];
-    }
-  }
-
-  function saveData(data) {
-    GM_setValue(STORAGE_KEY, JSON.stringify(data));
-  }
-
   function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
@@ -514,6 +497,32 @@
   // duoc reset moi lan quet, dung de bao cao tong ket sau khi quet xong (xem scanAndExport).
   let danhSachCanKiemTraLatin = [];
 
+  // Don dang "Payment Processing" (Etsy chua xu ly xong thanh toan, chua nen gui/in): KHONG xuat, ma don duoc
+  // gom lai o day de bao cho nguoi dung (reset moi lan quet).
+  let donPaymentProcessing = [];
+
+  // Don co ghi chu (Buyer note cua khach / Private note cua minh): ghi chu duoc them vao o Personalization (xuong dong,
+  // co nhan) va ma don duoc gom o day de bao sau khi xuat: [{ ma, loai: ['Private note', 'Buyer note'] }] (reset moi lan quet).
+  let donCoGhiChu = [];
+
+  // Doc 1 ghi chu cua don: khoi co data-tooltip="Buyer note" / "Private note" nam trong .flag cua ghi chu, noi dung o
+  // .flag-body ben canh. Ghi chu nhieu dong (Private note "Chill\nAsh\nSaltwater") duoc gop thanh 1 dong cach nhau 1 dau cach.
+  function docGhiChuDon(container, tooltip) {
+    const icon = container.querySelector(`[data-tooltip="${tooltip}"]`);
+    if (!icon) return '';
+    const flag = icon.closest('.flag');
+    const body = flag ? Array.from(flag.children).find((el) => el.classList.contains('flag-body')) : null;
+    if (!body) return '';
+    return body.textContent.split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
+  }
+
+  // Trang thai hien o nhan "Payment Processing" (span#payment-status-msg / nut popover cung ten) ngay trong khoi don.
+  function dangPaymentProcessing(container) {
+    return Array.from(container.querySelectorAll('[id="payment-status-msg"], span.strong, button.strong')).some(
+      (el) => el.textContent.trim().toLowerCase() === 'payment processing'
+    );
+  }
+
   // Ap dung chuyenSangLatin cho 1 truong dia chi, ghi lai vao danhSachCanKiemTraLatin neu
   // can kiem tra, roi tra ve gia tri Latin de dien vao o tuong ung.
   function chuanHoaTruongDiaChi(orderNumber, tenTruong, giaTri) {
@@ -568,15 +577,27 @@
   }
 
   // Lay danh sach gia tri theo nhan (label) dang: <span>Quantity</span><span class="strong">1</span>
+  // Gia tri co the nhieu dong (vd Personalization "1. Dad - Charizard\n2. Kid 1 - Charmeleon"): moi dong
+  // duoc trim, bo dong trong, noi bang " | " de ra 1 dong gon (xuong dong lam le cot khi dan vao Sheet).
+  function layGiaTriGon(el) {
+    return el.textContent
+      .split(/\r?\n/)
+      .map((x) => x.replace(/\s+/g, ' ').trim())
+      .filter(Boolean)
+      .join(' | ');
+  }
+
+  // Nhan + gia tri co the la <span>..</span><span class="strong"> HOAC (voi 1 so tuy chon, vd
+  // Personalization nhieu dong) <div class="text-gray-lighter">..</div><div class="pre-wrap strong">..</div>.
   function getLabelValues(container, labelText) {
-    const spans = Array.from(container.querySelectorAll('span'));
+    const els = Array.from(container.querySelectorAll('span, div.text-gray-lighter'));
     const values = [];
-    spans.forEach((span) => {
-      if (span.textContent.trim() === labelText) {
-        const strong = span.parentElement
-          ? span.parentElement.querySelector('span.strong')
+    els.forEach((el) => {
+      if (el.textContent.trim() === labelText) {
+        const strong = el.parentElement
+          ? el.parentElement.querySelector('span.strong') || el.parentElement.querySelector('.strong')
           : null;
-        if (strong) values.push(strong.textContent.trim());
+        if (strong && strong !== el) values.push(layGiaTriGon(strong));
       }
     });
     return values;
@@ -588,6 +609,44 @@
     const styleAndSize = getLabelValues(container, 'Style & Size');
     if (styleAndSize.length) return styleAndSize;
     return getLabelValues(container, 'Size');
+  }
+
+  // Cac nhan CO DINH cua 1 san pham (da duoc doc rieng vao cot Quantity/size/color). Moi dong
+  // "nhan + gia tri" KHAC cua san pham (vd "Personalization", "Outline Section", "Primary
+  // Color"... - ten do tung listing tu dat) deu la tuy chon ca nhan hoa cua khach.
+  const NHAN_SAN_PHAM_CO_DINH = new Set(['quantity', 'style & size', 'size', 'color']);
+
+  // Lay GIA TRI cua moi dong tuy chon ca nhan hoa trong 1 khoi san pham, bat ke ten nhan la gi.
+  // Truoc day chi doc dung nhan "Personalization" nen cac don dung ten khac (vd "Outline Section:
+  // Minnie (with bow)") bi bo trong cot Personalization.
+  function getPersonalizationValues(flagEl) {
+    const out = [];
+    flagEl.querySelectorAll('span.strong').forEach((strong) => {
+      const cha = strong.parentElement;
+      if (!cha) return;
+      const nhanEl = Array.from(cha.children).find(
+        (el) => el !== strong && el.tagName === 'SPAN' && !el.classList.contains('strong')
+      );
+      const nhan = nhanEl ? nhanEl.textContent.trim() : '';
+      if (!nhan || NHAN_SAN_PHAM_CO_DINH.has(nhan.toLowerCase())) return;
+      const giaTri = layGiaTriGon(strong);
+      if (giaTri) out.push(giaTri);
+    });
+    // Kieu DOM bang <div>: <div class="text-gray-lighter">Nhan</div><div class="pre-wrap strong">Gia tri nhieu dong</div>
+    flagEl.querySelectorAll('div.text-gray-lighter').forEach((nhanEl) => {
+      const nhan = nhanEl.textContent.trim();
+      if (!nhan || NHAN_SAN_PHAM_CO_DINH.has(nhan.toLowerCase())) return;
+      const cha = nhanEl.parentElement;
+      const strong = cha ? cha.querySelector('.strong') : null;
+      if (!strong || strong === nhanEl) return;
+      const giaTri = layGiaTriGon(strong);
+      if (giaTri && !out.includes(giaTri)) out.push(giaTri);
+    });
+    // Du phong: cach cu doc dung nhan "Personalization" (phong khi DOM nhan/gia tri long khac).
+    getLabelValues(flagEl, 'Personalization').forEach((v) => {
+      if (!out.includes(v)) out.push(v);
+    });
+    return out;
   }
 
   // Ghep 1 chuoi "Style & Size" thanh { title, size }, vd "Comfort-Adult Tee L" -> title "Comfort-Adult Tee", size "L"
@@ -631,7 +690,8 @@
         const styleSize = getStyleSizeValues(flagEl)[0] || '';
         const { title, size } = splitStyleSize(styleSize);
         const color = resolveColorForGarment(getLabelValues(flagEl, 'Color')[0] || '', title);
-        const personalization = getLabelValues(flagEl, 'Personalization')[0] || '';
+        // Nhieu tuy chon ca nhan hoa trong cung 1 san pham thi noi bang " | ".
+        const personalization = getPersonalizationValues(flagEl).join(' | ');
         // Personalization xuat ra cot rieng ("Personalization"), khong ghep vao title.
 
         return {
@@ -692,6 +752,8 @@
   function extractOrdersFromPage() {
     // Reset danh sach can kiem tra lai (chu khong phai Latin) truoc moi lan quet moi.
     danhSachCanKiemTraLatin = [];
+    donPaymentProcessing = [];
+    donCoGhiChu = [];
 
     const orderLinks = Array.from(
       document.querySelectorAll('a[href*="/your/orders/sold"]')
@@ -710,6 +772,19 @@
       seenContainers.add(container);
 
       const orderNumber = getOrderNumber(link);
+      if (dangPaymentProcessing(container)) {
+        if (!donPaymentProcessing.includes(orderNumber)) donPaymentProcessing.push(orderNumber);
+        return; // khong xuat don dang Payment Processing
+      }
+      // Ghi chu cua ca don -> them vao Personalization cua MOI dong cua don (moi ghi chu 1 dong, co nhan).
+      const ghiChuBuyer = docGhiChuDon(container, 'Buyer note');
+      const ghiChuPrivate = docGhiChuDon(container, 'Private note');
+      const dongGhiChu = [];
+      if (ghiChuBuyer) dongGhiChu.push(`Buyer note: ${ghiChuBuyer}`);
+      if (ghiChuPrivate) dongGhiChu.push(`Private note: ${ghiChuPrivate}`);
+      if (dongGhiChu.length) {
+        donCoGhiChu.push({ ma: orderNumber, loai: [ghiChuPrivate ? 'Private note' : null, ghiChuBuyer ? 'Buyer note' : null].filter(Boolean) });
+      }
       const addr = extractAddress(container);
       // Chuyen sang Latin cac truong dia chi co the co chu khong phai Latin (ten nguoi mua o
       // Nga, Hy Lap, Han Quoc, A Rap...) - xem chuyenSangLatin() o tren. Truong nao thuc su
@@ -741,7 +816,7 @@
           color: item.color,
           size: item.size,
           quantity: item.quantity,
-          Personalization: item.personalization,
+          Personalization: [item.personalization].concat(dongGhiChu).filter(Boolean).join('\n'),
           ' ': '', // cot trong ben phai "Personalization"
           name: addr.name,
           address1: addr.address1,
@@ -785,6 +860,12 @@
     return size.replace(/^(\d+)-(\d+)([A-Za-z]*)$/, '$1/$2$3');
   }
 
+  // Ao Gildan Youth: them "Y" vao truoc size chu (M -> YM, XL -> YXL). Khong them lai neu da co Y.
+  function themYChoGildanYouth(title, size) {
+    if (!size || !/gildan/i.test(title || '') || !/youth/i.test(title || '')) return size;
+    return /^(XXS|XS|S|M|L|XL|XXL|[2-5]XL)$/i.test(size.trim()) ? 'Y' + size.trim().toUpperCase() : size;
+  }
+
   // Thay dau nhay don cong (’) bang dau nhay don thang (') trong tat ca cac cot dang chu.
   function fixCurlyApostrophe(value) {
     if (typeof value !== 'string') return value;
@@ -796,6 +877,7 @@
     const cleanData = data.map((row) => {
       const out = {};
       HEADERS.forEach((h) => { out[h] = fixCurlyApostrophe(row[h] !== undefined ? row[h] : ''); });
+      out.size = themYChoGildanYouth(out.title, out.size);
       out.title = cleanTitleForExport(out.title);
       out.size = cleanSizeForExport(out.size);
       out.mockUpFront = fixCFormatUrl(out.mockUpFront);
@@ -847,8 +929,16 @@
   // cac bang xuat khac (vd ket qua "Lay Earnings theo ma don" chi co 2 cot).
   function copyDataToClipboard(cleanData, headers = HEADERS) {
     if (typeof GM_setClipboard === 'undefined') return;
+    // Cot Personalization co the nhieu dong (Personalization that + Buyer note + Private note): boc o trong ngoac kep (nhan doi
+    // dau " ben trong) de Google Sheets/Excel hieu la 1 O nhieu dong khi dan, khong tach thanh nhieu hang. Cac cot khac giu cach cu.
     const tsv = cleanData
-      .map((row) => headers.map((h) => String(row[h] !== undefined ? row[h] : '').replace(/[\t\r\n]+/g, ' ')).join('\t'))
+      .map((row) => headers.map((h) => {
+        const v = String(row[h] !== undefined ? row[h] : '');
+        if (h === 'Personalization' && /[\r\n]/.test(v)) {
+          return '"' + v.replace(/\r/g, '').replace(/\t/g, ' ').replace(/"/g, '""') + '"';
+        }
+        return v.replace(/[\t\r\n]+/g, ' ');
+      }).join('\t'))
       .join('\n');
     GM_setClipboard(tsv, 'text');
   }
@@ -968,15 +1058,52 @@
   }
 
   // Nut dong overlay: <button ...><svg class="etsy-icon">...</svg><span class="screen-reader-only">Close</span></button>
-  function findCloseOrderDetailButton() {
-    const spans = document.querySelectorAll('span.screen-reader-only');
-    for (const span of spans) {
-      if (span.textContent.trim().toLowerCase() === 'close') {
-        const btn = span.closest('button');
-        if (btn) return btn;
-      }
+  //
+  // QUAN TRONG: trang Etsy con NHIEU nut "Close" khac (vd khung "Etsy Seller Support / Get Help" o goc duoi phai
+  // cung co nut dong "Close"). Truoc day lay nut "Close" DAU TIEN tren ca trang -> co the bam nham nut cua khung
+  // Get Help (nut bat/tat nen lam khung Get Help MO RA thay vi dong bang don). Nay chi lay nut Close dang hien thi
+  // va GAN NHAT tab "Earnings" cua bang chi tiet don (cung bang voi tab do).
+  function tatCaNutDong() {
+    const out = [];
+    document.querySelectorAll('span.screen-reader-only').forEach((span) => {
+      if (span.textContent.trim().toLowerCase() !== 'close') return;
+      const btn = span.closest('button');
+      if (btn && isVisible(btn)) out.push(btn);
+    });
+    return out;
+  }
+
+  function tabEarningsDangHien() {
+    const candidates = document.querySelectorAll('a, button, div, span, li');
+    for (const el of candidates) {
+      if (el.children.length === 0 && el.textContent && el.textContent.trim() === SEL.earningsTabText && isVisible(el)) return el;
     }
     return null;
+  }
+
+  // Do sau cua to tien chung gan nhat cua 2 phan tu (cang sau = cang cung 1 khoi nho).
+  function doSauToTienChung(a, b) {
+    const chuoiA = [];
+    for (let n = a; n; n = n.parentElement) chuoiA.unshift(n);
+    const chuoiB = [];
+    for (let n = b; n; n = n.parentElement) chuoiB.unshift(n);
+    let d = 0;
+    while (d < chuoiA.length && d < chuoiB.length && chuoiA[d] === chuoiB[d]) d++;
+    return d;
+  }
+
+  function findCloseOrderDetailButton() {
+    const dsNut = tatCaNutDong();
+    if (!dsNut.length) return null;
+    const tab = tabEarningsDangHien();
+    if (!tab) return dsNut.length === 1 ? dsNut[0] : null; // chua thay tab: chi nhan khi chi co dung 1 nut Close
+    let tot = null;
+    let sauNhat = -1;
+    dsNut.forEach((btn) => {
+      const d = doSauToTienChung(btn, tab);
+      if (d > sauNhat) { sauNhat = d; tot = btn; }
+    });
+    return tot;
   }
 
   function pressEscape() {
@@ -1038,6 +1165,136 @@
     return amount;
   }
 
+  // ====== LAY EARNINGS THANG QUA API NOI BO CUA ETSY (nhanh hon nhieu so voi bam giao dien) ======
+  // Khi mo tab Earnings, Etsy goi:
+  //   GET /api/v3/ajax/shop/<shopId>/mission-control/orders/earnings/<orderId>/details/all
+  // tra JSON (type "Etsy_Order_Fulfillment_EarningsDetails") co `total` NGOAI CUNG = {amount: 2875, divisor: 100, ...} la
+  // so "You earned". Goi thang API nay (cookie dang nhap san co) thi khong can mo bang / bam tab / cho hieu ung dem /
+  // dong bang: ~0,3s/don thay vi ~3s. Tu v3.20 KHONG con mo don dau de "hoc" nua (da biet chac duong dan).
+  //
+  // CHONG SAI: moi phan hoi duoc kiem tra truoc khi tin (xem kiemTraPhanHoiEarnings); khong qua kiem tra / API loi >= 3 lan /
+  // bi chan (429) / khong xac dinh duoc ma shop thi don do (hoac ca luot) quay lai cach bam giao dien.
+  let earningsApi = { shopId: null, loi: 0, tat: false };
+
+  function datLaiEarningsApi() {
+    earningsApi = { shopId: null, loi: 0, tat: false };
+  }
+
+  function earningsApiSanSang() {
+    return !earningsApi.tat;
+  }
+
+  // Ma shop dung trong URL API: lay tu cac yeu cau /api/v3/ajax/shop/<id>/ ma trang da goi, hoac tu duong dan anh
+  // san pham (i.etsystatic.com/<id>/c|r/...).
+  function timShopIdEtsy() {
+    try {
+      const entries = performance.getEntriesByType('resource') || [];
+      for (const e of entries) {
+        const m = /\/api\/v3\/ajax\/shop\/(\d+)\//.exec(e.name || '');
+        if (m) return m[1];
+      }
+    } catch (e) { /* khong co Performance API */ }
+    const imgs = document.querySelectorAll('img[src*="etsystatic.com/"]');
+    for (const img of imgs) {
+      const m = /etsystatic\.com\/(\d{6,})\/[rc]\//.exec(img.getAttribute('src') || '');
+      if (m) return m[1];
+    }
+    return null;
+  }
+
+  // Ma CSRF (chi dung khi API tra 401/403 khi khong co): thu vai cho Etsy hay de.
+  function timCsrfEtsy() {
+    try {
+      const meta = document.querySelector('meta[name="csrf_nonce"], meta[name="csrf-token"]');
+      if (meta && meta.content) return meta.content;
+      const ctx = window.Etsy && window.Etsy.Context && window.Etsy.Context.data;
+      if (ctx && ctx.csrf_nonce) return ctx.csrf_nonce;
+    } catch (e) { /* bo qua */ }
+    return null;
+  }
+
+  async function layJsonEarnings(orderId) {
+    if (!earningsApi.shopId) earningsApi.shopId = timShopIdEtsy();
+    if (!earningsApi.shopId) {
+      earningsApi.tat = true; // khong biet ma shop -> khong goi duoc API, ca luot dung cach bam giao dien
+      throw new Error('khong xac dinh duoc ma shop');
+    }
+    const url = `/api/v3/ajax/shop/${earningsApi.shopId}/mission-control/orders/earnings/${encodeURIComponent(orderId)}/details/all`;
+    const goi = async (csrf) => {
+      const ctrl = new AbortController();
+      const hen = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        const headers = { Accept: '*/*', 'Content-Type': 'application/json' };
+        if (csrf) headers['x-csrf-token'] = csrf;
+        return await fetch(url, { method: 'GET', credentials: 'same-origin', headers, signal: ctrl.signal });
+      } finally {
+        clearTimeout(hen);
+      }
+    };
+    let res = await goi(null);
+    if ((res.status === 401 || res.status === 403) && timCsrfEtsy()) res = await goi(timCsrfEtsy());
+    if (res.status === 429) {
+      earningsApi.tat = true; // bi gioi han toc do -> thoi dung API trong lan nay
+      throw new Error('API Earnings bi gioi han toc do (429)');
+    }
+    if (!res.ok) throw new Error('API Earnings tra ve HTTP ' + res.status);
+    const json = await res.json();
+    if (json && json.error) throw new Error('API Earnings bao loi');
+    return json;
+  }
+
+  // {amount, divisor} -> so nguyen cent (hoac null neu khong hop le)
+  function soTienTho(o) {
+    if (!o || typeof o !== 'object') return null;
+    const amount = Number(o.amount);
+    const divisor = Number(o.divisor);
+    if (!Number.isFinite(amount) || !Number.isFinite(divisor) || divisor <= 0) return null;
+    return { amount, divisor };
+  }
+
+  function dinhDangTien(t) {
+    return (t.amount / t.divisor).toFixed(Math.max(0, Math.round(Math.log10(t.divisor))));
+  }
+
+  // Kiem tra 1 phan hoi truoc khi tin: -> chuoi tien "28.75", hoac nem loi neu cau truc la.
+  //  - type phai la Etsy_Order_Fulfillment_EarningsDetails va `total` ngoai cung phai la so hop le;
+  //  - don "don gian" (khong hoan tien, khong chi phi quang cao, khong phi van chuyen rieng) thi phai dung:
+  //    total == buyer_paid_details.total_paid + fees_and_credits_details.total (vd 34,46 - 5,71 = 28,75). Neu Etsy doi
+  //    y nghia cua `total` thi phep cong nay lech -> khong tin, quay lai bam giao dien. Don phuc tap thi nhan `total` cua Etsy.
+  function kiemTraPhanHoiEarnings(json) {
+    if (!json || json.type !== 'Etsy_Order_Fulfillment_EarningsDetails') throw new Error('JSON khong dung loai Earnings');
+    const total = soTienTho(json.total);
+    if (!total) throw new Error('JSON khong co total hop le');
+    const traTien = soTienTho(json.buyer_paid_details && json.buyer_paid_details.total_paid);
+    const phi = soTienTho(json.fees_and_credits_details && json.fees_and_credits_details.total);
+    const hoan = soTienTho(json.refunds_details && json.refunds_details.total);
+    const qc = soTienTho(json.marketing_costs_details && json.marketing_costs_details.marketing_costs);
+    const donGian = traTien && phi && hoan && hoan.amount === 0 && (!qc || qc.amount === 0) && !json.shipping_costs_details;
+    if (donGian && traTien.divisor === phi.divisor && traTien.divisor === total.divisor && traTien.amount + phi.amount !== total.amount) {
+      throw new Error('so total khong khop tong (da tra + phi) - cau truc JSON co the da doi');
+    }
+    return dinhDangTien(total);
+  }
+
+  async function layEarningsQuaApi(orderId) {
+    return kiemTraPhanHoiEarnings(await layJsonEarnings(orderId));
+  }
+
+  // Uu tien API, loi thi bam giao dien (layBangGiaoDien) cho don do.
+  // -> { raw, value }  (raw = chuoi "$..." doc tu giao dien, giu nguyen raw cu khi di bang API)
+  async function layEarningsUuTienApi(orderId, previousRaw, layBangGiaoDien) {
+    if (earningsApiSanSang()) {
+      try {
+        return { raw: previousRaw, value: await layEarningsQuaApi(orderId), quaApi: true };
+      } catch (err) {
+        earningsApi.loi++;
+        if (earningsApi.loi >= 3) earningsApi.tat = true;
+        console.warn('[Etsy Scraper] Earnings qua API loi cho don ' + orderId + ', dung cach bam giao dien:', err.message);
+      }
+    }
+    return layBangGiaoDien(orderId, previousRaw);
+  }
+
   // Chuan hoa ma don thanh chuoi, bo khoang trang thua, de tranh truong hop 1 vai dong
   // co orderNumber le kieu so / co khoang trang an... khien so khop bi lech (Set/Map
   // dung so sanh chuoi tuyet doi, "123" va "123 " la 2 gia tri khac nhau).
@@ -1056,6 +1313,7 @@
     // Gia tri "$xx.xx" tho da doc duoc o don TRUOC - truyen sang waitForEarningsAmount de
     // tranh doc nham gia tri Earnings cua don truoc con sot lai trong DOM (xem isVisible).
     let previousRaw = null;
+    datLaiEarningsApi();
 
     for (let i = 0; i < uniqueOrderNumbers.length; i++) {
       if (cancelRequested) {
@@ -1063,12 +1321,13 @@
         break;
       }
       const orderId = uniqueOrderNumbers[i];
-      await choTabHienThi();
+      // Di bang API thi khong can tab dang hien thi; bam giao dien thi can (xem choTabHienThi).
+      if (!earningsApiSanSang()) await choTabHienThi();
       if (typeof onProgress === 'function') {
-        onProgress(`⏳ (${i + 1}/${uniqueOrderNumbers.length}) Đang lấy Earnings đơn #${orderId}...`);
+        onProgress(`⏳ (${i + 1}/${uniqueOrderNumbers.length}) Đang lấy Earnings đơn #${orderId}${earningsApiSanSang() ? ' ⚡' : ''}...`);
       }
       try {
-        const result = await getEarningsByClickingOrder(orderId, previousRaw);
+        const result = await layEarningsUuTienApi(orderId, previousRaw, getEarningsByClickingOrder);
         earningsByOrder.set(orderId, result.value);
         previousRaw = result.raw;
       } catch (err) {
@@ -1077,7 +1336,7 @@
       }
       // Nghi ngan giua cac don, tranh gui request qua nhanh lien tuc, khong can lau nhu truoc
       // vi cac buoc trong getEarningsByClickingOrder da tu doi (waitFor) du roi.
-      await sleep(100);
+      await sleep(earningsApiSanSang() ? 30 : 100);
     }
 
     console.log('[Etsy Scraper] Bảng Earnings theo mã đơn:', Object.fromEntries(earningsByOrder));
@@ -1192,16 +1451,21 @@
     if (!kiemTraXLSXSanSang()) return;
 
     const newRows = extractOrdersFromPage();
+    const dsPP = donPaymentProcessing.slice();
+    const dsGhiChu = donCoGhiChu.slice();
+    if (newRows.length === 0 && dsPP.length) {
+      hienThongBao(`⚠️ Không có đơn nào để xuất: cả ${dsPP.length} đơn trên trang đều đang Payment Processing.`, '#D97706');
+      hienBangPaymentProcessing(dsPP);
+      return;
+    }
     if (newRows.length === 0) {
       hienThongBao('⚠️ Không tìm thấy đơn hàng nào trên trang hiện tại. Kiểm tra Console (F12) để xem log.', '#DC2626');
       console.log('[Etsy Scraper] Khong tim thay orderLinks. Kiem tra lai selector.');
       return;
     }
 
-    const originalText = btnScanEarnings.textContent;
     setRunningState(true);
-    if (withEarnings) btnScanEarnings.textContent = '⏳ Đang xử lý...';
-    else btnScanOnly.textContent = '⏳ Đang xử lý...';
+    datNutDangChay(withEarnings ? btnScanEarnings : btnScanOnly, true);
 
     try {
       let stopped = false;
@@ -1210,9 +1474,6 @@
       }
 
       // Xoa du lieu cu, chi giu lai du lieu vua quet duoc
-      saveData(newRows);
-      updatePanelCount();
-
       exportToExcelFile(newRows);
 
       // Neu co truong dia chi bi chuyen tu chu khong phai Latin sang Latin (Nga, Hy Lap,
@@ -1236,9 +1497,10 @@
       console.error('[Etsy Scraper] Lỗi trong quá trình quét:', err);
       hienThongBao('❌ Lỗi: ' + err.message, '#DC2626');
     } finally {
-      btnScanEarnings.textContent = originalText;
-      btnScanOnly.textContent = '📦 Quét đơn & tải Excel';
+      datNutDangChay(btnScanEarnings, false);
+      datNutDangChay(btnScanOnly, false);
       setRunningState(false);
+      hienCacBangSauKhiQuet(dsPP, dsGhiChu);
     }
   }
 
@@ -1259,7 +1521,7 @@
     }
 
     setRunningState(true);
-    btnEarningsOnly.textContent = '⏳ Đang xử lý...';
+    datNutDangChay(btnEarningsOnly, true);
 
     const results = [];
     // Neu danh sach nhap tay co ma don TRUNG NHAU, chi lay Earnings cho LAN XUAT HIEN DAU
@@ -1269,6 +1531,7 @@
     let stopped = false;
     // Gia tri "$xx.xx" tho da doc duoc o don TRUOC - xem ghi chu o fillEarningsForRowsByClick.
     let previousRaw = null;
+    datLaiEarningsApi();
     try {
       for (let i = 0; i < ids.length; i++) {
         if (cancelRequested) {
@@ -1283,10 +1546,10 @@
         }
         daXuLyMaDon.add(id);
 
-        await choTabHienThi();
-        hienThongBao(`⏳ (${i + 1}/${ids.length}) Đang lấy Earnings đơn #${id}...`, '#2563EB');
+        if (!earningsApiSanSang()) await choTabHienThi();
+        hienThongBao(`⏳ (${i + 1}/${ids.length}) Đang lấy Earnings đơn #${id}${earningsApiSanSang() ? ' ⚡' : ''}...`, '#2563EB');
         try {
-          const result = await getEarningsForOrderBySearch(id, previousRaw);
+          const result = await layEarningsUuTienApi(id, previousRaw, getEarningsForOrderBySearch);
           results.push({ 'Mã đơn': id, Earnings: result.value });
           previousRaw = result.raw;
         } catch (err) {
@@ -1294,7 +1557,7 @@
           results.push({ 'Mã đơn': id, Earnings: 'LỖI: ' + err.message });
         }
         // Xem ghi chu o fillEarningsForRowsByClick - cac buoc ben trong da tu doi du roi.
-        await sleep(100);
+        await sleep(earningsApiSanSang() ? 30 : 100);
       }
 
       if (results.length === 0) {
@@ -1317,13 +1580,12 @@
       console.error('[Etsy Scraper] Lỗi khi lấy Earnings theo danh sách mã đơn:', err);
       hienThongBao('❌ Lỗi: ' + err.message, '#DC2626');
     } finally {
-      btnEarningsOnly.textContent = '💰 Lấy Earnings theo mã đơn & tải Excel';
+      datNutDangChay(btnEarningsOnly, false);
       setRunningState(false);
     }
   }
 
   // ====== GIAO DIEN NOI (FLOATING PANEL): KEO THA + THU NHO/MO RONG ======
-  let countLabel;
   let messageBox;
   let btnScanEarnings;
   let btnScanOnly;
@@ -1351,14 +1613,9 @@
       btnStop.style.display = isRunning ? 'block' : 'none';
       btnStop.disabled = false;
       btnStop.textContent = '⏹ Dừng';
+      datNutDangChay(btnStop, false);
     }
     cancelRequested = false;
-  }
-
-  function updatePanelCount() {
-    if (countLabel) {
-      countLabel.textContent = `Đã lưu: ${getStoredData().length} dòng`;
-    }
   }
 
   // Hien thong bao ngay ben duoi panel, thay cho alert() phai bam OK.
@@ -1373,109 +1630,87 @@
     }, 5000);
   }
 
-  // ====== GIAO DIEN SUA QUY DOI MAU (BI_DANH) NGAY TREN PANEL ======
-
-  // Doi 1 bang bi danh {key: value} thanh van ban nhieu dong "key=value" de hien trong textarea.
-  function bienDoiBiDanhThanhVanBan(obj) {
-    return Object.keys(obj || {}).map((k) => `${k}=${obj[k]}`).join('\n');
+  // Bang thong bao chung (tieu de + goi y + cac dong chu, co nut Copy danh sach / Dong). Tra ve Promise xong khi dong bang.
+  function hienBangDong({ id, tieuDe, mauDau, goiY, dong }) {
+    return new Promise((resolve) => {
+      const cu = document.getElementById(id);
+      if (cu) cu.remove();
+      const nen = document.createElement('div');
+      nen.id = id;
+      nen.style.cssText =
+        'position:fixed; inset:0; z-index:2147483647; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; font-family:sans-serif;';
+      const hop = document.createElement('div');
+      hop.style.cssText =
+        'background:#fff; border-radius:10px; width:min(440px,92vw); max-height:80vh; display:flex; flex-direction:column; box-shadow:0 10px 30px rgba(0,0,0,.35); overflow:hidden;';
+      const dau = document.createElement('div');
+      dau.style.cssText = `background:${mauDau}; color:#fff; padding:10px 12px; font-weight:700; font-size:14px;`;
+      dau.textContent = tieuDe;
+      const than = document.createElement('div');
+      than.style.cssText = 'padding:8px 12px; overflow-y:auto; font-size:13px; color:#111;';
+      const gy = document.createElement('div');
+      gy.style.cssText = 'color:#6B7280; font-size:12px; margin-bottom:6px;';
+      gy.textContent = goiY;
+      than.appendChild(gy);
+      dong.forEach((chu) => {
+        const d = document.createElement('div');
+        d.style.cssText = 'padding:5px 2px; border-top:1px solid #E5E7EB; font-family:ui-monospace,monospace; user-select:text;';
+        d.textContent = chu;
+        than.appendChild(d);
+      });
+      const chan = document.createElement('div');
+      chan.style.cssText = 'display:flex; gap:6px; padding:10px 12px; border-top:1px solid #E5E7EB;';
+      const taoNutBang = (nhan, mau) => {
+        const b = document.createElement('button');
+        b.textContent = nhan;
+        b.className = 'eos-btn';
+        b.style.cssText = `flex:1; background:${mau};`;
+        return b;
+      };
+      const dongBang = () => { nen.remove(); resolve(); };
+      const nutChep = taoNutBang('📋 Copy danh sách', '#2563EB');
+      nutChep.onclick = () => {
+        if (typeof GM_setClipboard !== 'undefined') GM_setClipboard(dong.join('\n'), 'text');
+        nutChep.textContent = '✓ Đã copy';
+      };
+      const nutDong = taoNutBang('Đóng', '#1a7f37');
+      nutDong.onclick = dongBang;
+      chan.appendChild(nutChep);
+      chan.appendChild(nutDong);
+      hop.appendChild(dau);
+      hop.appendChild(than);
+      hop.appendChild(chan);
+      nen.appendChild(hop);
+      nen.addEventListener('click', (e) => { if (e.target === nen) dongBang(); });
+      (document.getElementById('etsy-order-scraper-panel') || document.body).appendChild(nen);
+    });
   }
 
-  // Nguoc lai: doi van ban nhieu dong "Ten Etsy=Ten chinh thuc" thanh bang bi danh {key: value}.
-  // Bo qua dong trong/khong co dau "=". Key duoc chuan hoa ve chu thuong (khong phan biet
-  // hoa/thuong khi so khop, giong logic resolveColorForGarment).
-  function bienDoiVanBanThanhBiDanh(text) {
-    const out = {};
-    (text || '').split('\n').forEach((dong) => {
-      const idx = dong.indexOf('=');
-      if (idx === -1) return;
-      const key = dong.slice(0, idx).trim().toLowerCase();
-      const value = dong.slice(idx + 1).trim();
-      if (key && value) out[key] = value;
+  // Don bi bo qua vi dang Payment Processing: "Ma don - Payment Processing".
+  function hienBangPaymentProcessing(ds) {
+    return hienBangDong({
+      id: 'eos-pp-modal',
+      tieuDe: `Đã bỏ qua ${ds.length} đơn đang Payment Processing`,
+      mauDau: 'linear-gradient(135deg,#D97706,#F59E0B)',
+      goiY: 'Các đơn này chưa được xuất vào Excel. Quét lại sau khi Etsy xử lý xong thanh toán.',
+      dong: ds.map((ma) => `${ma} - Payment Processing`),
     });
-    return out;
   }
 
-  // Mo 1 hop thoai (overlay) cho phep xem/sua truc tiep bang bi danh mau cho ca 6 loai ao,
-  // khong can sua code. Luu qua GM_setValue (COLOR_ALIAS_STORAGE_KEY) va cap nhat ngay bien
-  // biDanhHienTai de ap dung tu lan quet tiep theo, khong can tai lai trang.
-  function moModalSuaQuyDoiMau() {
-    const overlay = document.createElement('div');
-    overlay.id = 'eos-color-alias-overlay';
-    overlay.style.cssText = `
-      position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:1000000;
-      display:flex; align-items:center; justify-content:center; padding:20px;
-      font-family:sans-serif;
-    `;
-
-    const hop = document.createElement('div');
-    hop.style.cssText = `
-      background:#fff; border-radius:10px; width:100%; max-width:480px; max-height:85vh;
-      overflow-y:auto; padding:16px;
-    `;
-
-    const tieuDe = document.createElement('div');
-    tieuDe.innerHTML = `
-      <div style="font-weight:bold; font-size:15px; margin-bottom:4px;">🎨 Sửa quy đổi màu theo loại áo</div>
-      <div style="font-size:11px; color:#6b7280; margin-bottom:10px;">
-        Mỗi dòng 1 quy đổi, dạng <code>Tên Etsy=Tên chính thức</code>. Ví dụ:
-        <code>Dark Heather=Dark Grey Heather</code>. Dòng trống hoặc không có dấu "=" sẽ bị bỏ qua.
-      </div>
-    `;
-    hop.appendChild(tieuDe);
-
-    const cacTextarea = {};
-    Object.keys(TEN_HIEN_THI_LOAI_AO).forEach((key) => {
-      const nhan = document.createElement('div');
-      nhan.textContent = TEN_HIEN_THI_LOAI_AO[key];
-      nhan.style.cssText = 'font-weight:bold; font-size:12px; margin:10px 0 4px;';
-      hop.appendChild(nhan);
-
-      const ta = document.createElement('textarea');
-      ta.value = bienDoiBiDanhThanhVanBan(biDanhHienTai[key]);
-      ta.style.cssText = 'width:100%; height:56px; box-sizing:border-box; font-size:12px; resize:vertical;';
-      hop.appendChild(ta);
-      cacTextarea[key] = ta;
+  // Don co ghi chu: "Ma don - Private note, Buyer note".
+  function hienBangGhiChu(ds) {
+    return hienBangDong({
+      id: 'eos-note-modal',
+      tieuDe: `${ds.length} đơn có ghi chú`,
+      mauDau: 'linear-gradient(135deg,#7C3AED,#8B5CF6)',
+      goiY: 'Ghi chú đã được thêm vào ô Personalization (xuống dòng, có nhãn "Buyer note:" / "Private note:").',
+      dong: ds.map((d) => `${d.ma} - ${d.loai.join(', ')}`),
     });
+  }
 
-    const dongNut = document.createElement('div');
-    dongNut.style.cssText = 'display:flex; gap:8px; margin-top:14px;';
-
-    const btnXoaHet = document.createElement('button');
-    btnXoaHet.textContent = '🗑️ Xoá hết';
-    btnXoaHet.title = 'Xoá trắng tất cả các ô bên trên, chưa lưu ngay - vẫn phải bấm Lưu';
-    btnXoaHet.style.cssText = 'flex:1; padding:8px 10px; background:#6b7280; color:#fff; border:none; border-radius:6px; font-weight:bold; font-size:13px; cursor:pointer;';
-    btnXoaHet.onclick = () => {
-      Object.keys(cacTextarea).forEach((key) => {
-        cacTextarea[key].value = '';
-      });
-    };
-
-    const btnLuu = document.createElement('button');
-    btnLuu.textContent = '💾 Lưu';
-    btnLuu.style.cssText = 'flex:1; padding:8px 10px; background:#1a7f37; color:#fff; border:none; border-radius:6px; font-weight:bold; font-size:13px; cursor:pointer;';
-    btnLuu.onclick = () => {
-      const moi = {};
-      Object.keys(cacTextarea).forEach((key) => {
-        moi[key] = bienDoiVanBanThanhBiDanh(cacTextarea[key].value);
-      });
-      biDanhHienTai = moi;
-      GM_setValue(COLOR_ALIAS_STORAGE_KEY, JSON.stringify(moi));
-      // KHONG dong cua so sau khi luu - de nguoi dung tiep tuc sua/kiem tra ngay trong hop thoai.
-      hienThongBao('✅ Đã lưu quy đổi màu.', '#16A34A');
-    };
-
-    const btnDong = document.createElement('button');
-    btnDong.textContent = 'Đóng';
-    btnDong.style.cssText = 'flex:1; padding:8px 10px; background:#e5e7eb; color:#111827; border:none; border-radius:6px; font-weight:bold; font-size:13px; cursor:pointer;';
-    btnDong.onclick = () => document.body.removeChild(overlay);
-
-    dongNut.appendChild(btnXoaHet);
-    dongNut.appendChild(btnLuu);
-    dongNut.appendChild(btnDong);
-    hop.appendChild(dongNut);
-
-    overlay.appendChild(hop);
-    document.body.appendChild(overlay);
+  // Hien lan luot cac bang sau khi xuat xong (cai nay dong roi moi hien cai kia).
+  async function hienCacBangSauKhiQuet(dsPP, dsGhiChu) {
+    if (dsPP.length) await hienBangPaymentProcessing(dsPP);
+    if (dsGhiChu.length) await hienBangGhiChu(dsGhiChu);
   }
 
   function docTrangThaiPanel() {
@@ -1540,7 +1775,1184 @@
     });
   }
 
+  // =====================================================================
+  // ====== AUTO TRACKING (gop tu script "Etsy Auto Tracking (from Google Sheet)") ======
+  // Dien tracking + hang van chuyen tu Google Sheet vao cac don tren trang
+  // /your/orders/sold. Toan bo code nam trong module rieng (tranh trung ten ham
+  // voi phan Order Scraper o tren); chi giao dien duoc dua vao panel Order Scraper.
+  // =====================================================================
+  const AutoTracking = (function () {
+    // Tham chieu toi cac phan tu giao dien (gan trong buildSection)
+    let logBoxEl = null;
+    let startBtnEl = null;
+    let pauseBtnEl = null;
+    let sheetInfoEl = null;
+    let sheetCountEl = null;
+    let sheetUrlInput = null;
+    let canhBaoScriptCuEl = null;
+
+    // Script cu "Etsy Auto Tracking (from Google Sheet)" (v4.8, da gop vao Order Scraper tu
+    // v3.0 nhung van con trong Violentmonkey neu chua xoa) tao panel #at-panel va lay nut bang
+    // document.getElementById('at-...'). Neu chay song song, 2 vong cung dien tracking vao cung
+    // don, tranh nhau mo/dong modal "Complete order" -> khong dien duoc / modal tat ngay.
+    function coScriptTrackingCuDangChay() {
+      return !!document.getElementById('at-panel');
+    }
+
+    function kiemTraScriptCu() {
+      const coCu = coScriptTrackingCuDangChay();
+      if (canhBaoScriptCuEl) canhBaoScriptCuEl.style.display = coCu ? 'block' : 'none';
+      return coCu;
+    }
+
+    // Manual overrides if the automatic substring match picks the wrong
+    // carrier option. Key = lowercase DVVC/carrier text (or part of it) as it
+    // appears in the sheet, value = exact text of the Etsy <option> to pick.
+    // Leave empty if the automatic matching (see matchCarrierOption) works
+    // fine for your shop.
+    const CARRIER_ALIASES = {
+      // 'dhl ecommerce': 'DHL',
+    };
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    // Used by the order-code-first / customer-name-fallback order matching.
+    function normalizeName(s) {
+      return (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+
+    const RUN_KEY = 'AT_RUNNING';
+    const PAUSE_KEY = 'AT_PAUSED';
+
+    // Short log lines shown inside the on-page panel (kept separate from the
+    // full console log, which stays verbose for debugging).
+    const MAX_UI_LOG_LINES = 12;
+
+    function uiLog(text) {
+      const box = logBoxEl;
+      if (!box) return;
+      const time = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+      const line = document.createElement('div');
+      line.style.cssText =
+        'white-space:pre-wrap; word-break:break-word; border-bottom:1px solid rgba(255,255,255,.06); padding:2px 0;';
+      line.textContent = `${time} ${text}`;
+      box.appendChild(line);
+      while (box.children.length > MAX_UI_LOG_LINES) box.removeChild(box.firstChild);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    // Dich cac loi thuong gap sang tieng Viet ngan gon (console van giu thong bao goc).
+    function dichLoi(m) {
+      m = String(m || '');
+      if (/^Timeout waiting for/i.test(m)) return 'quá thời gian chờ (' + m.replace(/^Timeout waiting for:\s*/i, '') + ')';
+      if (/carrier select not found/i.test(m)) return 'không thấy ô chọn DVVC';
+      if (/No "Other" option/i.test(m)) return 'DVVC không có mục Other';
+      if (/submit button not found/i.test(m)) return 'không thấy nút gửi';
+      if (/^HTTP 4(01|03)/.test(m)) return 'Sheet chưa chia sẻ công khai (' + m + ')';
+      if (/^HTTP 404/.test(m)) return 'không tìm thấy Sheet (404)';
+      if (/network error/i.test(m)) return 'lỗi mạng';
+      if (/^timeout$/i.test(m)) return 'hết thời gian tải';
+      return m;
+    }
+
+    function log(...a) {
+      console.log('%c[AutoTrack]', 'color:#0ea5e9;font-weight:bold', ...a);
+      let text = a.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' ');
+      text = text.replace(/\s+/g, ' ').trim();
+      if (text.length > 90) text = text.slice(0, 87) + '...';
+      uiLog(text);
+    }
+
+    // Bam Stop phai dung NGAY, khong doi het thoi gian cho (toi 8s/buoc) cua buoc dang ket:
+    // moi vong cho kiem tra co RUN_KEY (xem bamStopGiuaChung) va nem loi dac biet de thoat.
+    const STOP_MSG = 'Stopped by user';
+    const laLoiDung = (e) => !!e && e.message === STOP_MSG;
+
+    // Gui that bai: bam Complete order nhung Etsy khong nhan (nut quay mai / modal khong dong, thuong do
+    // yeu cau batch-complete bi cat ket noi). Cac don sau se loi day chuyen den khi F5 -> DUNG CA LUOT.
+    const GUI_LOI_MSG = 'Etsy khong nhan yeu cau gui';
+    const laLoiGui = (e) => !!e && e.message === GUI_LOI_MSG;
+
+    // TONG thoi gian tu luc modal mo toi luc bam Complete order la 2 giay (TONG_THAO_TAC_MODAL_MS); 3 thao tac (chon DVVC,
+    // dien tracking, bam Complete) moi thao tac bat dau o 1 thoi diem NGAU NHIEN trong khoang do (giong nguoi
+    // that, tranh bi Etsy chan). Cac buoc cho khac giu nguyen; thao tac nao den som hon thoi diem thi doi,
+    // tre hon thi chay luon. Chia nho de bam Dung thoat ngay.
+    const TONG_THAO_TAC_MODAL_MS = 2000; // tong tu luc modal mo toi luc bam Complete (tu v3.16; truoc do ngau nhien 2-5s)
+    function lapLichModal(batDau) {
+      const tong = TONG_THAO_TAC_MODAL_MS;
+      const t1 = tong * (0.2 + Math.random() * 0.6); // bat dau chon DVVC
+      const t2 = t1 + (tong - t1) * (0.2 + Math.random() * 0.6); // bat dau dien tracking
+      return { t1, t2, t3: tong, choDen: async (t) => {
+        while (Date.now() - batDau < t) {
+          if (!GM_getValue(RUN_KEY)) throw new Error(STOP_MSG);
+          await sleep(Math.min(250, t - (Date.now() - batDau)));
+        }
+      } };
+    }
+
+    async function waitFor(fn, { timeout = 10000, interval = 200, desc = '' } = {}) {
+      const start = Date.now();
+      while (Date.now() - start < timeout) {
+        if (!GM_getValue(RUN_KEY)) throw new Error(STOP_MSG);
+        const v = await fn();
+        if (v) return v;
+        await sleep(interval);
+      }
+      throw new Error('Timeout waiting for: ' + desc);
+    }
+
+    function setNativeValue(el, value) {
+      const proto = Object.getPrototypeOf(el);
+      const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+      desc.set.call(el, value);
+    }
+
+
+    function getOrderIds() {
+      return Array.from(document.querySelectorAll('a[href*="order_id="]'))
+        .map((a) => {
+          const m = a.href.match(/order_id=(\d+)/);
+          return m ? m[1] : null;
+        })
+        .filter((v, i, arr) => v && arr.indexOf(v) === i);
+    }
+
+    // Look the row up fresh by order id rather than keeping a DOM reference
+    // captured earlier — completing an order re-renders the list (the
+    // finished row disappears), which can leave previously-captured element
+    // references detached/stale, causing clicks on them to silently do
+    // nothing (symptom: "dropdown open" timeouts right after a completion).
+    function findRowByOrderId(orderId) {
+      const a = document.querySelector(`a[href*="order_id=${orderId}"]`);
+      return a ? a.closest('.panel-body-row') : null;
+    }
+
+    async function waitForRow(orderId, timeout = 4000) {
+      try {
+        return await waitFor(() => findRowByOrderId(orderId), {
+          timeout,
+          interval: 200,
+          desc: 'row for order ' + orderId,
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    // Shipping recipient's name, used as a fallback match key when an order
+    // code doesn't turn up a match in the Sheet data (e.g. a cancelled order
+    // redone under a different code keeps the same shipping name).
+    function getOrderCustomerName(row) {
+      // Prefer the "Ship to" summary name (the actual shipping recipient) — a
+      // <div class="text-body-smaller strong"> beneath the Ship to accordion.
+      // Whether Etsy wraps the text in an extra
+      // <span data-test-id="unsanitize"> or not varies per order (confirmed:
+      // some orders render it as plain text with no such span at all), so
+      // just read the element's own text instead of depending on that span.
+      const shipToEl = row.querySelector('.text-body-smaller.strong');
+      if (shipToEl && shipToEl.textContent.trim()) return shipToEl.textContent.trim();
+
+      // Fallback: the buyer's account name shown at the top of the order (a
+      // dropdown-button holding the name + a chevron icon). The row has other
+      // dropdown buttons too (e.g. "Update progress"), so explicitly skip any
+      // whose container carries a clg-tooltip — only the action-menu ones do.
+      const dropdownButtons = row.querySelectorAll('[data-dropdown-button="true"]');
+      for (const btn of dropdownButtons) {
+        const container = btn.closest('[data-dropdown-container="true"]');
+        if (container && container.querySelector('clg-tooltip')) continue;
+        const text = btn.textContent.trim();
+        if (text) return text;
+      }
+      return '';
+    }
+
+    function findUpdateProgressTrigger(row) {
+      const groups = row.querySelectorAll('[data-dropdown-container="true"]');
+      for (const g of groups) {
+        const tip = g.querySelector('clg-tooltip');
+        if (tip && tip.textContent.includes('Update progress')) {
+          return g.querySelector('[data-dropdown-button="true"]');
+        }
+      }
+      return null;
+    }
+
+    async function openCompleteOrderModal(row, orderId) {
+      const trigger = findUpdateProgressTrigger(row);
+      if (!trigger) return false; // no "Update progress" action on this row -> skip
+
+      // Scroll the row into view first — some pages skip/deprioritise click
+      // handling on elements sitting outside the viewport.
+      row.scrollIntoView({ block: 'center' });
+      await sleep(150);
+
+      const container = trigger.closest('[data-dropdown-container="true"]');
+      const menu = container.querySelector('[data-dropdown-target="true"]');
+      // Check multiple signals (trigger's own aria-expanded as well as the
+      // menu's aria-hidden/class) since which one flips first can vary.
+      const isOpen = () =>
+        trigger.getAttribute('aria-expanded') === 'true' ||
+        menu.getAttribute('aria-hidden') === 'false' ||
+        !menu.classList.contains('is-closed');
+
+      trigger.click();
+      await sleep(250);
+
+      try {
+        await waitFor(isOpen, { timeout: 8000, desc: 'dropdown open for order ' + orderId });
+      } catch (e) {
+        // Dropdown never opened in time (page was busy/laggy). Try to close it
+        // again so it doesn't sit open and block clicks on the next order.
+        trigger.click();
+        throw e;
+      }
+
+      const completeBtn = Array.from(menu.querySelectorAll('button')).find((b) =>
+        b.textContent.trim().includes('Complete order')
+      );
+      if (!completeBtn) {
+        // No "Complete order" action (already shipped / cancelled / etc.) -> skip
+        trigger.click(); // close the dropdown again
+        return false;
+      }
+      completeBtn.click();
+
+      await waitFor(
+        () => document.querySelector(`select[name="carrierNameSelect-${orderId}"]`),
+        { timeout: 8000, desc: 'Complete order modal for ' + orderId }
+      );
+      return true;
+    }
+
+    function matchCarrierOption(select, carrierRaw) {
+      const carrierNorm = carrierRaw.trim().toLowerCase();
+
+      for (const key of Object.keys(CARRIER_ALIASES)) {
+        if (carrierNorm.includes(key)) {
+          const wanted = CARRIER_ALIASES[key].toLowerCase();
+          const opt = Array.from(select.querySelectorAll('option')).find(
+            (o) => o.textContent.trim().toLowerCase() === wanted
+          );
+          if (opt) return opt;
+        }
+      }
+
+      const options = Array.from(select.querySelectorAll('option')).filter((o) => {
+        const t = o.textContent.trim().toLowerCase();
+        return t && t !== 'other' && t !== 'select shipping carrier';
+      });
+
+      // Exact match wins; otherwise a substring match only counts when the
+      // shorter side is at least 3 chars (avoids a tiny option like "US"
+      // matching inside an unrelated carrier), preferring the longest option.
+      const exact = options.find((o) => o.textContent.trim().toLowerCase() === carrierNorm);
+      if (exact) return exact;
+
+      const partial = options.filter((o) => {
+        const t = o.textContent.trim().toLowerCase();
+        if (Math.min(t.length, carrierNorm.length) < 3) return false;
+        return carrierNorm.includes(t) || t.includes(carrierNorm);
+      });
+      partial.sort((a, b) => b.textContent.trim().length - a.textContent.trim().length);
+      return partial[0];
+    }
+
+    async function setClgTextInputValue(clgEl, value) {
+      const input = await waitFor(
+        () => clgEl.shadowRoot && clgEl.shadowRoot.querySelector('input'),
+        { timeout: 4000, desc: 'inner <input> of ' + (clgEl.getAttribute('name') || clgEl.tagName) }
+      );
+      const proto = Object.getPrototypeOf(input);
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+      setter.call(input, value);
+      // Only 'input' + 'change' — dispatching 'blur' too has been seen to send
+      // this custom element (and Etsy's own React tree) into a heavy re-render
+      // loop that can hang/crash the tab, especially with DevTools open.
+      input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+    }
+
+    async function fillAndSubmit(orderId, tracking, carrierRaw) {
+      const lich = lapLichModal(Date.now()); // modal vua mo xong
+      const select = document.querySelector(`select[name="carrierNameSelect-${orderId}"]`);
+      if (!select) throw new Error('carrier select not found for ' + orderId);
+
+      const matched = matchCarrierOption(select, carrierRaw);
+
+      await lich.choDen(lich.t1); // thao tac 1: chon DVVC
+      if (matched) {
+        log(`  DVVC: ${matched.textContent.trim()}`);
+        setNativeValue(select, matched.value);
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        // Let Etsy's own React tree finish re-rendering around the select
+        // before we touch anything else in the modal.
+        await sleep(500);
+      } else {
+        const other = Array.from(select.querySelectorAll('option')).find(
+          (o) => o.textContent.trim().toLowerCase() === 'other'
+        );
+        if (!other) throw new Error('No "Other" option found in carrier select');
+        log(`  DVVC: Other (${carrierRaw})`);
+        setNativeValue(select, other.value);
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        // Selecting "Other" makes the custom carrier-name field appear/enable;
+        // give the app a moment to settle before we grab and fill it — doing
+        // this too fast back-to-back is what tends to freeze the tab.
+        await sleep(500);
+
+        const carrierInput = await waitFor(
+          () => document.querySelector(`clg-text-input[name="carrierName-${orderId}"]`),
+          { timeout: 3000, desc: 'custom carrier text input' }
+        );
+        await setClgTextInputValue(carrierInput, carrierRaw);
+        await sleep(300);
+      }
+
+      await lich.choDen(lich.t2); // thao tac 2: dien tracking
+      const trackingInput = await waitFor(
+        () => document.querySelector(`clg-text-input[name="trackingCode-${orderId}"]`),
+        { timeout: 3000, desc: 'tracking number input' }
+      );
+      await setClgTextInputValue(trackingInput, tracking);
+
+      await sleep(500);
+
+      // The modal's own footer button, not the dropdown menu item -> exclude
+      // anything still living inside a dropdown container.
+      const submitBtn = Array.from(document.querySelectorAll('button')).find(
+        (b) =>
+          b.textContent.trim() === 'Complete order' &&
+          !b.closest('[data-dropdown-target="true"]')
+      );
+      if (!submitBtn) throw new Error('Modal submit button not found');
+
+      try {
+        await waitFor(() => !submitBtn.disabled, { timeout: 5000, desc: 'submit button enabled' });
+      } catch (e) {
+        if (laLoiDung(e)) throw e;
+        throw new Error(GUI_LOI_MSG); // nut ket o trang thai quay/khoa
+      }
+      await lich.choDen(lich.t3); // thao tac 3: bam Complete order (tong 2s ke tu luc modal mo)
+      submitBtn.click();
+
+      try {
+        await waitFor(
+          () => !document.querySelector(`select[name="carrierNameSelect-${orderId}"]`),
+          { timeout: 8000, desc: 'modal closed for ' + orderId }
+        );
+      } catch (e) {
+        if (laLoiDung(e)) throw e;
+        throw new Error(GUI_LOI_MSG); // gui xong nhung modal khong dong = Etsy khong nhan
+      }
+    }
+
+    function closeModalIfOpen(orderId) {
+      const select = document.querySelector(`select[name="carrierNameSelect-${orderId}"]`);
+      if (!select) return;
+      const cancelBtn = Array.from(document.querySelectorAll('button')).find(
+        (b) => b.textContent.trim() === 'Cancel'
+      );
+      if (cancelBtn) cancelBtn.click();
+    }
+
+    // ---------------------------------------------------------------------
+    // Load tracking data straight from a Google Sheets link (no copy/paste),
+    // via the CSV export endpoint. Requires the sheet's sharing set to
+    // "Anyone with the link" (Viewer) — otherwise Google serves an HTML
+    // sign-in page instead of CSV, which is detected and reported. The CSV
+    // export always includes the real header row, so columns are matched by
+    // name (ORDER CODE / FULL NAME / TRACKING / DVVC) instead of guessing a
+    // fixed position.
+    // ---------------------------------------------------------------------
+
+    let sheetMap = null; // orderId -> { tracking, carrier }
+    let sheetMapByName = null; // normalized customer name -> [{ code, tracking, carrier }, ...] (fallback)
+    let sheetTatCaId = null; // Set moi ma don XUAT HIEN tren Sheet (ke ca dong chua co tracking)
+    let sheetTatCaTen = null; // Set ten khach (chuan hoa) cua moi dong tren Sheet
+
+    function extractSheetIdAndGid(url) {
+      const idMatch = (url || '').match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+      if (!idMatch) return null;
+      const gidMatch = url.match(/[?&#]gid=(\d+)/);
+      return { sheetId: idMatch[1], gid: gidMatch ? gidMatch[1] : '0' };
+    }
+
+    function gmFetchTextOnce(url, anonymous) {
+      return new Promise((resolve, reject) => {
+        GM_xmlhttpRequest({
+          method: 'GET',
+          url,
+          anonymous: !!anonymous, // true = khong gui cookie Google (tranh 401 do dang nhap nhieu tai khoan)
+          timeout: 15000,
+          onload: (res) => {
+            if (res.status >= 200 && res.status < 300) resolve(res.responseText);
+            else reject(new Error('HTTP ' + res.status));
+          },
+          onerror: () => reject(new Error('network error')),
+          ontimeout: () => reject(new Error('timeout')),
+        });
+      });
+    }
+
+    // One retry on a transient failure (network blip / timeout / 5xx); a 4xx
+    // (e.g. 403/404) won't get better by retrying, so it fails immediately.
+    async function gmFetchText(url) {
+      try {
+        return await gmFetchTextOnce(url, false);
+      } catch (e) {
+        // 401/403 thuong do cookie cua tai khoan Google dang dang nhap trong trinh duyet khong
+        // co quyen (dang nhap nhieu tai khoan) du Sheet da chia se "Anyone with the link" ->
+        // thu lai KHONG gui cookie (nac danh). Sheet han che thi van dung cookie o lan dau.
+        if (/^HTTP 40[13]/.test(e.message)) return gmFetchTextOnce(url, true);
+        if (/^HTTP 4/.test(e.message)) throw e;
+        await sleep(1500);
+        return gmFetchTextOnce(url, false);
+      }
+    }
+
+    // Minimal RFC4180-ish CSV parser: handles quoted fields with embedded
+    // commas, real newlines, and escaped "" quotes — which is exactly how
+    // Google's CSV export represents a wrapped multi-line cell.
+    function parseCsv(text) {
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (inQuotes) {
+          if (c === '"') {
+            if (text[i + 1] === '"') {
+              field += '"';
+              i++;
+            } else {
+              inQuotes = false;
+            }
+          } else {
+            field += c;
+          }
+        } else if (c === '"') {
+          inQuotes = true;
+        } else if (c === ',') {
+          row.push(field);
+          field = '';
+        } else if (c === '\r') {
+          // ignore; \n (below) is what ends the row
+        } else if (c === '\n') {
+          row.push(field);
+          field = '';
+          rows.push(row);
+          row = [];
+        } else {
+          field += c;
+        }
+      }
+      if (field.length || row.length) {
+        row.push(field);
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    // Only orders placed within this many days are kept when loading a sheet —
+    // older rows are skipped entirely (not matched, not filled).
+    const RECENT_DAYS_LIMIT = 10;
+
+    // Parses "D/M/YY", "D/M/YYYY" (day-first, matching this sheet's ORDER DATE
+    // convention, e.g. "20/5/26") or an ISO "YYYY-MM-DD" date string. Returns
+    // null if it doesn't look like a date at all (in which case the row is
+    // kept rather than guessed away).
+    function parseSheetDate(str) {
+      const s = (str || '').trim();
+      if (!s) return null;
+
+      let m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+      if (m) {
+        const d = parseInt(m[1], 10);
+        const mo = parseInt(m[2], 10);
+        let y = parseInt(m[3], 10);
+        if (y < 100) y += 2000;
+        const dt = new Date(y, mo - 1, d);
+        return isNaN(dt.getTime()) ? null : dt;
+      }
+
+      m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      if (m) {
+        const dt = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+        return isNaN(dt.getTime()) ? null : dt;
+      }
+
+      return null;
+    }
+
+    function isWithinRecentDays(date, days) {
+      const cutoff = new Date();
+      cutoff.setHours(0, 0, 0, 0);
+      cutoff.setDate(cutoff.getDate() - days);
+      return date >= cutoff;
+    }
+
+    // The TRACKING column sometimes holds a free-text note instead of a real
+    // tracking code (e.g. "NGOÀI US", "Priority") — a placeholder meaning
+    // "not a trackable US shipment" rather than an actual tracking number.
+    // Reject anything that doesn't look like a real carrier tracking code:
+    // no whitespace, long enough, and containing at least some digits (a
+    // purely-alphabetic word like "Priority" is never a real tracking number).
+    function looksLikeTrackingNumber(str) {
+      const s = (str || '').trim();
+      if (s.length < 8) return false;
+      if (/\s/.test(s)) return false;
+      if (!/\d/.test(s)) return false;
+      return true;
+    }
+
+    // Finds a header column by trying keyword groups in priority order (all
+    // header cells checked against the first group before falling back to the
+    // next) — e.g. "ORDER DATE" contains the bare substring "ORDER", so a
+    // single flat keyword list risked matching the date column instead of the
+    // real "ORDER CODE" column whenever the date column came first.
+    function findColPriority(header, tiers) {
+      for (const tier of tiers) {
+        const idx = header.findIndex((h) => tier.some((k) => h.includes(k)));
+        if (idx !== -1) return idx;
+      }
+      return -1;
+    }
+
+    function parseSheetCsv(text) {
+      const rows = parseCsv(text).filter((r) => r.some((c) => c.trim() !== ''));
+      if (!rows.length) return { ok: false, rowCount: 0 };
+
+      const header = rows[0].map((h) => h.trim().toUpperCase());
+      const colOrder = findColPriority(header, [
+        ['ORDER CODE'],
+        ['ORDERNUMBER', 'ORDER NUMBER'],
+        ['ORDER ID'],
+        ['MA DON', 'MÃ ĐƠN'],
+        ['ORDER'],
+      ]);
+      const colName = findColPriority(header, [['FULL NAME'], ['NAME'], ['CUSTOMER']]);
+      const colTracking = findColPriority(header, [['TRACKING']]);
+      const colCarrier = findColPriority(header, [
+        ['DVVC'],
+        ['CARRIER'],
+        ['VAN CHUYEN', 'VẬN CHUYỂN'],
+      ]);
+      const colDate = findColPriority(header, [['ORDER DATE'], ['DATE', 'NGAY', 'NGÀY']]);
+
+      if (colOrder === -1 || colTracking === -1) {
+        return { ok: false, header, colOrder, colTracking };
+      }
+
+      const map = {};
+      const mapByName = {};
+      const order = [];
+      const tatCaId = new Set();
+      const tatCaTen = new Set();
+      let count = 0;
+      let skippedOld = 0;
+      let skippedNotTracking = 0;
+      for (let i = 1; i < rows.length; i++) {
+        const cells = rows[i];
+        const orderId = (cells[colOrder] || '').trim();
+        const tracking = (cells[colTracking] || '').trim();
+        const carrier = colCarrier !== -1 ? (cells[colCarrier] || '').trim() : '';
+        if (orderId) {
+          tatCaId.add(orderId);
+          const goc = maDonGoc(orderId);
+          if (goc) tatCaId.add(goc); // "12345a" cung tinh la co don 12345 tren Sheet
+          if (colName !== -1) {
+            const tenDong = normalizeName(cells[colName]);
+            if (tenDong) tatCaTen.add(tenDong);
+          }
+        }
+        if (!orderId || !tracking) continue; // order not shipped yet -> skip
+        if (!looksLikeTrackingNumber(tracking)) {
+          // A note like "NGOÀI US" / "Priority" instead of a real tracking
+          // code -> not something we can fill into Etsy, skip it.
+          skippedNotTracking++;
+          continue;
+        }
+
+        if (colDate !== -1) {
+          const date = parseSheetDate(cells[colDate]);
+          if (date && !isWithinRecentDays(date, RECENT_DAYS_LIMIT)) {
+            skippedOld++;
+            continue;
+          }
+        }
+
+        if (!(orderId in map)) order.push(orderId);
+        map[orderId] = { tracking, carrier };
+        if (colName !== -1) {
+          const name = normalizeName(cells[colName]);
+          if (name) (mapByName[name] = mapByName[name] || []).push({ code: orderId, tracking, carrier });
+        }
+        count++;
+      }
+      return { ok: true, map, mapByName, order, tatCaId, tatCaTen, count, rowCount: rows.length - 1, skippedOld, skippedNotTracking };
+    }
+
+    // Ma don tren Sheet co the co hau to chu cai khi 1 don tach nhieu goi: "12345", "12345a", "12345b".
+    // Tra ve phan so ("12345") de so voi ma don that tren Etsy.
+    function maDonGoc(code) {
+      const m = String(code || '').trim().match(/^(\d+)\s*[a-z]?$/i);
+      return m ? m[1] : null;
+    }
+
+    function lookupTracking(orderId, customerName) {
+      if (!sheetMap) return { orderId, found: false };
+      let entry = sheetMap[orderId];
+      let byName = false;
+      // Khong khop ma don hoan toan -> so den TEN khach; trung ten thi PHAI so lai ma don tren Sheet:
+      // chi nhan khi ma do la ma don Etsy + (tuy chon) 1 chu cai ("12345", "12345a", "12345b").
+      // Ten trung nhung ma don khac han (don khac cua cung 1 khach) -> KHONG nhan.
+      if (!entry && customerName && sheetMapByName) {
+        const dsTheoTen = sheetMapByName[normalizeName(customerName)] || [];
+        const khop = dsTheoTen.filter((e) => maDonGoc(e.code) === String(orderId));
+        entry = khop.length ? khop[khop.length - 1] : null;
+        byName = !!entry;
+      }
+      if (entry) return { orderId, found: true, tracking: entry.tracking, carrier: entry.carrier, byName, maSheet: entry.code };
+      // Khong co tracking hop le: phan biet "co dong tren Sheet nhung chua co tracking" va "khong co tren Sheet".
+      const coTrenSheet = !!(sheetTatCaId && sheetTatCaId.has(orderId));
+      return { orderId, found: false, coTrenSheet };
+    }
+
+    // Returns true if a real "open modal / fill / submit" attempt happened
+    // (used by runAll to decide how long to pause before the next order —
+    // a quick skip shouldn't cost the same settle time as a real completion).
+    async function processOrder(orderId) {
+      // Fetch the row first — completing an order re-renders the list (see
+      // findRowByOrderId), and we also need the customer name off of it as a
+      // fallback match key in case the order code itself doesn't match.
+      const row = await waitForRow(orderId);
+      if (!row) {
+        return false; // order no longer on page -> skip silently
+      }
+      const customerName = getOrderCustomerName(row);
+
+      log(`Đơn ${orderId}${customerName ? ' (' + customerName + ')' : ''}...`);
+
+      const result = lookupTracking(orderId, customerName);
+
+      if (!result.found) {
+        if (result.coTrenSheet) {
+          log('  Chưa tìm được Tracking → bỏ qua.');
+        } else {
+          log('  Chưa tìm được trên Sheet → bỏ qua.');
+          khongCoTrenSheet.push({ orderId, name: customerName || '' });
+        }
+        return false;
+      }
+      log(`  Thấy${result.byName ? ' (theo tên + mã đơn ' + result.maSheet + ')' : ''}: ${result.tracking} / ${result.carrier || '?'}`);
+
+      if (!result.carrier) {
+        log('  Thiếu DVVC trong Sheet → bỏ qua.');
+        return false;
+      }
+
+      const opened = await openCompleteOrderModal(row, orderId);
+      if (!opened) {
+        log('  Đơn không có nút Complete order → bỏ qua.');
+        return false;
+      }
+
+      try {
+        await fillAndSubmit(orderId, result.tracking, result.carrier);
+        log('  ✓ Đã điền xong.');
+      } catch (e) {
+        closeModalIfOpen(orderId);
+        if (laLoiGui(e)) throw e; // dung ca luot, xu ly o runAllImpl
+        if (!laLoiDung(e)) log('  ✗ Lỗi khi điền: ' + dichLoi(e.message));
+      }
+      return true;
+    }
+
+    // Co "dang co 1 vong runAll chay" - chan viec 2 vong chay SONG SONG tren cung cac don
+    // (2 vong cung bam menu "Update progress" cua 1 don -> bam dong/mo chong nhau -> ket).
+    let vongDangChay = false;
+    let khongCoTrenSheet = []; // don chua tim thay tren Sheet trong luot chay hien tai
+    let dangKhoiDong = false; // dang tai Sheet sau khi bam Start, chua vao runAll
+
+    async function runAll() {
+      if (vongDangChay) {
+        log('Đang chạy rồi, bỏ qua lần bấm trùng.');
+        return;
+      }
+      vongDangChay = true;
+      try {
+        await runAllImpl();
+      } finally {
+        vongDangChay = false;
+      }
+    }
+
+    // Bang thong bao cac don chua tim thay tren Sheet sau khi chay xong toan bo.
+    function hienBangKhongCoTrenSheet(ds) {
+      const cu = document.getElementById('eos-at-modal');
+      if (cu) cu.remove();
+      const nen = document.createElement('div');
+      nen.id = 'eos-at-modal';
+      nen.style.cssText =
+        'position:fixed; inset:0; z-index:2147483647; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; font-family:sans-serif;';
+      const hop = document.createElement('div');
+      hop.style.cssText =
+        'background:#fff; border-radius:10px; width:min(420px,92vw); max-height:80vh; display:flex; flex-direction:column; box-shadow:0 10px 30px rgba(0,0,0,.35); overflow:hidden;';
+      const dau = document.createElement('div');
+      dau.style.cssText = 'background:linear-gradient(135deg,#1a7f37,#22a745); color:#fff; padding:10px 12px; font-weight:700; font-size:14px;';
+      dau.textContent = `Chưa tìm được trên Sheet (${ds.length} đơn)`;
+      const than = document.createElement('div');
+      than.style.cssText = 'padding:8px 12px; overflow-y:auto; font-size:13px; color:#111;';
+      const bang = document.createElement('table');
+      bang.style.cssText = 'width:100%; border-collapse:collapse;';
+      bang.innerHTML = '<tr style="text-align:left; color:#6B7280; font-size:12px;"><th style="padding:4px 6px;">Mã đơn</th><th style="padding:4px 6px;">Tên khách</th></tr>';
+      ds.forEach((d) => {
+        const tr = document.createElement('tr');
+        tr.style.cssText = 'border-top:1px solid #E5E7EB;';
+        const td1 = document.createElement('td');
+        td1.style.cssText = 'padding:5px 6px; font-family:ui-monospace,monospace; user-select:text;';
+        td1.textContent = d.orderId;
+        const td2 = document.createElement('td');
+        td2.style.cssText = 'padding:5px 6px; user-select:text;';
+        td2.textContent = d.name;
+        tr.appendChild(td1);
+        tr.appendChild(td2);
+        bang.appendChild(tr);
+      });
+      than.appendChild(bang);
+      const chan = document.createElement('div');
+      chan.style.cssText = 'display:flex; gap:6px; padding:10px 12px; border-top:1px solid #E5E7EB;';
+      const nutChep = taoNut('📋 Copy mã đơn', '#2563EB');
+      nutChep.onclick = () => {
+        const text = ds.map((d) => d.orderId).join('\n');
+        if (typeof GM_setClipboard !== 'undefined') GM_setClipboard(text, 'text');
+        nutChep.textContent = '✓ Đã copy';
+      };
+      const nutDong = taoNut('Đóng', '#1a7f37');
+      nutDong.onclick = () => nen.remove();
+      chan.appendChild(nutChep);
+      chan.appendChild(nutDong);
+      hop.appendChild(dau);
+      hop.appendChild(than);
+      hop.appendChild(chan);
+      nen.appendChild(hop);
+      nen.addEventListener('click', (e) => { if (e.target === nen) nen.remove(); });
+      // Gan vao panel de dung chung CSS nut (.eos-btn); khung panel khong co transform nen van phu kin man hinh.
+      (document.getElementById('etsy-order-scraper-panel') || document.body).appendChild(nen);
+    }
+
+    async function runAllImpl() {
+      GM_setValue(RUN_KEY, true);
+      GM_setValue(PAUSE_KEY, false);
+      capNhatTrangThaiNut();
+      khongCoTrenSheet = [];
+      let biDung = false;
+
+      if (!sheetMap) {
+        log('Chưa có dữ liệu Sheet — dán link rồi bấm Bắt đầu.');
+      }
+
+      // Always driven by the Etsy page: scan every order currently shown on
+      // this page first, then check each one against the loaded Sheet data.
+      const orderIds = getOrderIds();
+      log(`Trang này có ${orderIds.length} đơn.`);
+
+      for (const orderId of orderIds) {
+        if (!GM_getValue(RUN_KEY)) {
+          log('Đã dừng.');
+          biDung = true;
+          break;
+        }
+
+        // Pause: block right here (loop position/order id list is kept,
+        // nothing is re-scanned) until Resume is clicked or Stop cancels the run.
+        while (GM_getValue(PAUSE_KEY)) {
+          capNhatTrangThaiNut();
+          await sleep(300);
+          if (!GM_getValue(RUN_KEY)) break;
+        }
+        if (!GM_getValue(RUN_KEY)) {
+          log('Đã dừng.');
+          biDung = true;
+          break;
+        }
+        capNhatTrangThaiNut();
+
+        let attempted = false;
+        try {
+          attempted = await processOrder(orderId);
+        } catch (e) {
+          // Bam Stop giua chung khong phai la loi - chi can don dep roi vong lap tu thoat.
+          if (laLoiGui(e)) {
+            log('⛔ Etsy không nhận lệnh gửi (nút quay mãi). Đã dừng — bấm F5 rồi Bắt đầu lại.');
+            hienThongBao('⛔ Etsy không nhận lệnh gửi tracking nên đã dừng cả lượt. Bấm F5 rồi bấm Bắt đầu lại (đơn đã điền xong sẽ tự bỏ qua).', '#DC2626');
+            GM_setValue(RUN_KEY, false);
+            biDung = true;
+            break;
+          }
+          if (!laLoiDung(e)) log('Lỗi khi xử lý đơn:', e.message);
+          // Best-effort cleanup: close any dropdown/modal left open by the
+          // failed step so it doesn't block clicks on the next order.
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          // Chi bam Stop thi khong can nghi 2s cho trang on dinh - thoat vong lap ngay.
+          attempted = !laLoiDung(e);
+        }
+        // Only pay the full "let the page settle" pause after a real
+        // open-modal/fill/submit attempt; a quick non-match skip doesn't need it.
+        await sleep(attempted ? 2000 : 150);
+      }
+
+      GM_setValue(RUN_KEY, false);
+      GM_setValue(PAUSE_KEY, false);
+      capNhatTrangThaiNut();
+      log('Xong hết.');
+      // Chay het toan bo (khong bi bam Dung): hien bang cac don chua tim thay tren Sheet.
+      if (!biDung && khongCoTrenSheet.length) hienBangKhongCoTrenSheet(khongCoTrenSheet);
+    }
+
+    // Fetches + parses a single sheet URL. Returns { ok:true, ...parseSheetCsv
+    // result } or { ok:false, error } — never throws, so the caller can keep
+    // going through a list of URLs even if one of them fails.
+    async function fetchOneSheet(url) {
+      const parsed = extractSheetIdAndGid(url);
+      if (!parsed) {
+        return { ok: false, error: 'link không hợp lệ (cần dạng .../spreadsheets/d/<id>/...)' };
+      }
+
+      const exportUrl = `https://docs.google.com/spreadsheets/d/${parsed.sheetId}/export?format=csv&gid=${parsed.gid}`;
+      let text;
+      try {
+        text = await gmFetchText(exportUrl);
+      } catch (e) {
+        const loiQuyen = /^HTTP 40[13]/.test(e.message);
+        return { ok: false, error: loiQuyen ? `không có quyền đọc (${e.message}) — kiểm tra Sheet đã chia sẻ "Bất kỳ ai có đường liên kết" chưa, và phải là Google Sheets gốc (không phải file Excel .xlsx tải lên Drive)` : `không tải được (${e.message})` };
+      }
+
+      if (/^\s*<(!DOCTYPE|html)/i.test(text)) {
+        return { ok: false, error: 'chưa share công khai (Share -> Anyone with the link -> Viewer)' };
+      }
+
+      const result = parseSheetCsv(text);
+      if (!result.ok) {
+        const missing = [];
+        if (result.colOrder === -1) missing.push('ORDER CODE');
+        if (result.colTracking === -1) missing.push('TRACKING');
+        return { ok: false, error: `thiếu cột ${missing.join(', ')}` };
+      }
+      if (result.count === 0) {
+        const parts = [];
+        if (result.skippedOld > 0) parts.push(`${result.skippedOld} đơn có tracking nhưng cũ hơn ${RECENT_DAYS_LIMIT} ngày`);
+        if (result.skippedNotTracking > 0)
+          parts.push(`${result.skippedNotTracking} dòng ghi chú không phải mã tracking (VD: "NGOÀI US", "Priority")`);
+        const reason = parts.length
+          ? parts.join('; ')
+          : `đọc được ${result.rowCount} dòng nhưng không đơn nào có TRACKING`;
+        return { ok: false, error: reason };
+      }
+      return result;
+    }
+
+    // Loads and merges sheet data from one or more Google Sheets links (one
+    // per line — see fetchOneSheet/parseSheetCsv above for the "Anyone with
+    // the link" requirement). A later sheet's entry for the same order code
+    // overwrites an earlier one; order ids are kept in first-appearance order
+    // across all sheets combined. Remembers the URLs in localStorage so Start
+    // can quietly re-fetch the latest data on every run without re-entering
+    // them. Keeps going through every URL even if some fail, and only reports
+    // total failure if NONE of them produced usable data.
+    async function loadSheetsFromUrls(urlsText) {
+      const info = sheetInfoEl;
+      const urls = (urlsText || '')
+        .split(/\r?\n/)
+        .map((u) => u.trim())
+        .filter(Boolean);
+
+      if (!urls.length) {
+        if (info) info.textContent = 'Dán ít nhất 1 link Google Sheet.';
+        return false;
+      }
+
+      if (info) info.textContent = `Đang tải dữ liệu từ ${urls.length} link Sheet...`;
+
+      const combinedMap = {};
+      const combinedMapByName = {};
+      const combinedOrder = [];
+      const combinedTatCaId = new Set();
+      const combinedTatCaTen = new Set();
+      const errors = [];
+      let okCount = 0;
+      let totalSkippedOld = 0;
+      let totalSkippedNotTracking = 0;
+
+      for (const url of urls) {
+        log('Đang tải Sheet...');
+        const result = await fetchOneSheet(url);
+        if (!result.ok) {
+          log('  ✗ Tải lỗi: ' + dichLoi(result.error));
+          errors.push(`${url}\n  -> ${result.error}`);
+          continue;
+        }
+        okCount++;
+        totalSkippedOld += result.skippedOld || 0;
+        totalSkippedNotTracking += result.skippedNotTracking || 0;
+        log(`  Đã tải ${result.count} đơn.`);
+        for (const orderId of result.order) {
+          if (!(orderId in combinedMap)) combinedOrder.push(orderId);
+          combinedMap[orderId] = result.map[orderId];
+        }
+        Object.keys(result.mapByName).forEach((k) => { combinedMapByName[k] = (combinedMapByName[k] || []).concat(result.mapByName[k]); });
+        (result.tatCaId || []).forEach((x) => combinedTatCaId.add(x));
+        (result.tatCaTen || []).forEach((x) => combinedTatCaTen.add(x));
+      }
+
+      if (!okCount) {
+        if (info) info.textContent = `Không tải được link nào.\n${errors.join('\n')}`;
+        log('Không tải được Sheet nào.');
+        return false;
+      }
+
+      sheetMap = combinedMap;
+      sheetMapByName = combinedMapByName;
+      sheetTatCaId = combinedTatCaId;
+      sheetTatCaTen = combinedTatCaTen;
+      localStorage.setItem('at_sheet_urls', urlsText);
+
+      let msg = `Đã tải ${combinedOrder.length} đơn từ ${okCount}/${urls.length} link.`;
+      if (totalSkippedOld > 0) msg += ` (bỏ qua ${totalSkippedOld} đơn cũ hơn ${RECENT_DAYS_LIMIT} ngày)`;
+      if (totalSkippedNotTracking > 0)
+        msg += ` (bỏ qua ${totalSkippedNotTracking} dòng ghi chú không phải mã tracking, VD: "NGOÀI US", "Priority")`;
+      if (errors.length) msg += `\nLỗi:\n${errors.join('\n')}`;
+      if (info) info.textContent = msg;
+      log(`Tổng ${combinedOrder.length} đơn từ ${okCount}/${urls.length} link.`);
+      return true;
+    }
+
+    // --- giao dien (kieu Order Scraper) --------------------------------
+    // Khong con dong chu "Idle/Running": nut nao dang hoat dong thi nhay sang (eos-busy).
+    // Start sang khi dang chay (hoac dang tai Sheet), Tam dung sang khi dang tam dung.
+    function capNhatTrangThaiNut() {
+      const chay = !!GM_getValue(RUN_KEY);
+      const tamDung = chay && !!GM_getValue(PAUSE_KEY);
+      datNutDangChay(startBtnEl, (chay && !tamDung) || dangKhoiDong);
+      datNutDangChay(pauseBtnEl, tamDung);
+      if (pauseBtnEl) pauseBtnEl.textContent = tamDung ? '▶ Tiếp tục' : '⏸ Tạm dừng';
+    }
+
+    function setPauseButtonLabel() {
+      capNhatTrangThaiNut();
+    }
+
+    // Live line-count so it's obvious each pasted link actually landed on its
+    // own line (a paste that silently collapses everything onto one line
+    // would otherwise look identical to the eye) instead of needing to click
+    // a separate "load" button just to find out.
+    function updateSheetUrlCount() {
+      if (!sheetCountEl || !sheetUrlInput) return;
+      const lines = sheetUrlInput.value
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (!lines.length) {
+        sheetCountEl.textContent = '';
+        return;
+      }
+      const validCount = lines.filter((l) => extractSheetIdAndGid(l)).length;
+      let text = `${lines.length} dòng — ${validCount} link Sheet hợp lệ`;
+      if (validCount !== lines.length) text += `, ${lines.length - validCount} dòng không phải link Sheet`;
+      sheetCountEl.textContent = text;
+    }
+
+    function taoNut(nhan, mau) {
+      const btn = document.createElement('button');
+      btn.textContent = nhan;
+      btn.className = 'eos-btn';
+      btn.style.cssText = `flex:1; min-width:0; padding:7px 2px; background:${mau};`;
+      return btn;
+    }
+
+    // Tao khoi giao dien Auto Tracking de gan vao panel Order Scraper.
+    function buildSection() {
+      const khoi = document.createElement('div');
+      khoi.id = 'eos-at-section';
+      canhBaoScriptCuEl = document.createElement('div');
+      canhBaoScriptCuEl.style.cssText =
+        'display:none; background:#FEF2F2; border:1px solid #DC2626; color:#991B1B; border-radius:6px; padding:5px 7px; font-size:11px; line-height:1.4; font-weight:600;';
+      canhBaoScriptCuEl.textContent =
+        '⚠️ Còn script cũ "Etsy Auto Tracking" — đã gộp vào đây nên 2 script sẽ tranh nhau điền. Xoá/tắt script cũ trong Violentmonkey rồi F5.';
+      khoi.appendChild(canhBaoScriptCuEl);
+      kiemTraScriptCu();
+      // Script cu co the nap SAU script nay nen kiem tra lai vai lan.
+      [1500, 4000, 8000].forEach((ms) => setTimeout(kiemTraScriptCu, ms));
+      khoi.style.cssText =
+        'display:flex; flex-direction:column; gap:7px; border-top:1px solid #E5E7EB; padding-top:8px; margin-top:1px;';
+
+      const tieuDe = document.createElement('div');
+      tieuDe.className = 'eos-title';
+      tieuDe.textContent = '🚚 Điền tracking từ Google Sheet';
+      khoi.appendChild(tieuDe);
+
+      const hangNut = document.createElement('div');
+      hangNut.style.cssText = 'display:flex; gap:5px;';
+      const btnStart = taoNut('▶ Bắt đầu', '#1a7f37');
+      startBtnEl = btnStart;
+      pauseBtnEl = taoNut('⏸ Tạm dừng', '#D97706');
+      const btnStop = taoNut('⏹ Dừng', '#DC2626');
+      btnStart.id = 'eos-at-start';
+      pauseBtnEl.id = 'eos-at-pause';
+      btnStop.id = 'eos-at-stop';
+      hangNut.appendChild(btnStart);
+      hangNut.appendChild(pauseBtnEl);
+      hangNut.appendChild(btnStop);
+      khoi.appendChild(hangNut);
+
+      const nhanLink = document.createElement('div');
+      nhanLink.className = 'eos-hint';
+      nhanLink.textContent = 'Link Google Sheet (mỗi link 1 dòng, chia sẻ "Anyone with the link")';
+      khoi.appendChild(nhanLink);
+
+      sheetUrlInput = document.createElement('textarea');
+      sheetUrlInput.id = 'eos-at-sheet-url';
+      sheetUrlInput.placeholder = 'https://docs.google.com/spreadsheets/d/...\nhttps://docs.google.com/spreadsheets/d/...';
+      sheetUrlInput.className = 'eos-input';
+      sheetUrlInput.style.height = '46px';
+      sheetUrlInput.value = localStorage.getItem('at_sheet_urls') || localStorage.getItem('at_sheet_url') || '';
+      sheetUrlInput.addEventListener('input', updateSheetUrlCount);
+      khoi.appendChild(sheetUrlInput);
+
+      sheetCountEl = document.createElement('div');
+      sheetCountEl.id = 'eos-at-sheet-url-count';
+      sheetCountEl.className = 'eos-hint';
+      khoi.appendChild(sheetCountEl);
+
+      sheetInfoEl = document.createElement('div');
+      sheetInfoEl.id = 'eos-at-sheet-info';
+      sheetInfoEl.className = 'eos-hint';
+      sheetInfoEl.style.whiteSpace = 'pre-wrap';
+      khoi.appendChild(sheetInfoEl);
+
+      logBoxEl = document.createElement('div');
+      logBoxEl.id = 'eos-at-log';
+      logBoxEl.className = 'eos-log';
+      khoi.appendChild(logBoxEl);
+
+      updateSheetUrlCount();
+      setPauseButtonLabel();
+
+      // Start: begins a brand-new run (fresh scan of the current order list) if
+      // idle, or resumes if currently paused. Always re-fetches the latest data
+      // from the Sheet link first (so tracking added since the last run is
+      // picked up automatically). Pause: temporarily halts the loop in place —
+      // same in-progress list, same position, nothing re-scanned. Stop: cancels
+      // the run entirely; the next Start rescans from the top.
+      btnStart.addEventListener('click', async () => {
+        if (kiemTraScriptCu()) {
+          log('⚠️ Còn script Auto Tracking cũ — xoá/tắt nó rồi F5.');
+          return;
+        }
+        if (GM_getValue(RUN_KEY)) {
+          if (GM_getValue(PAUSE_KEY)) {
+            GM_setValue(PAUSE_KEY, false);
+            setPauseButtonLabel();
+            log('Tiếp tục.');
+          }
+          return;
+        }
+        // RUN_KEY chi bat khi runAll() thuc su bat dau (sau khi tai xong Sheet, mat vai giay) nen
+        // bam Start them lan nua TRONG LUC DO van lot qua kiem tra tren -> tai Sheet nhieu lan va
+        // chay nhieu vong song song. Dung co rieng de chan ngay tu lan bam dau tien.
+        if (dangKhoiDong) {
+          log('Đang tải Sheet, đợi chút...');
+          return;
+        }
+        const urlsText = sheetUrlInput ? sheetUrlInput.value : '';
+        if (!urlsText.trim()) {
+          log('Chưa có link Sheet — dán link vào ô trên.');
+          return;
+        }
+        dangKhoiDong = true;
+        capNhatTrangThaiNut();
+        try {
+          if (!(await loadSheetsFromUrls(urlsText))) {
+            return;
+          }
+          // runAll() chay dong bo toi cho await dau tien va bat RUN_KEY ngay dau ham, nen sau
+          // dong nay cac lan bam Start tiep theo se bi chan boi RUN_KEY o tren.
+          runAll();
+        } finally {
+          dangKhoiDong = false;
+          capNhatTrangThaiNut();
+        }
+      });
+      pauseBtnEl.addEventListener('click', () => {
+        if (!GM_getValue(RUN_KEY)) return; // nothing running to pause
+        const nowPaused = !GM_getValue(PAUSE_KEY);
+        GM_setValue(PAUSE_KEY, nowPaused);
+        setPauseButtonLabel();
+        log(nowPaused ? 'Tạm dừng.' : 'Tiếp tục.');
+      });
+      btnStop.addEventListener('click', () => {
+        GM_setValue(RUN_KEY, false);
+        GM_setValue(PAUSE_KEY, false);
+        setPauseButtonLabel();
+
+        // Wipe the on-page log per earlier request (the Sheet link itself is
+        // kept, same as before, so Start doesn't need it re-entered).
+        if (logBoxEl) logBoxEl.innerHTML = '';
+      });
+
+      log('Sẵn sàng. Dán link Sheet rồi bấm Bắt đầu.');
+      return khoi;
+    }
+
+    return { buildSection };
+  })();
+
+  // CSS dung chung cho ca khoi Order Scraper lan Auto Tracking de nhin dong bo 1 giao dien.
+  // Nut dang chay: .eos-busy -> vet sang chay ngang + sang hon (khong doi chu, khong them dong trang thai).
+  function chenCssPanel() {
+    if (document.getElementById('eos-style')) return;
+    const st = document.createElement('style');
+    st.id = 'eos-style';
+    st.textContent = `
+      #etsy-order-scraper-panel, #etsy-order-scraper-panel * { box-sizing:border-box; }
+      #etsy-order-scraper-panel .eos-btn {
+        position:relative; overflow:hidden; padding:7px 8px; color:#fff; border:none; border-radius:6px;
+        font:600 12px/1.3 sans-serif; cursor:pointer; transition:filter .15s, box-shadow .15s; white-space:nowrap;
+      }
+      #etsy-order-scraper-panel .eos-btn:hover:not(:disabled) { filter:brightness(1.08); }
+      #etsy-order-scraper-panel .eos-btn:disabled { opacity:.5; cursor:not-allowed; }
+      #etsy-order-scraper-panel .eos-btn.eos-busy:disabled { opacity:1; cursor:progress; }
+      #etsy-order-scraper-panel .eos-btn.eos-busy { box-shadow:0 0 0 2px rgba(255,255,255,.9), 0 0 0 4px currentColor; }
+      #etsy-order-scraper-panel .eos-btn.eos-busy::after {
+        content:''; position:absolute; inset:0; transform:translateX(-100%);
+        background:linear-gradient(110deg, transparent 25%, rgba(255,255,255,.45) 50%, transparent 75%);
+        animation:eos-sheen 1.1s linear infinite;
+      }
+      @keyframes eos-sheen { to { transform:translateX(100%); } }
+      #etsy-order-scraper-panel .eos-input {
+        width:100%; font:12px/1.4 sans-serif; border:1px solid #D1D5DB; border-radius:6px; padding:5px 6px;
+        resize:vertical; user-select:text; color:#111;
+      }
+      #etsy-order-scraper-panel .eos-input:focus { outline:none; border-color:#1a7f37; box-shadow:0 0 0 2px rgba(26,127,55,.2); }
+      #etsy-order-scraper-panel .eos-hint { color:#6B7280; font-size:11px; line-height:1.4; }
+      #etsy-order-scraper-panel .eos-title { font:700 12px sans-serif; color:#111; }
+      #etsy-order-scraper-panel .eos-hint:empty, #etsy-order-scraper-panel .eos-log:empty { display:none; }
+      #etsy-order-scraper-panel .eos-log {
+        max-height:96px; overflow-y:auto; background:#111827; border-radius:6px; padding:5px 6px;
+        font:11px/1.4 ui-monospace, monospace; color:#D1D5DB; user-select:text;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  // Bat/tat hieu ung "dang chay" cho 1 nut.
+  function datNutDangChay(btn, bat) {
+    if (btn) btn.classList.toggle('eos-busy', !!bat);
+  }
+
   function buildPanel() {
+    chenCssPanel();
     const trangThai = docTrangThaiPanel();
 
     // Khung ngoai cung: dinh vi co dinh, keo tha duoc tu do
@@ -1609,11 +3021,7 @@
     khungMoRong.appendChild(thanhTieuDe);
 
     const vungNoiDung = document.createElement('div');
-    vungNoiDung.style.cssText = 'padding:10px; display:flex; flex-direction:column; gap:8px; max-height:70vh; overflow-y:auto;';
-
-    countLabel = document.createElement('div');
-    countLabel.style.cssText = 'color:#555; font-size:12px;';
-    vungNoiDung.appendChild(countLabel);
+    vungNoiDung.style.cssText = 'padding:10px; display:flex; flex-direction:column; gap:7px; max-height:70vh; overflow-y:auto;';
 
     // Tao 1 dong gom [checkbox Bat/Tat] + [nut bam], de nguoi dung tu chan bot nut khong
     // muon dung tren account nay - tat thi nut xam di va khong bam duoc, trang thai duoc
@@ -1630,8 +3038,6 @@
 
       function apDungTrangThai() {
         btn.disabled = !checkbox.checked;
-        btn.style.opacity = checkbox.checked ? '1' : '.5';
-        btn.style.cursor = checkbox.checked ? 'pointer' : 'not-allowed';
       }
       checkbox.addEventListener('change', () => {
         GM_setValue(storageKey, checkbox.checked);
@@ -1646,52 +3052,37 @@
     }
 
     btnScanEarnings = document.createElement('button');
-    btnScanEarnings.textContent = '🔍 Quét đơn + Earnings & tải Excel';
-    btnScanEarnings.style.cssText = `
-      padding:8px 10px; background:#1a7f37; color:#fff; border:none;
-      border-radius:6px; font-weight:bold; font-size:13px; cursor:pointer;
-    `;
+    btnScanEarnings.textContent = '🔍 Quét đơn + Earnings → Excel';
+    btnScanEarnings.className = 'eos-btn';
+    btnScanEarnings.style.background = '#1a7f37';
     btnScanEarnings.onclick = () => scanAndExport(true);
     vungNoiDung.appendChild(taoDongNutCoTheBatTat(btnScanEarnings, ENABLE_SCAN_EARNINGS_KEY));
 
     btnScanOnly = document.createElement('button');
-    btnScanOnly.textContent = '📦 Quét đơn & tải Excel';
-    btnScanOnly.style.cssText = `
-      padding:8px 10px; background:#2563EB; color:#fff; border:none;
-      border-radius:6px; font-weight:bold; font-size:13px; cursor:pointer;
-    `;
+    btnScanOnly.textContent = '📦 Quét đơn → Excel';
+    btnScanOnly.className = 'eos-btn';
+    btnScanOnly.style.background = '#2563EB';
     btnScanOnly.onclick = () => scanAndExport(false);
     vungNoiDung.appendChild(taoDongNutCoTheBatTat(btnScanOnly, ENABLE_SCAN_ONLY_KEY));
 
-    const btnSuaMauSac = document.createElement('button');
-    btnSuaMauSac.textContent = '🎨 Sửa quy đổi màu';
-    btnSuaMauSac.style.cssText = `
-      padding:8px 10px; background:#7C3AED; color:#fff; border:none;
-      border-radius:6px; font-weight:bold; font-size:13px; cursor:pointer;
-    `;
-    btnSuaMauSac.onclick = moModalSuaQuyDoiMau;
-    vungNoiDung.appendChild(btnSuaMauSac);
-
     idsTextarea = document.createElement('textarea');
     idsTextarea.placeholder = 'Mỗi mã đơn 1 dòng, ví dụ:\n4127701646\n4127701647';
-    idsTextarea.style.cssText = 'width:100%; height:70px; box-sizing:border-box; font-size:12px; resize:vertical;';
+    idsTextarea.className = 'eos-input';
+    idsTextarea.style.height = '52px';
     vungNoiDung.appendChild(idsTextarea);
 
     btnEarningsOnly = document.createElement('button');
-    btnEarningsOnly.textContent = '💰 Lấy Earnings theo mã đơn & tải Excel';
-    btnEarningsOnly.style.cssText = `
-      padding:8px 10px; background:#F56400; color:#fff; border:none;
-      border-radius:6px; font-weight:bold; font-size:13px; cursor:pointer;
-    `;
+    btnEarningsOnly.textContent = '💰 Earnings theo mã đơn → Excel';
+    btnEarningsOnly.className = 'eos-btn';
+    btnEarningsOnly.style.background = '#F56400';
     btnEarningsOnly.onclick = runEarningsOnlyExport;
     vungNoiDung.appendChild(btnEarningsOnly);
 
     btnStop = document.createElement('button');
     btnStop.textContent = '⏹ Dừng';
-    btnStop.style.cssText = `
-      display:none; padding:8px 10px; background:#DC2626; color:#fff; border:none;
-      border-radius:6px; font-weight:bold; font-size:13px; cursor:pointer;
-    `;
+    btnStop.className = 'eos-btn';
+    btnStop.style.background = '#DC2626';
+    btnStop.style.display = 'none';
     btnStop.onclick = () => {
       cancelRequested = true;
       btnStop.disabled = true;
@@ -1700,13 +3091,22 @@
     };
     vungNoiDung.appendChild(btnStop);
 
+    // ---- Auto Tracking (gop tu script "Etsy Auto Tracking"): chi hien o trang /your/orders/sold ----
+    if (/^\/your\/orders\/sold/.test(window.location.pathname)) {
+      vungNoiDung.appendChild(AutoTracking.buildSection());
+    }
+
     messageBox = document.createElement('div');
     messageBox.id = 'eos-message';
     messageBox.style.cssText = `
       display:none; color:#fff; font-size:12px; padding:6px 8px;
-      border-radius:6px; line-height:1.4;
+      border-radius:6px; line-height:1.4; user-select:text;
     `;
     vungNoiDung.appendChild(messageBox);
+
+    // Panel co the dai hon 70% chieu cao man hinh (them khoi Auto Tracking) -> cho cuon doc,
+    // dong thoi khong de cac muc ben trong (vd o nhap ma don) bi ep xep lai.
+    Array.from(vungNoiDung.children).forEach((c) => { c.style.flexShrink = '0'; });
 
     khungMoRong.appendChild(vungNoiDung);
     khung.appendChild(khungMoRong);
@@ -1758,8 +3158,41 @@
       window.open(UPDATE_URL, '_blank', 'noopener');
       hienThongBao('🔄 Đã mở trang cập nhật — bấm "Cài đặt/Xác nhận" trong hộp thoại Violentmonkey, rồi tải lại trang (F5).', '#2563EB');
     };
+    kiemTraBanMoi(nutCapNhat);
 
-    updatePanelCount();
+  }
+
+  // So sanh 2 so phien ban dang "3.9.4" / "3.10" theo tung so (khong theo chu): tra ve >0 neu a moi hon b.
+  function soSanhPhienBan(a, b) {
+    const pa = String(a).split('.').map((x) => parseInt(x, 10) || 0);
+    const pb = String(b).split('.').map((x) => parseInt(x, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d;
+    }
+    return 0;
+  }
+
+  // Tu kiem tra ban moi tren GitHub (main) moi lan mo trang, ke ca ban nho (3.9.4 -> 3.9.5). Script
+  // khong the tu cai ban moi (Violentmonkey bat buoc xac nhan), nen khi co ban moi thi doi nut
+  // "Cap nhat" thanh "⬆ Co ban X" noi bat; bam vao la mo trang cai dat nhu thuong.
+  function kiemTraBanMoi(nut) {
+    if (typeof GM_xmlhttpRequest === 'undefined' || !nut) return;
+    GM_xmlhttpRequest({
+      method: 'GET',
+      url: UPDATE_URL,
+      timeout: 15000,
+      onload: (res) => {
+        if (res.status < 200 || res.status >= 300) return;
+        const m = String(res.responseText || '').match(/@version\s+([0-9.]+)/);
+        if (!m || soSanhPhienBan(m[1], SCRIPT_VERSION) <= 0) return;
+        nut.textContent = `⬆ ${m[1]}`;
+        nut.style.background = '#F59E0B';
+        nut.style.color = '#111';
+        nut.title = `Đang dùng v${SCRIPT_VERSION}, bản mới nhất là v${m[1]} — bấm để cập nhật`;
+        hienThongBao(`⬆ Có bản mới v${m[1]} (đang dùng v${SCRIPT_VERSION}) — bấm nút vàng trên thanh tiêu đề để cập nhật.`, '#D97706');
+      },
+    });
   }
 
   // Chi hien panel tren cac trang thuoc "/your/orders" (vd trang mac dinh cua Etsy la
@@ -1770,7 +3203,85 @@
     return /^\/your\/orders(\/|$)/.test(window.location.pathname);
   }
 
+  // ====== NUT "COPY" TIEU DE SAN PHAM NGAY TREN DANH SACH DON ======
+  // Moi san pham trong don co 1 nut nho "Copy" ngay sau tieu de listing; bam -> copy toan bo tieu de,
+  // nut doi thanh "✓ Copied" ~2 giay roi tro lai. Tieu de la phan chu dai dau tien phia tren cac dong
+  // "Quantity / Style & Size / Color..." cua khoi san pham (khong co class co dinh nen tim theo vi tri).
+  function laKhoiSanPhamEtsy(el) {
+    return el.querySelector('.flag-img') && getLabelValues(el, 'Quantity').length > 0 && !el.querySelector('.flag');
+  }
+
+  function timTieuDeSanPham(flagEl) {
+    const body = flagEl.querySelector('.flag-body') || flagEl;
+    const all = body.querySelectorAll('*');
+    for (const el of all) {
+      if (el.closest('.eos-copy-title') || el.closest('span.strong') || el.closest('span.text-gray-lighter')) continue;
+      if (/^(SCRIPT|STYLE|BUTTON|SVG|IMG)$/i.test(el.tagName)) continue;
+      const rieng = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+      if (rieng.length >= 15) return el;
+    }
+    return null;
+  }
+
+  function copyChu(text) {
+    try {
+      if (typeof GM_setClipboard !== 'undefined') { GM_setClipboard(text, 'text'); return Promise.resolve(); }
+    } catch (e) { /* thu cach duoi */ }
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    return Promise.reject(new Error('khong copy duoc'));
+  }
+
+  function chenNutCopyTieuDe() {
+    document.querySelectorAll('.flag').forEach((flagEl) => {
+      if (flagEl.querySelector('.eos-copy-title') || !laKhoiSanPhamEtsy(flagEl)) return;
+      const tieuDeEl = timTieuDeSanPham(flagEl);
+      if (!tieuDeEl) return;
+      const anchor = tieuDeEl.closest('a');
+      const goc = anchor && flagEl.contains(anchor) ? anchor : tieuDeEl;
+      const tieuDe = goc.textContent.replace(/\s+/g, ' ').trim();
+      if (!tieuDe) return;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'eos-copy-title';
+      btn.textContent = 'Copy';
+      btn.title = 'Copy toàn bộ tiêu đề sản phẩm';
+      btn.style.cssText =
+        'margin-left:6px; padding:1px 9px; font:600 11px/1.5 sans-serif; border:1px solid #9CA3AF; border-radius:10px; ' +
+        'background:#fff; color:#111; cursor:pointer; vertical-align:middle; white-space:nowrap;';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        copyChu(tieuDe).then(() => {
+          btn.textContent = '✓ Copied';
+          btn.style.background = '#16a34a';
+          btn.style.color = '#fff';
+          btn.style.borderColor = '#16a34a';
+          clearTimeout(btn._timer);
+          btn._timer = setTimeout(() => {
+            btn.textContent = 'Copy';
+            btn.style.background = '#fff';
+            btn.style.color = '#111';
+            btn.style.borderColor = '#9CA3AF';
+          }, 2000);
+        }).catch(() => {
+          btn.textContent = '✗ Lỗi';
+          clearTimeout(btn._timer);
+          btn._timer = setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+        });
+      });
+      if (goc === anchor) goc.after(btn); else goc.appendChild(btn);
+    });
+  }
+
   if (dangOTrangDonHang()) {
     buildPanel();
+    chenNutCopyTieuDe();
+    // Danh sach don doi (loc/doi trang/tai them) -> chen tiep cho san pham moi (gop nhieu thay doi lien tiep).
+    let hen = null;
+    new MutationObserver(() => {
+      clearTimeout(hen);
+      hen = setTimeout(chenNutCopyTieuDe, 400);
+    }).observe(document.body, { childList: true, subtree: true });
   }
 })();
