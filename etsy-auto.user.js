@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Auto - Lay Tieu De, Tag, Ca Nhan Hoa & Tai Anh Full Size (quet tu data-carousel-pagination-list, tai rieng le, khong nen zip, dung Clipboard he thong)
 // @namespace    etsy-auto-local
-// @version      9.85
+// @version      9.86
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -26,7 +26,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '9.85';
+  const PHIEN_BAN = '9.86';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -1976,6 +1976,24 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
   const CONG_TERMINAL_MAC_DINH = 8765;
   const URL_HELPER_TERMINAL = 'https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-title-helper.js';
   let dangGoiTerminal = false;
+  // Phien ban helper (etsy-title-helper.js) ma script nay can; helper cu hon thi hop 🔌 bao va hien nut ⬆ Cap nhat helper
+  const PHIEN_BAN_HELPER_CAN = '1.2';
+
+  // So sanh so phien ban "1.10" > "1.9": am / 0 / duong
+  function soSanhPhienBan(a, b) {
+    const x = String(a).split('.').map(Number);
+    const y = String(b).split('.').map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      const d = (x[i] || 0) - (y[i] || 0);
+      if (d) return d;
+    }
+    return 0;
+  }
+
+  const HUONG_DAN_TAI_TAY_HELPER =
+    'Helper đang chạy là bản cũ, chưa có chức năng tự cập nhật. Tải tay MỘT lần: bấm Ctrl+C ở cửa sổ helper, rồi trong thư mục chứa helper chạy:\n' +
+    `Invoke-WebRequest ${URL_HELPER_TERMINAL} -OutFile etsy-title-helper.js\nnode etsy-title-helper.js\n` +
+    'Từ bản 1.2 trở đi, nút ⬆ này tự tải bản mới và chạy lại helper.';
 
   function docCaiDatTerminal() {
     const c = docJsonLuu(KHOA_TERMINAL_CAI_DAT, {});
@@ -2089,6 +2107,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
           <li>Cài <b>Node.js</b> (nodejs.org, bản LTS) và <b>Claude Code</b>, mở terminal gõ <code>claude</code> đăng nhập 1 lần.</li>
           <li>Tải <a href="${URL_HELPER_TERMINAL}" target="_blank" rel="noopener" style="color:#1D4ED8;">etsy-title-helper.js</a> (chuột phải → Lưu liên kết) vào thư mục clone của repo <b>etsy-title-rules</b>, mở PowerShell tại đó và chạy <code>node etsy-title-helper.js</code>.</li>
           <li>Helper in ra <b>mã bí mật</b> → dán vào ô Token bên dưới → Lưu → Kiểm tra kết nối.</li>
+          <li>Về sau, nút <b>⬆ Cập nhật helper</b> tự tải bản mới từ GitHub và chạy lại helper. Muốn helper tự chạy khi mở máy Windows: chạy <code>node etsy-title-helper.js --tu-khoi-dong</code> một lần (gỡ bằng <code>--bo-tu-khoi-dong</code>).</li>
         </ol>
         <div style="display:flex;gap:8px;">
           <label style="width:110px;font-weight:bold;">Cổng<input id="ea-tm-cong" style="${oNhap}" value=""></label>
@@ -2101,6 +2120,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
           <div style="display:flex;gap:6px;">
             <button id="ea-tm-xoa" style="${nutPhu}color:#B91C1C;">Xoá token</button>
             <button id="ea-tm-thu" style="${nutPhu}">🔎 Kiểm tra kết nối</button>
+            <button id="ea-tm-capnhat" title="Helper tự tải etsy-title-helper.js mới từ GitHub, kiểm tra, ghi đè rồi chạy lại" style="${nutPhu}">⬆ Cập nhật helper</button>
           </div>
           <div style="display:flex;gap:8px;">
             <button id="ea-tm-dong" style="${nutPhu}">Đóng</button>
@@ -2156,6 +2176,8 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         const canhBao = [];
         if (!r.claude) canhBao.push('⚠️ Helper không chạy được lệnh claude — cài Claude Code và đăng nhập.');
         if (r.quyTac !== true) canhBao.push('⚠️ ' + r.quyTac);
+        if (soSanhPhienBan(r.phienBan, PHIEN_BAN_HELPER_CAN) < 0) canhBao.push(`⚠️ Helper v${r.phienBan} cũ hơn bản script cần (v${PHIEN_BAN_HELPER_CAN}) — bấm ⬆ Cập nhật helper.`);
+        else if (r.coGiamSat === false) canhBao.push('⚠️ Helper không chạy qua lớp giám sát nên không tự cập nhật được — dừng và chạy lại bằng "node etsy-title-helper.js".');
         tt(
           `${canhBao.length ? '' : '✅ '}Helper v${r.phienBan} · ${r.cheDo === 'tuong-tac' ? 'chế độ phiên claude mở sẵn (gõ /title)' : `tự động, model ${r.model}${r.effort ? ', effort ' + r.effort : ''}`} · Claude Code ${r.claude || '(không thấy)'}\nThư mục: ${r.thuMuc}\nGit: ${r.git ? 'tự lưu + đẩy ví dụ' : 'tắt'}${canhBao.length ? '\n' + canhBao.join('\n') : ''}`,
           canhBao.length ? '#B45309' : '#047857'
@@ -2163,6 +2185,36 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       } catch (loi) {
         tt('❌ ' + loi.message, '#DC2626');
       }
+    };
+    // ⬆ Cap nhat helper: helper tu tai ban moi tu GitHub (chi khi bam nut), kiem tra, ghi de, chay lai; script cho cho helper len lai roi bao ket qua
+    $('ea-tm-capnhat').onclick = async () => {
+      const v = giaTriNhap();
+      if (!kiemCong(v.cong)) return tt('❌ Cổng phải là số nguyên 1024–65535.', '#DC2626');
+      if (!v.token) return tt('❌ Chưa có token.', '#DC2626');
+      const cai2 = { cong: v.cong, token: v.token };
+      tt('Đang hỏi helper tải bản mới từ GitHub...');
+      let r;
+      try {
+        r = await goiHelperTerminal('/cap-nhat', 'POST', {}, 90000, cai2);
+      } catch (loi) {
+        // Helper v1.1 tro ve truoc chua co duong dan nay -> 404 "Khong co duong dan nay"
+        if (/Không có đường dẫn này/.test(loi.message)) return tt(HUONG_DAN_TAI_TAY_HELPER, '#B45309');
+        return tt('❌ ' + loi.message, '#DC2626');
+      }
+      if (!r.capNhat) return tt(`✅ Helper đã là bản mới nhất (v${r.hienTai}).`, '#047857');
+      tt(`⬆ Đã tải v${r.moi} (thay v${r.tu}) — helper đang chạy lại...`);
+      for (let i = 0; i < 20; i++) {
+        await new Promise((xong) => setTimeout(xong, 1000));
+        if (!lop.isConnected) return; // nguoi dung da dong hop thoai
+        try {
+          const p = await goiHelperTerminal('/ping', 'GET', null, 4000, cai2);
+          if (p.phienBan === r.moi) return tt(`✅ Helper đã cập nhật lên v${p.phienBan} và đang chạy.`, '#047857');
+          return tt(`⚠️ Helper chạy lại nhưng vẫn là v${p.phienBan} (bản v${r.moi} không chạy được nên đã tự khôi phục bản cũ). Xem cửa sổ helper để biết lỗi.`, '#B45309');
+        } catch (e) {
+          /* helper chua len lai -> thu tiep */
+        }
+      }
+      tt('⚠️ Chưa thấy helper chạy lại sau 20 giây — xem cửa sổ helper (nếu đã tắt thì chạy lại: node etsy-title-helper.js).', '#B45309');
     };
   }
 
