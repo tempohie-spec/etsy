@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Auto - Lay Tieu De, Tag, Ca Nhan Hoa & Tai Anh Full Size (quet tu data-carousel-pagination-list, tai rieng le, khong nen zip, dung Clipboard he thong)
 // @namespace    etsy-auto-local
-// @version      9.89
+// @version      9.90
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -26,7 +26,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '9.89';
+  const PHIEN_BAN = '9.90';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -6342,7 +6342,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
   //   👁 da xem         — mo trang /listing/<id> va o lai >= THOI_GIAN_TINH_DA_XEM
   //   📋 da lay du lieu — bam Alt+G / Alt+X tren listing do
   //   ✅ da dang o dau  — tren MAY DICH (vd may ao), bam "Publish" sau khi dan du lieu cua listing do;
-  //                       ghi kem NHAN MAY nguoi dung tu dat (vd "VM1 – LitbyArt")
+  //                       ghi kem NHAN MAY nguoi dung tu dat (vd "VM1 – Shop A")
   // Kho cua script (GM_setValue) la RIENG tung trinh duyet/may — may ao khong ghi thang duoc vao
   // trinh duyet nguon. Nen moi su kien duoc gui len 1 GOOGLE SHEET chung (Apps Script web app do
   // nguoi dung tu tao, ma nam trong MA_APPS_SCRIPT_DANH_DAU) va moi may dinh ky doc ve. Chua cai
@@ -7051,7 +7051,7 @@ function doGet(e) {
         <div style="font-weight:bold;font-size:15px;margin-bottom:6px;">🏷️ Đánh dấu listing</div>
         <div style="color:#6B7280;margin-bottom:10px;line-height:1.5;">Nhãn ở góc ảnh: 👁 đã xem · 📋 đã lấy dữ liệu (Alt+G/Alt+X) · ✅ đã đăng ở máy nào (bấm Publish sau khi dán dữ liệu). 👁 và 📋 chỉ lưu ở máy này; để các máy (kể cả máy ảo) thấy chung ✅ đã đăng, cài 1 Google Sheet bên dưới và nhập cùng URL + mã bí mật trên mọi máy.</div>
         <label style="display:block;font-weight:bold;">Nhãn máy này
-          <input id="ea-dd-nhan" style="${oNhap}" placeholder="VD: VM1 – LitbyArt" value="">
+          <input id="ea-dd-nhan" style="${oNhap}" placeholder="VD: VM1 – Shop A" value="">
         </label>
         <div style="color:#6B7280;font-size:12px;margin:3px 0 10px;">Ghi vào nhãn ✅ khi bấm Publish trên máy này. Mỗi máy ảo đặt 1 tên riêng.</div>
         <label style="display:block;font-weight:bold;">URL web app Google Sheet

@@ -486,8 +486,8 @@ function timAccount_(goc, tabs) {
   for (const t of tabs) {
     if (t.tuKhoa.some((k) => hay.includes(k))) return t.ten;
   }
-  // Email Etsy ghi "Your funds for your shop OlavenStore" / "Shop OlavenStore: View Balance" -> tab có tên chứa
-  // "olavenstore". Shop không có tab thì dùng luôn tên shop làm Account.
+  // Email Etsy ghi "Your funds for your shop <tên shop>" / "Shop <tên shop>: View Balance" -> tab có tên chứa
+  // "<tên shop viết thường>". Shop không có tab thì dùng luôn tên shop làm Account.
   const m = goc.match(/your shop\s+([A-Za-z0-9]{3,})/i) || goc.match(/\bshop\s+([A-Za-z0-9]{3,})\s*:/i);
   if (m) {
     const shop = m[1].toLowerCase();
