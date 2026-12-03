@@ -829,6 +829,10 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 🔒 Không ghi tên shop thật vào repo (v9.90)
+
+Repo này **public**, nên từ v9.90 không còn tên shop thật trong code, comment hay README: các ví dụ dùng tên chung (`Shop A`, `Shop B`, `VM1 – Shop A`, `Shop <tên shop>`). Chỉ đổi chữ ví dụ/chú thích (ô gợi ý của hộp 🏷️ Đánh dấu, README, 1 comment trong `etsy-money-dashboard.gs`), **không đổi chức năng**. Quy ước này đã ghi vào `CLAUDE.md` để mọi phiên làm việc theo. Lưu ý: tên shop đã có trong **lịch sử** git cũ (commit/PR trước v9.90) — không xoá được nếu không viết lại lịch sử.
+
 ### ⌨️ Đổi phím tắt: 💻 Claude Code = Alt+C, Chỉ lấy dữ liệu = Alt+X (v9.89)
 
 | Phím | Trước (v9.88) | Từ v9.89 |
@@ -1164,7 +1168,7 @@ Nguyên nhân nhãn chậm dù Sheet đã có dữ liệu: chu kỳ đọc Sheet
 ### Sửa lỗi: thẻ trùng listing không có nhãn (v9.58)
 
 Triệu chứng: một số listing (vd đơn 4493811737) **không hiện nhãn "đã đăng ở shop nào" trên thumbnail** dù trang listing của chính nó vẫn
-ghi đủ "Đã đăng ở LitbyArt, GDShopzDesigns" (tức dữ liệu có, chỉ nhãn trên lưới thiếu). Nguyên nhân: `timCacTheListing()` chỉ lấy **thẻ đầu
+ghi đủ "Đã đăng ở Shop A, Shop B" (tức dữ liệu có, chỉ nhãn trên lưới thiếu). Nguyên nhân: `timCacTheListing()` chỉ lấy **thẻ đầu
 tiên của mỗi mã listing trên cả trang**. Etsy hay hiện cùng 1 listing ở nhiều chỗ (shop: hàng "Featured/Popular items" rồi lại "All items";
 kết quả tìm kiếm: quảng cáo + kết quả thường) nên thẻ đầu nhận nhãn, các thẻ trùng phía sau không.
 
@@ -1329,7 +1333,7 @@ ngay dưới tiêu đề trang listing. Rê chuột lên nhãn để xem đầy 
   đăng lại listing nào. Bản script cũ gặp dấu này sẽ chặn dán và nhắc cập nhật (cơ chế có sẵn) — **mọi máy cần lên 9.47**.
 - "Đã đăng" bắt cả lần bấm "Publish" của bạn lẫn của script (Bấm hộ Publish); 1 lần dán chỉ tính 1 lần đăng; dán xong quá 12
   giờ mới Publish thì không tính.
-- **Nhãn máy tự đặt** cho từng máy ảo (vd "VM1 – LitbyArt") trong nút **🏷️ Đánh dấu** trên panel.
+- **Nhãn máy tự đặt** cho từng máy ảo (vd "VM1 – Shop A") trong nút **🏷️ Đánh dấu** trên panel.
 
 **Đồng bộ giữa các máy (Google Sheet)** — kho của script là riêng từng trình duyệt, máy ảo không ghi thẳng được vào máy chính,
 nên mọi sự kiện được gửi lên 1 Google Sheet chung (Apps Script web app do bạn tạo) và mỗi máy đọc về mỗi 60s (khi tab đang hiện):
@@ -1344,8 +1348,8 @@ nhiều tab mở cùng lúc chỉ 1 tab đồng bộ mỗi 20s. Kho giữ tối 
 và `script.googleusercontent.com` (Violentmonkey có thể hỏi quyền lần đầu).
 
 Đã thử: mã Apps Script chạy trên Google Sheet giả lập (từ chối sai mã bí mật, bỏ sự kiện sai, đọc tiếp theo con trỏ); Chromium với 2
-"máy" tách biệt — máy chính xem 3s → 👁, Alt+C → 📋 + gói có mã nguồn; máy ảo Alt+V → bấm Publish → ✅ "VM1 – LitbyArt" lên Sheet;
-máy chính mở trang tìm kiếm → nhãn "✅ VM1 – LitbyArt 👁📋" đúng góc trên-trái ảnh, thẻ nạp thêm khi cuộn cũng tự có nhãn.
+"máy" tách biệt — máy chính xem 3s → 👁, Alt+C → 📋 + gói có mã nguồn; máy ảo Alt+V → bấm Publish → ✅ "VM1 – Shop A" lên Sheet;
+máy chính mở trang tìm kiếm → nhãn "✅ VM1 – Shop A 👁📋" đúng góc trên-trái ảnh, thẻ nạp thêm khi cuộn cũng tự có nhãn.
 
 ### Nhồi tối đa 20 ảnh một lần (v9.46)
 
@@ -3400,7 +3404,7 @@ và không còn báo lỗi `requireScopes` khi manifest chưa có quyền này.
 - Đọc được số tiền VND (`₫9,608,870 VND`, `9.608.870 VND`). Tab `Funds` thêm cột H Số tiền gốc, I Tiền tệ, J Tỉ giá;
   cột C (USD) = H / J. Tỉ giá lấy từ ô B5 tab `Cài đặt Dashboard` (mặc định `GOOGLEFINANCE("CURRENCY:USDVND")`, tỉ giá
   hiện tại, gõ số cố định cũng được). Sửa cột J của từng dòng nếu muốn đúng tỉ giá ngày nhận.
-- Tự nhận account theo dòng `Shop OlavenStore` trong email (tab có tên chứa `OlavenStore`), không cần điền từ khoá.
+- Tự nhận account theo dòng `Shop <tên shop>` trong email (tab có tên chứa tên shop đó), không cần điền từ khoá.
 - Đổi câu tìm kiếm hoặc ngày bắt đầu thì lần làm mới sau quét lại Gmail từ đầu.
 
 ## Không tìm thấy email Funds (v1.4)
@@ -3430,7 +3434,7 @@ Funds không đổi (vẫn tính mọi khoản).
 
 ## Tiền tệ theo email Funds + thống kê nhà cung cấp fulfill (v1.7)
 
-- **Tiền tệ theo account:** mỗi account dùng loại tiền của email Funds (vd OlavenStore nhận VND, NewdesignPuertoRico nhận USD).
+- **Tiền tệ theo account:** mỗi account dùng loại tiền của email Funds (vd Shop A nhận VND, Shop B nhận USD).
   Funds hiện đúng số tiền trong email; Earnings, Base Cost (USD) quy ra VND theo tỉ giá ô B5 tab `Cài đặt Dashboard`.
   Muốn ép loại tiền thì điền `USD`/`VND` ở cột E (Tiền tệ hiển thị) của tab `Cài đặt Dashboard`.
 - Dashboard thêm ô **Đơn vị tiền** (I4): `Theo account` (mặc định: theo account đang chọn, chọn Tất cả thì USD), `USD`, `VND`.
