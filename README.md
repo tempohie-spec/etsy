@@ -10,8 +10,8 @@ Userscript (Violentmonkey / Tampermonkey) cho trang Etsy.
 | Nút / Phím tắt | Việc làm |
 |---|---|
 | `Alt + G` | Lấy tiêu đề + tag + ô cá nhân hoá vào Clipboard **và** tải toàn bộ ảnh full size của listing |
-| `Alt + X` | Chỉ lấy tiêu đề + tag + ô cá nhân hoá (không tải ảnh) — **trước v9.89 là `Alt + C`** |
-| `Alt + C` | 💻 **Claude Code viết lại tiêu đề** (trang listing nguồn): lấy ngay *gói A* rồi đến *gói B* tiêu đề Claude — xem mục v9.88/v9.89 |
+| `Alt + C` | Chỉ lấy tiêu đề + tag + ô cá nhân hoá (không tải ảnh) |
+| `Alt + X` | 🤖 **Claude Desktop viết lại tiêu đề** (trang listing nguồn): mở app Claude Desktop kèm ảnh + tiêu đề gốc; `Alt + Shift + X` = *Dùng tiêu đề đã copy* (xem mục v9.76–v9.79) |
 | `Alt + V` | Dán tiêu đề + tag, tạo ô cá nhân hoá, bấm tab **Photo & Video**, rồi **tự upload luôn ảnh** của listing nguồn (xem mục dưới) — không còn nút/phím tắt upload riêng |
 | 🎨 Copy / Dán variations, 💲 Chỉ điền giá | Chép khối Variations (tên, option, giá, Visible) sang listing mới (xem mục Variations bên dưới) |
 | 📐 Ảnh bảng size | Quản lý danh sách ảnh bảng size của riêng bạn, tự thêm vào **sau cùng** mỗi lần upload (xem mục dưới) |
@@ -829,11 +829,52 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 🗑️ Bỏ Claude Code (💻, helper, gói A/B); Claude Desktop = Alt+X, Chỉ lấy dữ liệu = Alt+C (v9.92)
+
+**Đã bỏ:** nút 💻 Claude Code, file `etsy-title-helper.js` (helper, cập nhật ⬆, `--tu-khoi-dong`), **gói A/B** (gói chỉ tiêu đề `TITLE_ONLY`, cờ `AB`), hộp thoại so sánh tiêu đề + giới hạn 140 ký tự của 💻, và toàn bộ phần **quy tắc tiêu đề trên repo** (nút 📚, token GitHub, cache quy tắc) vì chỉ phục vụ Claude API/Claude Code. Các mục README v9.81–v9.91 mô tả những tính năng này giờ là lịch sử. Script cũng **bỏ các quyền kết nối** không còn cần: `127.0.0.1`, `localhost`, `api.github.com`, `raw.githubusercontent.com` (bản cập nhật của Violentmonkey vẫn chạy bình thường).
+
+**Giữ lại:** 🤖 **Claude Desktop** (mở app kèm ảnh + tiêu đề gốc, dùng Project hoặc chat dùng chung) và 📥 *Dùng tiêu đề đã copy*, ⚙️ cài đặt Project/chat. Giờ ⚙️ mở **thẳng** hộp cài đặt Claude Desktop (không còn menu).
+
+**Phím tắt mới:**
+
+| Phím | Chức năng |
+|---|---|
+| `Alt + X` | 🤖 Claude Desktop viết lại tiêu đề (trước là `Alt + T`) |
+| `Alt + Shift + X` | 📥 Dùng tiêu đề đã copy từ Claude (trước là `Alt + Shift + T`) |
+| `Alt + C` | 📋 Chỉ lấy dữ liệu (không tải ảnh), như trước v9.89 |
+| `Alt + V` | Dán (trang tạo/sửa listing), như cũ |
+| `Alt + G` | Lấy dữ liệu + tải ảnh, như cũ |
+| `Alt + T`, `Alt + J`, `Alt + H` | không còn dùng |
+
+**Panel:** hàng Claude còn `🤖 Claude Desktop (Alt+X)` · `📥` · `⚙️`; các nút khác như v9.87.
+
+**Dọn dữ liệu cũ tự động:** khi nạp v9.92, script **xoá khỏi kho riêng của Violentmonkey** (nếu còn): API key Claude, GitHub token của repo quy tắc (cả token cũ v9.81), cài đặt/mã bí mật helper, cache quy tắc, thống kê API — và hiện thông báo nhắc **thu hồi (Revoke)** các khoá đó (Anthropic Console → API keys; GitHub → Settings → Developer settings). Script không thu hồi hộ được.
+
+**Dọn trên máy Windows của bạn (làm tay, nếu đã cài helper):**
+1. Nếu đã bật tự khởi động: chạy `node etsy-title-helper.js --bo-tu-khoi-dong` **bằng bản helper còn trong thư mục `etsy-title-rules`** (hoặc xoá tay tệp `etsy-title-helper-khoi-dong.cmd` trong `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`).
+2. Đóng cửa sổ helper đang chạy (Ctrl+C). Nếu còn tiến trình `node` chạy ngầm thì kết thúc trong Task Manager.
+3. Xoá file mã bí mật `%USERPROFILE%\.etsy-title-helper-token` và (tuỳ chọn) xoá thư mục `etsy-title-helper.js`, `inbox`, `outbox`, `_etsy-he-thong.txt` trong thư mục clone.
+4. Repo riêng `etsy-title-rules` (quy tắc, ví dụ tiêu đề) là dữ liệu của bạn, **giữ hay xoá tuỳ bạn**; script không còn đọc nó. Thu hồi token GitHub đã tạo cho repo đó.
+5. Claude Code (lệnh `claude`) và Node.js cài trên máy không bị ảnh hưởng, gỡ nếu không dùng nữa.
+
+**Đã kiểm tra:** 14 kiểm tra panel/phím tắt/dọn dữ liệu mới (script không còn từ khoá helper/gói A/B, bỏ quyền kết nối, khoá cũ bị xoá và không lộ trong DOM/thông báo, nhãn nút và phím Alt+X/Alt+C/Alt+V/Alt+Shift+X, Alt+T/Alt+J hết tác dụng, ⚙️ mở thẳng hộp cài đặt Desktop, không gọi mạng ra ngoài) và các kiểm tra cũ của luồng Claude Desktop (21 + 14 + 2), làm sạch tiêu đề (18), hộp chọn ảnh (17) vẫn pass. **Chưa kiểm tra** với app Claude Desktop thật sau đổi phím (giống các phiên bản trước chỉ test bằng mô phỏng).
+
+### 📏 Giới hạn 140 ký tự cho tiêu đề Claude Code: tự kiểm tra, tự rút gọn (v9.91, helper v1.3) — đã bỏ ở v9.92
+
+Lỗi gặp: Claude Code viết tiêu đề **141 ký tự**, Etsy báo "Please enter a title between 1 and 140 characters long". Nguyên nhân: mô hình hay **đếm sai** ký tự (chỉ có công cụ Read, không chạy code để đếm).
+
+- **Helper v1.3 tự đếm bằng code** (tính cả dấu phẩy và khoảng trắng), không tin số Claude tự báo. Quá 140 thì **nhờ Claude rút gọn tối đa 2 lần** bằng một prompt riêng (chỉ chữ, không gửi ảnh nên nhanh): đưa tiêu đề quá dài + tiêu đề gốc + quy tắc, yêu cầu còn **≤ 130 ký tự**, bỏ từ ít quan trọng trước (như *Inspired*, *Cute*), không chỉ cắt đuôi. Vẫn quá dài sau 2 lần thì **bỏ bớt từng cụm cuối** (cách nhau dấu phẩy) cho tới khi ≤ 140 và báo rõ.
+- **Prompt chính** thêm dòng giới hạn cứng 140 ký tự, nhắm 120–130 để có dư địa, và **không còn bắt Claude ghi số ký tự/số từ** trong `ly_do` (số đó có thể sai; hộp thoại tự đếm).
+- **Hộp thoại so sánh:** bộ đếm đổi thành `n/140 ký tự · m từ`; quá 140 thì **chữ đỏ** + "QUÁ DÀI, Etsy sẽ từ chối". Bấm *Dùng…* với tiêu đề > 140 (kể cả do bạn sửa tay) thì **hỏi xác nhận**. Có dòng ghi chú khi helper đã tự rút gọn (*"↻ Claude viết 141 ký tự, đã tự nhờ rút gọn 1 lần → 127 ký tự"*) hoặc phải tự cắt (*"⚠️ … TỰ CẮT cụm cuối — kiểm tra lại nội dung"*). Tiêu đề rút gọn tốn thêm 1 lần gọi (khoảng 6–10 giây, token tính cộng dồn).
+- **Chế độ `--tuong-tac`** (phiên `claude` mở sẵn) không tự rút gọn được; lệnh `/title` đã nhắc giới hạn cứng, và hộp thoại báo đỏ nếu vẫn dài.
+- Script cần helper **≥ 1.3** (hộp ⚙️ → Claude Code → ⬆ Cập nhật helper).
+- **Đã kiểm tra:** `claude` thật rút tiêu đề 141 ký tự trong báo lỗi của bạn xuống **127 ký tự** (3/3 lần, giữ `Comfort Colors` ở cuối, bỏ *Inspired*/*Cute*, ~6 giây); 16 kiểm tra helper (đếm, rút gọn 1 lần, cắt cụm, token cộng dồn, chế độ tương tác) và 8 kiểm tra e2e hộp thoại (màu đỏ, xác nhận, ghi chú). **Chưa chạy** lại toàn bộ bộ kiểm tra cũ sau thay đổi này (bị ngắt giữa chừng).
+
 ### 🔒 Không ghi tên shop thật vào repo (v9.90)
 
 Repo này **public**, nên từ v9.90 không còn tên shop thật trong code, comment hay README: các ví dụ dùng tên chung (`Shop A`, `Shop B`, `VM1 – Shop A`, `Shop <tên shop>`). Chỉ đổi chữ ví dụ/chú thích (ô gợi ý của hộp 🏷️ Đánh dấu, README, 1 comment trong `etsy-money-dashboard.gs`), **không đổi chức năng**. Quy ước này đã ghi vào `CLAUDE.md` để mọi phiên làm việc theo. Lưu ý: tên shop đã có trong **lịch sử** git cũ (commit/PR trước v9.90) — không xoá được nếu không viết lại lịch sử.
 
-### ⌨️ Đổi phím tắt: 💻 Claude Code = Alt+C, Chỉ lấy dữ liệu = Alt+X (v9.89)
+### ⌨️ Đổi phím tắt: 💻 Claude Code = Alt+C, Chỉ lấy dữ liệu = Alt+X (v9.89) — thay bằng bảng phím ở mục v9.92
 
 | Phím | Trước (v9.88) | Từ v9.89 |
 |---|---|---|
@@ -847,7 +888,7 @@ Repo này **public**, nên từ v9.90 không còn tên shop thật trong code, c
 - Các mục README cũ ghi "Alt+C" cho *chỉ lấy dữ liệu* hoặc "Alt+V/Alt+J" cho 💻 là lịch sử của từng phiên bản; bảng ở đầu file là bản hiện hành.
 - **Đã kiểm tra:** 30 kiểm tra e2e gói A/B chạy lại với phím mới (gồm Alt+X cho ra gói thường không có cờ AB và không gọi Claude; Alt+V ở trang nguồn chỉ dán, không chạy 💻; Alt+J hết tác dụng; nhãn nút khớp phím) và các kiểm tra cũ vẫn pass.
 
-### 📦 Gói A/B: dán dữ liệu sang máy ảo ngay, tiêu đề Claude đến sau; phím tắt 💻 đổi Alt+J → Alt+V (v9.88)
+### 📦 Gói A/B: dán dữ liệu sang máy ảo ngay, tiêu đề Claude đến sau; phím tắt 💻 đổi Alt+J → Alt+V (v9.88) — đã bỏ ở v9.92
 
 Mục tiêu: trong lúc Claude Code (💻) nghĩ tiêu đề (~12 giây), máy ảo đã dán xong mọi thứ khác (tag, ô cá nhân hoá, ảnh), rồi chỉ phải điền thêm ô Title khi tiêu đề tới.
 
@@ -869,7 +910,7 @@ Mục tiêu: trong lúc Claude Code (💻) nghĩ tiêu đề (~12 giây), máy �
 
 **Đã kiểm tra** (helper thật + `claude` giả, hai trang dùng chung 1 Clipboard giả lập máy ảo): 30 kiểm tra gói A/B — gói A vào Clipboard ngay (khi Claude còn nghĩ), hộp thoại, gói B đúng định dạng, gói B bị hoãn khi gói A còn đang dán chữ, A không ghi đè gói B, B điền đúng ô Title, hỏi xác nhận khi sai listing/tab chưa dán, không có ô Title, Bản gốc / Huỷ / Claude lỗi / helper tắt vẫn còn gói A, Alt+J hết tác dụng, và máy ảo chạy **script v9.86 thật** (từ chối gói B, vẫn dán gói A). **Chưa kiểm tra:** Clipboard chia sẻ giữa máy thật và máy ảo thật (độ trễ đồng bộ), upload ảnh thật chạy song song với việc điền tiêu đề, và Etsy editor thật.
 
-### 🧹 Panel gọn hơn: gom nút cài đặt và các nút nhỏ (v9.87)
+### 🧹 Panel gọn hơn: gom nút cài đặt và các nút nhỏ (v9.87) — hàng Claude đã đổi ở v9.92 (💻 và menu ⚙️ đã bỏ)
 
 Panel giảm từ **16 xuống 14 nút** trên trang listing (và từ 19 xuống 17 trên trang tạo/sửa listing), không bỏ chức năng nào:
 
@@ -881,7 +922,7 @@ Panel giảm từ **16 xuống 14 nút** trên trang listing (và từ 19 xuốn
 - Phím tắt không đổi (Alt+G, C, V, T, Shift+T, J). Id các nút giữ nguyên, chỉ 3 mục cài đặt nằm trong menu ⚙️ nên chỉ tồn tại khi menu mở.
 - **Đã kiểm tra:** 17 kiểm tra panel mới (số nút, menu ⚙️ mở đúng 3 hộp thoại, nhãn ngắn, hàng Variations trên trang editor, không lỗi JS) + chụp ảnh panel; các kiểm tra cũ (Desktop, quy tắc, helper, e2e 💻) đã chỉnh theo menu và vẫn pass.
 
-### ⬆ Helper tự cập nhật bằng nút trong 🔌 + `--tu-khoi-dong` cho Windows (v9.86, helper v1.2)
+### ⬆ Helper tự cập nhật bằng nút trong 🔌 + `--tu-khoi-dong` cho Windows (v9.86, helper v1.2) — đã bỏ ở v9.92
 
 Trước đây mỗi lần helper có bản mới bạn phải tải lại file bằng `Invoke-WebRequest`, dừng và chạy lại. Giờ làm trong 1 cú bấm; userscript **không** tải file hay chạy lệnh được, nên việc do **chính helper** làm, script chỉ ra lệnh qua `127.0.0.1`.
 
@@ -895,7 +936,7 @@ Trước đây mỗi lần helper có bản mới bạn phải tải lại file 
 
 **Đã kiểm tra** (helper thật, `claude` giả): giám sát chạy 2 tiến trình, `/cap-nhat` (sai token, tải OK 1.2→9.9 rồi helper tự chạy lại cùng cổng, giữ `.bak`, gọi lại không ghi đè, trang HTML/404/lỗi cú pháp/thiếu số phiên bản/file >400KB đều bị từ chối và **file không đổi**, không hạ cấp, bản chết lúc khởi động được **khôi phục**, không giám sát → 409, đang viết tiêu đề → hoãn), Ctrl+C dừng sạch, cổng bận không lặp vô hạn; `--tu-khoi-dong` (nội dung tệp `.cmd`, từ chối đường dẫn xấu, gỡ, báo "chỉ Windows" trên Linux); 14 kiểm tra e2e hộp 🔌 ↔ helper (gồm **helper v1.1 đã phát hành thật** → hướng dẫn tải tay) và các kiểm tra cũ vẫn pass. **Chưa kiểm tra trên Windows thật:** `rename` ghi đè file, `start /min` trong tệp `.cmd`, thư mục Startup thật, Ctrl+C với 2 tiến trình, và việc cập nhật khi Windows Defender/antivirus can thiệp.
 
-### 🧹 Bỏ tính năng viết lại tiêu đề bằng API; helper mặc định Sonnet + `--effort low` (v9.85, helper v1.1)
+### 🧹 Bỏ tính năng viết lại tiêu đề bằng API; helper mặc định Sonnet + `--effort low` (v9.85, helper v1.1) — phần helper sau đó cũng bỏ ở v9.92
 
 - **Bỏ ✨ Claude API (Alt+H) và nút 🔑:** gỡ toàn bộ code gọi `api.anthropic.com` (bảng giá/tỷ giá/tổng chi, key, tool use), bỏ `@connect api.anthropic.com`. Còn lại 3 cách: 🤖 **Alt+T** (Claude Desktop, Project), 💻 **Alt+J** (Claude Code trên terminal), 📚 (đẩy quy tắc từ Project vào repo). Nút 📚 giờ nằm cùng hàng với 💻 và 🔌. Hộp thoại so sánh với bản gốc vẫn dùng cho 💻.
 - **API key cũ được dọn:** khi nạp v9.85, nếu kho của script còn API key / cài đặt / thống kê của ✨ thì bị **xoá**, và hiện thông báo nhắc bạn vào Anthropic Console → API keys → **thu hồi (Revoke)** key đó nếu không dùng ở nơi khác (script không thu hồi hộ được).
@@ -912,7 +953,7 @@ Trước đây mỗi lần helper có bản mới bạn phải tải lại file 
 - **Chế độ `--tuong-tac`:** phiên `claude` mở tay nên cờ của helper không áp dụng — mở bằng `claude --model sonnet --effort low` (hoặc model/mức bạn muốn).
 - **Đã kiểm tra:** `claude -p` thật với Sonnet + `--effort low` qua helper; 48 kiểm tra tự động cho helper (thêm `--effort`/`--model`), 27 e2e script ↔ helper, 10 kiểm tra việc gỡ API (key cũ bị xoá + thông báo, Alt+H không còn tác dụng, 💻 và 📚 vẫn chạy), các kiểm tra 📚 (lưu quy tắc, xung đột 409) và Desktop vẫn pass. Chưa kiểm tra trên Windows thật phiên bản mới.
 
-### 💻 Claude Code trên terminal viết lại tiêu đề: nút 💻 (Alt+J, từ v9.88 là Alt+V) + `etsy-title-helper.js` (v9.84)
+### 💻 Claude Code trên terminal viết lại tiêu đề: nút 💻 (Alt+J, từ v9.88 là Alt+V) + `etsy-title-helper.js` (v9.84) — đã bỏ ở v9.92
 
 Cách thứ 3 để viết lại tiêu đề, **dùng gói Pro (không tính tiền API)** và **có "học" từ lựa chọn của bạn**
 (thay cho Project, vì API / `claude -p` không dùng được Project). Script không tự gọi được terminal, nên có thêm
@@ -953,7 +994,7 @@ Etsy (nút 💻 / Alt+V)  →  helper (127.0.0.1)  →  claude -p (Sonnet, effor
 - **Lỗi "File vừa bị đổi ở nơi khác (xung đột)" khi bấm 💾 Lưu vào repo lần thứ 2:** lần lưu đầu **đã thành công** (có commit trong repo), nhưng API GitHub cache các lệnh GET khoảng 60 giây nên lần bấm sau lấy nhầm mã `sha` cũ của file → GitHub báo 409. Giờ GET kèm tham số chống cache, và nếu vẫn gặp xung đột thì tự lấy lại `sha` mới nhất rồi ghi lại 1 lần. Lệnh đọc quy tắc qua API cũng chống cache nên "Tải quy tắc hiện tại" luôn ra bản mới nhất.
 - Chat Claude Desktop (🤖 Alt+T) giữ nguyên cách cũ (3 phương án).
 
-### 🔐 Quy tắc tiêu đề chuyển sang repo riêng `etsy-title-rules` (v9.82)
+### 🔐 Quy tắc tiêu đề chuyển sang repo riêng `etsy-title-rules` (v9.82) — đã bỏ ở v9.92
 
 **Vì sao:** repo `etsy` chứa chính file script (`@updateURL` trỏ vào `main`). GitHub token có quyền ghi repo đó sửa được **cả code chạy trên mọi máy** (các máy tự cập nhật). Token của repo quy tắc thì chỉ sửa được 1 file văn bản.
 
@@ -968,7 +1009,7 @@ Etsy (nút 💻 / Alt+V)  →  helper (127.0.0.1)  →  claude -p (Sonnet, effor
 3. Ở máy chính: 📚 → dán token → (quy tắc sẽ tự điền từ vị trí cũ) → **💾 Lưu vào repo**.
 4. ✅ `title-rules.md` đã được chép sang repo `etsy-title-rules` và **đã xoá khỏi repo `etsy`** (nội dung ban đầu giống bản có sẵn trong script), nên bước 3 chỉ cần khi bạn muốn sửa quy tắc bằng nút 📚; chỉ đọc quy tắc từ repo private thì cần token ở máy chính.
 
-### 📚 Quy tắc tiêu đề lấy từ file `title-rules.md` trong repo + nút cập nhật (v9.81)
+### 📚 Quy tắc tiêu đề lấy từ file `title-rules.md` trong repo + nút cập nhật (v9.81) — đã bỏ ở v9.92
 
 - **Nguồn quy tắc chính thức** là file [`title-rules.md`](title-rules.md) trên nhánh `main`. Mỗi lần bấm ✨ Claude API (Alt+H),
   script tải file này (cache 5 phút; lỗi mạng thì dùng bản đã lưu; chưa từng tải được thì dùng bản có sẵn trong script) và
