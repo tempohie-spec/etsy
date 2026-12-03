@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Deposit Tracker
 // @namespace    etsy-deposit-tracker
-// @version      2.0
+// @version      2.1
 // @description  Tự động quét các khoản "Deposit" (sent to your bank account / sent to your Payoneer Wallet) trên trang sao kê Etsy theo khoảng ngày do bạn chọn, hỗ trợ nhiều định dạng ngày tuỳ locale ("Aug 3, 2026", "10 Aug, 2026", "August 3, 2026"), tự tải thêm dữ liệu (Load more / phân trang số / cuộn từng đoạn nhỏ), chờ nội dung ổn định trước khi quét, tự chuyển tháng, in kết quả (Date + Số tiền) ra Console, xuất CSV. Tự cập nhật từ GitHub.
 // @match        https://www.etsy.com/your/account/payments/monthly-statement*
 // @grant        GM_setValue
@@ -21,9 +21,9 @@
   const POS_KEY = 'etsyDepositTrackerPos';
   const UPDATE_URL = 'https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-deposit-tracker.user.js';
   // Đọc thẳng từ @version (GM_info luôn có sẵn, không cần @grant) để không phải sửa 2 chỗ
-  // mỗi lần tăng phiên bản. '2.0' chỉ là giá trị dự phòng.
+  // mỗi lần tăng phiên bản. '2.1' chỉ là giá trị dự phòng.
   const SCRIPT_VERSION =
-    (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.0';
+    (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.1';
   const LOG = '[Etsy Deposit]';
 
   // ---------- Tiện ích chung ----------
@@ -665,6 +665,187 @@
     updateStatus('');
   }
 
+  // ---------- Quét qua API nội bộ của Etsy (v2.1) ----------
+  // Trang sao kê tự gọi 2 API này; script gọi lại y hệt (cùng domain, tự mang cookie đăng nhập):
+  //   /api/v3/ajax/bespoke/shop/{id}/payments/monthly-statement-data?month&year&summary=true&statements=false
+  //     -> trang đầu (recent_activities_paged) + tổng số dòng (number_of_ledger_entries)
+  //   /api/v3/ajax/shop/{id}/payments/ledger-entries?limit&max_sequence&offset&month_range=true&month&year
+  //     -> các trang tiếp theo
+  // Ưu điểm: nhận diện deposit bằng parent_category/type_raw thay vì dò chữ, không phải bấm
+  // phân trang, và đối chiếu được số dòng đã lấy với tổng số dòng Etsy báo.
+
+  function findShopId() {
+    const re = /\/api\/v3\/ajax\/(?:bespoke\/)?shop\/(\d+)\/payments\//;
+    for (const e of performance.getEntriesByType('resource')) {
+      const m = e.name.match(re);
+      if (m) return m[1];
+    }
+    const html = document.documentElement.innerHTML;
+    const m = html.match(/shop\/(\d+)\/payments\//) || html.match(/"shop_id"\s*:\s*"?(\d+)/);
+    return m ? m[1] : null;
+  }
+
+  async function apiGet(path) {
+    const headers = { accept: 'application/json', 'x-requested-with': 'XMLHttpRequest' };
+    const csrf = document.querySelector('meta[name="csrf_token"]');
+    if (csrf && csrf.content) headers['x-csrf-token'] = csrf.content;
+    const res = await fetch(path, { credentials: 'same-origin', headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status} khi gọi ${path}`);
+    return res.json();
+  }
+
+  // ledger-entries có thể trả mảng trực tiếp hoặc object bọc mảng; lấy mảng dòng đầu tiên tìm thấy.
+  function extractEntries(data) {
+    if (Array.isArray(data)) return data;
+    if (data && typeof data === 'object') {
+      if (Array.isArray(data.recent_activities_paged)) return data.recent_activities_paged;
+      for (const v of Object.values(data)) {
+        if (Array.isArray(v) && v.length && v[0] && 'sequence' in v[0]) return v;
+      }
+    }
+    return [];
+  }
+
+  const stripHtml = (s) => {
+    const d = document.createElement('div');
+    d.innerHTML = s || '';
+    return d.textContent.trim();
+  };
+
+  // Lấy toàn bộ dòng sao kê của 1 tháng. Trả về { entries, total }.
+  async function fetchMonthEntries(shopId, month, year, startDate) {
+    const first = await apiGet(
+      `/api/v3/ajax/bespoke/shop/${shopId}/payments/monthly-statement-data?month=${month}&year=${year}&summary=true&statements=false`
+    );
+    const total = typeof first.number_of_ledger_entries === 'number' ? first.number_of_ledger_entries : null;
+    const byId = new Map();
+    const add = (list) => {
+      let added = 0;
+      for (const e of list) {
+        if (e && e.id != null && !byId.has(e.id)) {
+          byId.set(e.id, e);
+          added++;
+        }
+      }
+      return added;
+    };
+    const firstList = extractEntries(first);
+    add(firstList);
+    if (!firstList.length) return { entries: [], total };
+
+    const maxSeq = Math.max(...firstList.map((e) => e.sequence));
+    let limit = 100;
+    let offset = byId.size;
+    let cursorMode = false; // dự phòng: phân trang bằng max_sequence thay vì offset
+    let minSeq = Math.min(...firstList.map((e) => e.sequence));
+
+    for (let guard = 0; guard < 500; guard++) {
+      if (total !== null && byId.size >= total) break;
+      if (isStopped()) return null;
+      // Đã đi qua ngày bắt đầu thì không cần tải thêm (dòng xếp mới -> cũ).
+      const oldest = [...byId.values()].reduce((a, b) => (a.sequence < b.sequence ? a : b));
+      const oldestDate = parseListDate(oldest.date);
+      if (oldestDate && oldestDate < startDate) break;
+
+      const q = cursorMode
+        ? `limit=${limit}&max_sequence=${minSeq - 1}&offset=0`
+        : `limit=${limit}&max_sequence=${maxSeq}&offset=${offset}`;
+      let list;
+      try {
+        list = extractEntries(
+          await apiGet(`/api/v3/ajax/shop/${shopId}/payments/ledger-entries?${q}&month_range=true&month=${month}&year=${year}`)
+        );
+      } catch (err) {
+        if (limit !== 30) {
+          limit = 30; // có thể Etsy không nhận limit lớn, thử lại với 30 như trang web
+          continue;
+        }
+        throw err;
+      }
+      const added = add(list);
+      updateStatus(`[API] Tháng ${month}/${year}: đã tải ${byId.size}${total !== null ? '/' + total : ''} dòng...`);
+      if (!list.length) break;
+      if (!added) {
+        if (cursorMode) break;
+        cursorMode = true; // offset không đưa ra dòng mới -> thử kiểu max_sequence
+        continue;
+      }
+      offset += list.length;
+      minSeq = Math.min(minSeq, ...list.map((e) => e.sequence));
+      await sleep(150); // nhẹ tay với server
+    }
+
+    const entries = [...byId.values()].sort((a, b) => b.sequence - a.sequence);
+    return { entries, total };
+  }
+
+  // Trả về mảng kết quả nếu thành công, null nếu không dùng được API, 'stopped' nếu bị Dừng.
+  async function scanViaApi(state, startDate, endDate, startYM, endYM) {
+    const shopId = findShopId();
+    if (!shopId) {
+      console.warn(`${LOG} [API] Không tìm thấy shop id trên trang.`);
+      return null;
+    }
+    console.log(`${LOG} [API] Shop ${shopId}, quét từ ${state.startDate} đến ${state.endDate}`);
+    const results = [];
+    try {
+      for (let ym = endYM; ym >= startYM; ym--) {
+        if (isStopped()) return 'stopped';
+        const month = (ym % 12) + 1;
+        const year = Math.floor(ym / 12);
+        state.currentMonth = month;
+        state.currentYear = year;
+        updateStatus(`[API] Đang tải tháng ${month}/${year}...`);
+        const r = await fetchMonthEntries(shopId, month, year, startDate);
+        if (!r) return 'stopped';
+        const { entries, total } = r;
+
+        // Kiểm tra đủ dữ liệu: số dòng tải được so với tổng Etsy báo.
+        const reachedStart = entries.length && (parseListDate(entries[entries.length - 1].date) || endDate) < startDate;
+        if (total !== null && entries.length < total && !reachedStart) {
+          console.warn(`${LOG} [API] Tháng ${month}/${year}: chỉ tải được ${entries.length}/${total} dòng -> có thể thiếu.`);
+          return null; // không chắc đủ -> để cách quét bảng làm lại
+        }
+        console.log(`${LOG} [API] Tháng ${month}/${year}: ${entries.length}${total !== null ? '/' + total : ''} dòng`);
+
+        entries.forEach((e, idx) => {
+          const isDeposit = e.parent_category === 'deposit' || /^DISBURSE/i.test(e.type_raw || '');
+          if (!isDeposit) return;
+          const text = stripHtml(e.description && e.description.primary);
+          const sentMatch = text.match(/sent to your (bank account|payoneer wallet)/i);
+          if (!sentMatch) {
+            console.warn(`${LOG} [API] Bỏ qua dòng deposit không phải chuyển tiền: ${e.date} | ${text}`);
+            return;
+          }
+          const rowDate = parseListDate((e.date || '').trim());
+          if (!rowDate || rowDate < startDate || rowDate > endDate) return;
+          const chunk = (text.match(/^(.+?)\s+sent to your/i) || [, text])[1];
+          const { number } = parseAmount(chunk);
+          const currency = (e.balanceMoney && e.balanceMoney.currencyCode) || '';
+          const entry = {
+            key: 'api|' + e.id,
+            date: e.date,
+            dateISO: toISO(rowDate),
+            amountText: text,
+            amountNumber: number,
+            currencyLabel: currency,
+            destination: /payoneer/i.test(sentMatch[1]) ? 'Payoneer Wallet' : 'Bank Account',
+            page: Math.floor(idx / 30) + 1, // trang tương ứng trên web (30 dòng/trang)
+          };
+          results.push(entry);
+          console.log(`${LOG} [API] Trang ${entry.page} | ${entry.date} -> ${entry.amountNumber} ${currency} (${entry.destination})`);
+        });
+        state.results = results;
+        saveState(state);
+        renderResultsPreview(results);
+      }
+    } catch (err) {
+      console.warn(`${LOG} [API] Lỗi:`, err);
+      return null;
+    }
+    return results;
+  }
+
   // ---------- Vòng lặp tự động chính ----------
   async function runAutomation(state) {
     if (running) return;
@@ -686,6 +867,25 @@
     const endDate = new Date(state.endDate + 'T23:59:59');
     const startYM = startDate.getFullYear() * 12 + startDate.getMonth();
     const endYM = endDate.getFullYear() * 12 + endDate.getMonth();
+
+    // Ưu tiên quét qua API (nhanh, chính xác). Chỉ thử 1 lần mỗi lượt quét; nếu lỗi thì
+    // chuyển sang cách quét bảng trên trang như cũ.
+    if (!state.apiTried) {
+      state.apiTried = true;
+      saveState(state);
+      const apiResults = await scanViaApi(state, startDate, endDate, startYM, endYM);
+      if (apiResults === 'stopped') {
+        updateStatus('Đã dừng.');
+        return;
+      }
+      if (apiResults) {
+        state.results = apiResults;
+        return finish(apiResults, state);
+      }
+      state.results = [];
+      saveState(state);
+      console.warn(`${LOG} Quét qua API không thành công -> chuyển sang quét bảng trên trang.`);
+    }
 
     // Lần chạy đầu: nếu tháng đang mở mới hơn tháng của "Đến ngày", nhảy thẳng tới tháng đó
     // thay vì quét lần lượt từng tháng không liên quan.

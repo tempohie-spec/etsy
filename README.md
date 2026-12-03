@@ -2353,3 +2353,21 @@ Bấm link "Cập nhật" không làm ẩn/hiện panel. Khi thu gọn, script v
 Giữ chuột vào thanh tiêu đề rồi kéo để đưa panel ra chỗ khác. Bấm nhanh (không di chuột) vẫn là
 Ẩn/Hiện; kéo xong không bị ẩn/hiện nhầm (ngưỡng 5px). Vị trí được nhớ qua `GM_setValue`, và panel
 luôn được giữ trong màn hình khi thu nhỏ cửa sổ.
+
+## v2.1: quét qua API của Etsy (nhanh, chính xác hơn)
+
+Trang sao kê tự gọi 2 API nội bộ; script gọi lại y hệt từ chính trang Etsy (tự mang cookie đăng
+nhập, không cần nhập khoá gì):
+
+- `/api/v3/ajax/bespoke/shop/{id}/payments/monthly-statement-data?month&year&summary=true&statements=false`
+  trả trang đầu và tổng số dòng của tháng (`number_of_ledger_entries`).
+- `/api/v3/ajax/shop/{id}/payments/ledger-entries?limit&max_sequence&offset&month_range=true&month&year`
+  trả các trang tiếp theo.
+
+Shop id tự lấy từ request mà trang đã gọi. Deposit nhận diện bằng `parent_category = "deposit"`
+(hoặc `type_raw` bắt đầu bằng `DISBURSE`) thay vì dò chữ trên bảng; số tiền vẫn tách từ chữ
+("₪14,259.99 sent to your bank account") vì `netMoney` của dòng deposit là `null`; đơn vị tiền lấy
+từ `currencyCode`. Cột "Trang" là trang tương ứng trên web (30 dòng/trang).
+
+Kiểm tra đủ dữ liệu: số dòng tải được phải bằng tổng Etsy báo (trừ khi đã đi qua ngày bắt đầu).
+Không đủ, hoặc API lỗi, hoặc không tìm thấy shop id thì script tự chuyển sang cách quét bảng như cũ.
