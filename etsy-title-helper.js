@@ -11,19 +11,23 @@
  * Che do mac dinh (TU DONG): moi lan bam nut, helper chay `claude -p` 1 luot (model sonnet, effort low, chi cho phep doc file) -> tra 1 tieu de.
  * Che do --tuong-tac: helper ghi goi vao inbox/, ban go /title trong phien `claude` dang mo, Claude ghi ket qua vao outbox/.
  *
+ * v1.2: tu cap nhat (nut ⬆ trong hop 🔌 cua script: helper tai ban moi tu GitHub, kiem tra, ghi de, chay lai — co lop giam sat va tu khoi phuc ban cu
+ * neu ban moi khong chay duoc) va --tu-khoi-dong (Windows: tu chay khi dang nhap).
+ *
  * AN TOAN: chi lang nghe 127.0.0.1; moi yeu cau phai kem ma bi mat (token) + dung Host; Claude chi duoc dung cong cu Read
  * (khong chay lenh, khong ghi file, khong len mang); tieu de/anh lay tu Etsy chi la DU LIEU.
  */
 'use strict';
 
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { spawn, execFile, exec } = require('child_process');
 
-const PHIEN_BAN = '1.1';
+const PHIEN_BAN = '1.2';
 const FILE_QUY_TAC = 'title-rules.md';
 const FILE_VI_DU = 'title-examples.md';
 const FILE_HE_THONG = '_etsy-he-thong.txt'; // system prompt gon (tranh ~35K token mac dinh cua Claude Code moi lan goi)
@@ -36,7 +40,7 @@ const KIEU_ANH = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'
 
 // ---------------- tham so ----------------
 function docThamSo(argv) {
-  const kq = { cong: 8765, thuMuc: process.cwd(), model: 'sonnet', effort: 'low', tuongTac: false, git: true, giuApiKey: false, token: '', giay: 0, giup: false };
+  const kq = { cong: 8765, thuMuc: process.cwd(), model: 'sonnet', effort: 'low', tuongTac: false, git: true, giuApiKey: false, token: '', giay: 0, giup: false, tuKhoiDong: false, boTuKhoiDong: false };
   const lay = (i, ten) => {
     if (i + 1 >= argv.length) throw new Error(`Thiếu giá trị cho ${ten}`);
     return argv[i + 1];
@@ -52,6 +56,8 @@ function docThamSo(argv) {
     else if (a === '--tuong-tac') kq.tuongTac = true;
     else if (a === '--khong-git') kq.git = false;
     else if (a === '--giu-api-key') kq.giuApiKey = true;
+    else if (a === '--tu-khoi-dong') kq.tuKhoiDong = true;
+    else if (a === '--bo-tu-khoi-dong') kq.boTuKhoiDong = true;
     else if (a === '--giup' || a === '-h' || a === '--help') kq.giup = true;
     else throw new Error(`Tham số lạ: ${a} (xem --giup)`);
   }
@@ -75,7 +81,10 @@ Dùng:  node etsy-title-helper.js [tùy chọn]
   --thoi-gian <giây>     Thời gian chờ tối đa mỗi lần (mặc định 240; chế độ --tuong-tac: 600)
   --khong-git            Không tự commit/push title-examples.md
   --giu-api-key          Giữ biến ANTHROPIC_API_KEY cho claude (mặc định BỎ để claude dùng gói Pro, không tính tiền API)
-  --token <chuỗi>        Mã bí mật (mặc định: tự tạo, lưu ở ~/.etsy-title-helper-token; hoặc biến ETSY_TITLE_TOKEN)`;
+  --tu-khoi-dong         (Windows) Tạo lối tắt trong thư mục Startup để helper tự chạy (cửa sổ thu nhỏ) mỗi lần đăng nhập, với các tùy chọn đang gõ kèm; rồi thoát
+  --bo-tu-khoi-dong      (Windows) Gỡ lối tắt trên
+  --token <chuỗi>        Mã bí mật (mặc định: tự tạo, lưu ở ~/.etsy-title-helper-token; hoặc biến ETSY_TITLE_TOKEN)
+Cập nhật helper: bấm ⬆ trong hộp 🔌 của script (helper tự tải bản mới từ GitHub, kiểm tra, ghi đè và chạy lại).`;
 
 // ---------------- tien ich ----------------
 const gon = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
@@ -351,6 +360,184 @@ function taoGit(cauHinh) {
   };
 }
 
+// ---------------- tu cap nhat + giam sat + tu khoi dong (v1.2) ----------------
+const MA_KHOI_DONG_LAI = 75; // ma thoat cua tien trinh helper sau khi cap nhat -> lop giam sat chay lai file moi
+const URL_CAP_NHAT_MAC_DINH = 'https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-title-helper.js';
+const GIOI_HAN_FILE_CAP_NHAT = 400 * 1024;
+
+// Chi cho phep tai tu raw.githubusercontent.com (hoac 127.0.0.1 de kiem thu qua bien moi truong)
+function urlCapNhat() {
+  const u = process.env.ETSY_HELPER_URL_CAP_NHAT || URL_CAP_NHAT_MAC_DINH;
+  if (!/^https:\/\/raw\.githubusercontent\.com\//.test(u) && !/^http:\/\/127\.0\.0\.1:\d+\//.test(u)) {
+    throw new Error('ETSY_HELPER_URL_CAP_NHAT chỉ được trỏ tới raw.githubusercontent.com (hoặc http://127.0.0.1 để thử)');
+  }
+  return u;
+}
+
+// So sanh so phien ban "1.10" > "1.9": tra ve am / 0 / duong
+function soSanhPhienBan(a, b) {
+  const x = String(a).split('.').map(Number);
+  const y = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+function docPhienBanTuMa(text) {
+  const m = /^const PHIEN_BAN = '(\d+(?:\.\d+)*)';/m.exec(text);
+  return m ? m[1] : '';
+}
+
+function taiVanBanHttp(url, giay, toiDa) {
+  return new Promise((resolve, reject) => {
+    const lib = url.startsWith('https:') ? https : http;
+    const req = lib.get(url, { timeout: giay * 1000, headers: { 'user-agent': 'etsy-title-helper', 'cache-control': 'no-cache' } }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`GitHub trả mã ${res.statusCode}`));
+      }
+      let n = 0;
+      const mang = [];
+      res.on('data', (d) => {
+        n += d.length;
+        if (n > toiDa) { req.destroy(); reject(new Error('File tải về quá lớn (không ghi đè)')); } else mang.push(d);
+      });
+      res.on('end', () => resolve(Buffer.concat(mang).toString('utf8')));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => { req.destroy(); reject(new Error('Tải bản mới quá lâu')); });
+    req.on('error', (e) => reject(new Error('Không tải được từ GitHub: ' + e.message)));
+  });
+}
+
+// Tai ban moi -> kiem tra -> ghi de CHINH file nay (giu ban cu o .bak). Tra ve { capNhat:false, hienTai, moi } hoac { capNhat:true, tu, moi }.
+// Khong tu khoi dong lai o day (do /cap-nhat va lop giam sat lo).
+async function capNhatHelper(duongDan = __filename) {
+  const text = await taiVanBanHttp(`${urlCapNhat()}?t=${Date.now()}`, 20, GIOI_HAN_FILE_CAP_NHAT);
+  if (!/Etsy Title Helper/.test(text.slice(0, 600)) || !/^'use strict';/m.test(text)) throw new Error('File tải về không phải etsy-title-helper.js (không ghi đè)');
+  const moi = docPhienBanTuMa(text);
+  if (!moi) throw new Error('Không đọc được số phiên bản của file tải về (không ghi đè)');
+  if (soSanhPhienBan(moi, PHIEN_BAN) <= 0) return { capNhat: false, hienTai: PHIEN_BAN, moi };
+  const tam = duongDan + '.moi.js';
+  fs.writeFileSync(tam, text);
+  const ck = await chayLenh(process.execPath, ['--check', tam], path.dirname(duongDan), 20000);
+  if (ck.loi) {
+    fs.rmSync(tam, { force: true });
+    throw new Error('Bản mới lỗi cú pháp (không ghi đè): ' + gon(ck.err).slice(0, 200));
+  }
+  fs.copyFileSync(duongDan, duongDan + '.bak');
+  try {
+    fs.renameSync(tam, duongDan);
+  } catch (e) {
+    fs.copyFileSync(tam, duongDan);
+    fs.rmSync(tam, { force: true });
+  }
+  return { capNhat: true, tu: PHIEN_BAN, moi };
+}
+
+// Lop giam sat: chay file nay thanh tien trinh con (cung cua so terminal); con thoat voi ma 75 sau khi cap nhat -> chay lai file moi.
+// Neu ban moi chet ngay khi khoi dong (< 20s, ma loi) -> khoi phuc .bak va chay lai. Cac ma 0 (Ctrl+C), 2 (tham so sai), 3 (cong ban) thi dung hẳn.
+function chayGiamSat(argv) {
+  const file = __filename;
+  const bak = file + '.bak';
+  let sauCapNhat = false;
+  const chay = () => {
+    const bd = Date.now();
+    const con = spawn(process.execPath, [file, ...argv], {
+      stdio: 'inherit',
+      env: Object.assign({}, process.env, { ETSY_HELPER_CON: '1', ETSY_HELPER_GIAM_SAT: '1' }),
+    });
+    // Tren Windows Ctrl+C toi ca hai tien trinh; noi khac thi chuyen tiep tin hieu
+    const chuyen = (sig) => { if (process.platform !== 'win32') { try { con.kill(sig); } catch (e) { /* da thoat */ } } };
+    const onInt = () => chuyen('SIGINT');
+    const onTerm = () => chuyen('SIGTERM');
+    process.on('SIGINT', onInt);
+    process.on('SIGTERM', onTerm);
+    con.on('error', (e) => { console.error('❌ Không chạy được tiến trình helper: ' + e.message); process.exit(1); });
+    con.on('exit', (ma) => {
+      process.removeListener('SIGINT', onInt);
+      process.removeListener('SIGTERM', onTerm);
+      if (ma === MA_KHOI_DONG_LAI) {
+        sauCapNhat = true;
+        console.log('\n🔄 Helper đã cập nhật — đang chạy lại bằng bản mới...\n');
+        return chay();
+      }
+      if (sauCapNhat && ma !== 0 && ma !== 2 && ma !== 3 && Date.now() - bd < 20000 && fs.existsSync(bak)) {
+        try {
+          fs.copyFileSync(bak, file);
+          console.error(`\n⚠️ Bản mới không chạy được (mã thoát ${ma}) — đã khôi phục bản cũ, đang chạy lại...\n`);
+          sauCapNhat = false;
+          return chay();
+        } catch (e) {
+          console.error('❌ Không khôi phục được bản cũ: ' + e.message);
+        }
+      }
+      process.exit(ma == null ? 1 : ma);
+    });
+  };
+  chay();
+}
+
+// --tu-khoi-dong (Windows): lối tắt .cmd trong thu muc Startup, chay helper (cua so thu nho) moi lan dang nhap
+const TEN_TEP_KHOI_DONG = 'etsy-title-helper-khoi-dong.cmd';
+
+function thuMucKhoiDongWindows() {
+  if (!process.env.APPDATA) throw new Error('Không thấy biến APPDATA');
+  return path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup');
+}
+
+function taoNoiDungKhoiDong(cauHinh, node, file) {
+  // Duong dan nam trong "..." cua cmd: cam " va % (cmd mo rong %...%), va dau \ cuoi (\" thoat dau nhay)
+  for (const x of [cauHinh.thuMuc, node, file]) {
+    if (/["%\r\n]/.test(x) || /[\\/]$/.test(x)) throw new Error(`Đường dẫn có ký tự không hỗ trợ trong tệp khởi động (", % hoặc dấu \\ ở cuối): ${x}`);
+  }
+  const args = [`--thu-muc "${cauHinh.thuMuc}"`, `--cong ${cauHinh.cong}`, `--model ${cauHinh.model}`, `--effort ${cauHinh.effort}`, `--thoi-gian ${cauHinh.giay}`];
+  if (cauHinh.tuongTac) args.push('--tuong-tac');
+  if (!cauHinh.git) args.push('--khong-git');
+  if (cauHinh.giuApiKey) args.push('--giu-api-key');
+  return ['@echo off', 'rem Tao boi etsy-title-helper.js --tu-khoi-dong (go bo: node etsy-title-helper.js --bo-tu-khoi-dong)', `cd /d "${cauHinh.thuMuc}"`, `start "Etsy Title Helper" /min "${node}" "${file}" ${args.join(' ')}`, ''].join('\r\n');
+}
+
+function caiTuKhoiDong(cauHinh, thuMucKhoiDong, node = process.execPath, file = __filename) {
+  const noiDung = taoNoiDungKhoiDong(cauHinh, node, file);
+  fs.mkdirSync(thuMucKhoiDong, { recursive: true });
+  const f = path.join(thuMucKhoiDong, TEN_TEP_KHOI_DONG);
+  fs.writeFileSync(f, noiDung);
+  return f;
+}
+
+function boTuKhoiDong(thuMucKhoiDong) {
+  const f = path.join(thuMucKhoiDong, TEN_TEP_KHOI_DONG);
+  if (!fs.existsSync(f)) return '';
+  fs.rmSync(f, { force: true });
+  return f;
+}
+
+function xuLyTuKhoiDong(cauHinh) {
+  if (process.platform !== 'win32') {
+    console.error('❌ --tu-khoi-dong / --bo-tu-khoi-dong hiện chỉ hỗ trợ Windows.');
+    process.exit(2);
+  }
+  try {
+    const tm = thuMucKhoiDongWindows();
+    if (cauHinh.boTuKhoiDong) {
+      const f = boTuKhoiDong(tm);
+      console.log(f ? `✅ Đã gỡ ${f}. Từ lần đăng nhập sau helper không tự chạy nữa (helper đang chạy, nếu có, vẫn chạy tiếp).` : 'ℹ️ Chưa có lối tắt khởi động nào để gỡ.');
+      return;
+    }
+    if (cauHinh.token) console.log('ℹ️ Đã bỏ qua --token (không ghi mã bí mật vào tệp khởi động; helper dùng ~/.etsy-title-helper-token).');
+    doToken(''); // bao dam file ma bi mat ton tai de cac lan chay sau dung cung 1 ma
+    if (!fs.existsSync(path.join(cauHinh.thuMuc, FILE_QUY_TAC))) console.log(`⚠️ Thư mục ${cauHinh.thuMuc} chưa có ${FILE_QUY_TAC} — kiểm tra --thu-muc.`);
+    const f = caiTuKhoiDong(cauHinh, tm);
+    console.log(`✅ Đã tạo ${f}\n   Từ lần đăng nhập Windows sau, helper tự chạy trong 1 cửa sổ thu nhỏ trên thanh taskbar (thư mục ${cauHinh.thuMuc}, cổng ${cauHinh.cong}, model ${cauHinh.model}, effort ${cauHinh.effort}).\n   Muốn chạy ngay: đóng helper đang chạy (nếu có) rồi chạy tệp trên hoặc đăng nhập lại. Gỡ: node etsy-title-helper.js --bo-tu-khoi-dong\n   Nếu sau này cài lại Node.js sang thư mục khác hoặc đổi thư mục/tùy chọn, chạy lại --tu-khoi-dong để cập nhật tệp.`);
+  } catch (e) {
+    console.error('❌ ' + e.message);
+    process.exit(2);
+  }
+}
+
 // ---------------- may chu ----------------
 function docBody(req) {
   return new Promise((resolve, reject) => {
@@ -386,6 +573,8 @@ function dungMayChu(cauHinh, token) {
     }
   } catch (e) { /* khong quan trong */ }
 
+  let dangXuLy = 0; // so yeu cau /viet dang chay (khong cap nhat luc nay)
+  let dangCapNhat = false;
   let hangDoi = Promise.resolve(); // chay lan luot tung yeu cau (tranh dung han muc / ghi de)
   const xepHang = (fn) => {
     const p = hangDoi.then(fn, fn);
@@ -457,14 +646,38 @@ function dungMayChu(cauHinh, token) {
         const v = await phienBanClaude(cauHinh.thuMuc);
         let coQuyTac = true;
         try { docQuyTac(cauHinh.thuMuc); } catch (e) { coQuyTac = e.message; }
-        return traLoi(200, { ok: true, phienBan: PHIEN_BAN, cheDo: cauHinh.tuongTac ? 'tuong-tac' : 'tu-dong', model: cauHinh.model, effort: cauHinh.effort, thuMuc: cauHinh.thuMuc, claude: v, quyTac: coQuyTac, git: git.coGit });
+        return traLoi(200, { ok: true, phienBan: PHIEN_BAN, cheDo: cauHinh.tuongTac ? 'tuong-tac' : 'tu-dong', model: cauHinh.model, effort: cauHinh.effort, thuMuc: cauHinh.thuMuc, claude: v, quyTac: coQuyTac, git: git.coGit, coGiamSat: process.env.ETSY_HELPER_GIAM_SAT === '1' });
       }
       if (req.method === 'POST' && url.pathname === '/viet') {
         const body = await docBody(req);
+        if (dangCapNhat) throw Object.assign(new Error('Helper đang cập nhật — thử lại sau vài giây.'), { ma: 409 });
         const huy = { daHuy: false };
         res.on('close', () => { if (!res.writableEnded) huy.daHuy = true; });
-        const kq = await xuLyViet(body, huy);
+        dangXuLy++;
+        let kq;
+        try { kq = await xuLyViet(body, huy); } finally { dangXuLy--; }
         return traLoi(200, Object.assign({ ok: true }, kq));
+      }
+      if (req.method === 'POST' && url.pathname === '/cap-nhat') {
+        await docBody(req);
+        if (process.env.ETSY_HELPER_GIAM_SAT !== '1') throw Object.assign(new Error('Helper không chạy qua lớp giám sát nên không tự khởi động lại được — dừng helper và chạy lại bằng "node etsy-title-helper.js", rồi thử lại.'), { ma: 409 });
+        if (dangCapNhat) throw Object.assign(new Error('Đang cập nhật rồi — chờ vài giây.'), { ma: 409 });
+        if (dangXuLy > 0) throw Object.assign(new Error('Helper đang xử lý một yêu cầu viết tiêu đề — đợi xong rồi cập nhật.'), { ma: 409 });
+        dangCapNhat = true;
+        let kq;
+        try {
+          kq = await capNhatHelper();
+        } finally {
+          if (!kq || !kq.capNhat) dangCapNhat = false; // cap nhat xong thi giu co nay cho toi khi thoat
+        }
+        traLoi(200, Object.assign({ ok: true }, kq));
+        if (kq.capNhat) {
+          log(`⬆️ Đã cập nhật helper ${kq.tu} → ${kq.moi} — đang chạy lại...`);
+          setTimeout(async () => { await git.dayNgay(); process.exit(MA_KHOI_DONG_LAI); }, 300);
+        } else {
+          log(`ℹ️ Helper đã là bản mới nhất (v${kq.hienTai}).`);
+        }
+        return;
       }
       if (req.method === 'POST' && url.pathname === '/chot') {
         const body = await docBody(req);
@@ -494,18 +707,21 @@ async function main() {
     process.exit(2);
   }
   if (cauHinh.giup) return console.log(TRO_GIUP);
+  if (cauHinh.tuKhoiDong || cauHinh.boTuKhoiDong) return xuLyTuKhoiDong(cauHinh);
   if (!fs.existsSync(cauHinh.thuMuc) || !fs.statSync(cauHinh.thuMuc).isDirectory()) {
     console.error('❌ Thư mục không tồn tại: ' + cauHinh.thuMuc);
     process.exit(2);
   }
+  // Tien trinh dau tien chi la lop giam sat; viec that chay o tien trinh con (ETSY_HELPER_CON=1)
+  if (process.env.ETSY_HELPER_CON !== '1') return chayGiamSat(process.argv.slice(2));
   const token = doToken(cauHinh.token);
   const { server, git } = dungMayChu(cauHinh, token);
   server.on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? `❌ Cổng ${cauHinh.cong} đang được dùng (có thể helper đã chạy rồi) — thử --cong khác.` : '❌ ' + e.message);
-    process.exit(1);
+    process.exit(e.code === 'EADDRINUSE' ? 3 : 1);
   });
   server.listen(cauHinh.cong, '127.0.0.1', async () => {
-    console.log(`Etsy Title Helper v${PHIEN_BAN} — chỉ lắng nghe 127.0.0.1:${cauHinh.cong}`);
+    console.log(`Etsy Title Helper v${PHIEN_BAN}${process.env.ETSY_HELPER_GIAM_SAT === '1' ? ' (tự cập nhật được: bấm ⬆ trong 🔌)' : ''} — chỉ lắng nghe 127.0.0.1:${cauHinh.cong}`);
     console.log(`Thư mục làm việc : ${cauHinh.thuMuc}`);
     console.log(`Chế độ           : ${cauHinh.tuongTac ? 'TƯƠNG TÁC (gõ /title trong phiên claude mở ở thư mục này)' : `TỰ ĐỘNG (claude -p, model ${cauHinh.model}, effort ${cauHinh.effort})`}`);
     console.log(`Git              : ${git.coGit ? 'tự commit + đẩy title-examples.md' : 'tắt (không phải repo git hoặc --khong-git)'}`);
@@ -522,4 +738,4 @@ async function main() {
 }
 
 if (require.main === module) main();
-module.exports = { docThamSo, taoPrompt, layJson, chuanKetQua, docViDu, ghiViDu, dungMayChu };
+module.exports = { docThamSo, taoPrompt, layJson, chuanKetQua, docViDu, ghiViDu, dungMayChu, soSanhPhienBan, docPhienBanTuMa, taoNoiDungKhoiDong, caiTuKhoiDong, boTuKhoiDong, TEN_TEP_KHOI_DONG };
