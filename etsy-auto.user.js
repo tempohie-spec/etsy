@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Auto - Lay Tieu De, Tag, Ca Nhan Hoa & Tai Anh Full Size (quet tu data-carousel-pagination-list, tai rieng le, khong nen zip, dung Clipboard he thong)
 // @namespace    etsy-auto-local
-// @version      9.87
+// @version      9.88
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -26,7 +26,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '9.87';
+  const PHIEN_BAN = '9.88';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -42,6 +42,12 @@
   // "tieu de claude|||SRC|||<id>|||ORIG|||tieu de goc|||TAGS|||..." — dat SAU ma nguon de ban script cu chi mat ma nguon
   // (khong chan dan) thay vi bao "Clipboard tu ban moi hon".
   const NGAN_CACH_GOC = '|||ORIG|||';
+  // v9.88 (goi A/B cua nut 💻): GOI A = goi day du nhu Alt+C (tieu de GOC) di truoc, lay ngay khi bam; GOI B = chi con tieu de Claude da chon,
+  // vao Clipboard sau. "|||AB|||1" dat ngay sau ma nguon trong goi A: bao may dich KHONG ghi de Clipboard bang tieu de sau khi dan (de goi B den
+  // sau khong bi mat) — ban script cu gap dau nay chi mat ma nguon (nhu ORIG). "|||TITLE_ONLY|||1" dat TRONG phan tieu de cua goi B:
+  // ban script cu gap dau la o day se tu choi dan (catBoDauLa) thay vi xoa tag dang co.
+  const NGAN_CACH_AB = '|||AB|||';
+  const NGAN_CACH_CHI_TIEU_DE = '|||TITLE_ONLY|||';
 
   // Ky tu ngan cach cho phan "Add personalization" lay tu trang nguon.
   // Etsy cho phep MOT listing co NHIEU o ca nhan hoa (moi o la 1 <li id="perso-field-...">, vd
@@ -369,9 +375,9 @@
 
   // Gop tieu de + tag + ca nhan hoa (CO THE NHIEU truong) + danh sach anh thanh 1 chuoi duy nhat
   // de luu vao clipboard. "dsPerso" la mang { nhan, huongDan, loai, cacLuaChon }.
-  function taoGoiDuLieu(tieuDe, tagText, dsPerso, danhSachAnh, idNguon, tieuDeGoc) {
+  function taoGoiDuLieu(tieuDe, tagText, dsPerso, danhSachAnh, idNguon, tieuDeGoc, coAB = false) {
     const coId = /^\d+$/.test(String(idNguon || ''));
-    const phanNguon = coId ? `${NGAN_CACH_NGUON}${idNguon}${tieuDeGoc && tieuDeGoc !== tieuDe ? NGAN_CACH_GOC + tieuDeGoc : ''}` : '';
+    const phanNguon = coId ? `${NGAN_CACH_NGUON}${idNguon}${coAB ? NGAN_CACH_AB + '1' : ''}${tieuDeGoc && tieuDeGoc !== tieuDe ? NGAN_CACH_GOC + tieuDeGoc : ''}` : '';
     let goi = `${tieuDe || ''}${phanNguon}${NGAN_CACH}${tagText || ''}`;
     if (dsPerso && dsPerso.length) {
       goi += `${NGAN_CACH_PERSO_DS}${JSON.stringify(dsPerso)}`;
@@ -385,6 +391,12 @@
       goi += `${NGAN_CACH_ANH}${cum}`;
     }
     return goi;
+  }
+
+  // GOI B (v9.88): chi tieu de — "tieu de|||TITLE_ONLY|||1|||SRC|||<id>|||TAGS|||" (van co |||TAGS||| de tachDuLieu nhan ra la goi)
+  function taoGoiChiTieuDe(tieuDe, idNguon) {
+    const coId = /^\d+$/.test(String(idNguon || ''));
+    return `${tieuDe || ''}${NGAN_CACH_CHI_TIEU_DE}1${coId ? NGAN_CACH_NGUON + idNguon : ''}${NGAN_CACH}`;
   }
 
   // Chuan hoa 1 phan tu doc tu JSON cua danh sach ca nhan hoa — phong khi JSON co truong la/thieu
@@ -402,12 +414,17 @@
 
   // Tach chuoi da luu trong clipboard thanh { tieuDe, tagText, dsPerso, danhSachAnh, dauLa }
   function tachDuLieu(chuoi) {
-    const rong = { tieuDe: '', tagText: '', dsPerso: [], danhSachAnh: [], idNguon: '', tieuDeGoc: '' };
+    const rong = { tieuDe: '', tagText: '', dsPerso: [], danhSachAnh: [], idNguon: '', tieuDeGoc: '', chiTieuDe: false, coAB: false };
     if (!chuoi || !chuoi.includes(NGAN_CACH)) return rong;
 
     const [phanTieuDe, phanSauTieuDe] = tachMotLan(chuoi, NGAN_CACH);
-    const [tieuDe, phanNguonVaGoc] = tachMotLan(phanTieuDe, NGAN_CACH_NGUON);
-    const [phanIdNguon, phanTieuDeGoc] = tachMotLan(phanNguonVaGoc || '', NGAN_CACH_GOC);
+    const [tieuDeVaCo, phanNguonVaGocTho] = tachMotLan(phanTieuDe, NGAN_CACH_NGUON);
+    // v9.88: goi B ("tieu de|||TITLE_ONLY|||1") va co AB cua goi A ("<id>|||AB|||1|||ORIG|||...")
+    const [tieuDe, phanChiTieuDe] = tachMotLan(tieuDeVaCo, NGAN_CACH_CHI_TIEU_DE);
+    const chiTieuDe = phanChiTieuDe !== null;
+    const coAB = (phanNguonVaGocTho || '').includes(NGAN_CACH_AB + '1');
+    const phanNguonVaGoc = (phanNguonVaGocTho || '').replace(NGAN_CACH_AB + '1', '');
+    const [phanIdNguon, phanTieuDeGoc] = tachMotLan(phanNguonVaGoc, NGAN_CACH_GOC);
     const idNguon = /^\d+$/.test(String(phanIdNguon || '').trim()) ? String(phanIdNguon).trim() : '';
     let tagText = phanSauTieuDe || '';
 
@@ -477,6 +494,8 @@
       danhSachAnh,
       idNguon,
       tieuDeGoc: phanTieuDeGoc === null ? '' : catBoDauLa(phanTieuDeGoc, 'tiêu đề gốc').trim(),
+      chiTieuDe,
+      coAB,
       dauLa: false,
     };
     ketQua.dauLa = coDauLa;
@@ -1436,11 +1455,11 @@
     }
 
     const ok = await ghiClipboard(
-      taoGoiDuLieu(tieuDe, tagText, dsPerso, ketQuaAnh.danhSach, layListingId(), khacGoc ? tieuDeGoc : '')
+      taoGoiDuLieu(tieuDe, tagText, dsPerso, ketQuaAnh.danhSach, layListingId(), khacGoc ? tieuDeGoc : '', !!tuyChon.goiAB)
     );
     if (!ok) {
       hienThongBao('❌ Không ghi được vào Clipboard', '#DC2626');
-      return;
+      return false;
     }
     // 📋 Danh dau "da lay du lieu" cho listing nguon nay
     if (layListingId()) ghiDanhDau('lay', layListingId());
@@ -1466,6 +1485,7 @@
     } else {
       hienThongBao('❌ Không tìm thấy tiêu đề/tag trên trang này', '#DC2626');
     }
+    return daLuuTieuDe || !!tagText; // v9.88: true = Clipboard da co goi du lieu dung duoc
   }
 
   // Nut "Lay du lieu + tai anh": co tai anh full size (tung file rieng, khong nen zip)
@@ -1924,7 +1944,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
           ${oChon('claude', `${thoatHtml(tuyChon.nhanClaude || 'Claude đề xuất')} <span style="font-weight:normal;color:#047857;">(mặc định)</span>`, x.lyDo)}
           ${oChon('goc', 'Bản gốc', '')}
           ${kq.thieuThongTin ? `<div style="margin-top:8px;font-size:12px;color:#374151;">💡 ${thoatHtml(kq.thieuThongTin)}</div>` : ''}
-          <div style="margin-top:10px;padding:8px;background:#F5F3FF;border:1px solid #DDD6FE;border-radius:6px;font-size:12px;color:#4C1D95;">${thoatHtml(moTaChiPhi)}</div>
+          <div style="margin-top:10px;padding:8px;background:#F5F3FF;border:1px solid #DDD6FE;border-radius:6px;font-size:12px;color:#4C1D95;white-space:pre-line;">${thoatHtml(moTaChiPhi)}</div>
           ${tuyChon.hoiLuuViDu ? '<label style="display:block;margin-top:8px;font-size:12px;color:#374151;cursor:pointer;"><input type="checkbox" id="ea-api-luuvidu" checked autocomplete="off"> Lưu lựa chọn này vào kho ví dụ (title-examples.md) để Claude học cách bạn chọn / sửa</label>' : ''}
           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
             <button id="ea-api-huy" style="padding:6px 12px;border:1px solid #D1D5DB;border-radius:6px;background:#fff;cursor:pointer;">Huỷ</button>
@@ -1966,7 +1986,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
   }
 
   // ================== CLAUDE CODE TREN TERMINAL (v9.84, may chinh, trang listing NGUON) ==================
-  // Nut 💻 (Alt+J): lay anh dau + tieu de goc -> gui toi chuong trinh nho "etsy-title-helper.js" dang chay tren MAY BAN
+  // Nut 💻 (Alt+V o trang listing nguon, truoc v9.88 la Alt+J): lay anh dau + tieu de goc -> gui toi chuong trinh nho "etsy-title-helper.js" dang chay tren MAY BAN
   // (127.0.0.1) -> helper goi Claude Code (`claude -p`, dung goi Pro, khong tinh tien API) -> tra 1 tieu de -> hop thoai so sanh voi
   // ban goc. Quy tac doc tu title-rules.md, vi du tu title-examples.md trong thu muc cua helper (clone cua repo etsy-title-rules) —
   // dong thoi la cach "hoc" thay Project (xem README).
@@ -2032,7 +2052,10 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     });
   }
 
-  // Alt+J
+  // Alt+V tren trang listing NGUON (truoc v9.88 la Alt+J; o trang tao/sua listing Alt+V van la DAN du lieu).
+  // v9.88 GOI A/B: bam la lay NGAY goi A (nhu Alt+C: tieu de GOC + tag + o ca nhan hoa + anh) dua vao Clipboard de dan sang may ao,
+  // trong luc Claude Code con dang viet tieu de; chon xong thi tieu de Claude vao Clipboard thanh goi B (chi tieu de) -> Alt+V o may ao
+  // lan nua de dien o Title. Chon "Ban goc" thi khong co goi B (goi A da co tieu de goc).
   async function nhoClaudeTerminalVietLaiTieuDe() {
     const tieuDeGoc = layTieuDe();
     if (!layListingId() || !tieuDeGoc) {
@@ -2045,7 +2068,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     }
     const cai = docCaiDatTerminal();
     if (!cai.token) {
-      hienThongBao('💻 Chưa nhập mã bí mật của helper — mở 🔌 bên cạnh để cài đặt.', '#DC2626', 6000);
+      hienThongBao('💻 Chưa nhập mã bí mật của helper — mở ⚙️ bên cạnh → Claude Code để cài đặt.', '#DC2626', 6000);
       moCaiDatTerminal();
       return;
     }
@@ -2055,14 +2078,32 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       return;
     }
     dangGoiTerminal = true;
-    hienThongBao('💻 Đang gửi ảnh đầu tiên + tiêu đề cho Claude Code trên máy (thường 10–30 giây)...', '#0F766E', 0);
+    const idNguon = layListingId();
+    // 1) Claude Code chay NGAY, song song voi viec lay goi A
+    let claudeXong = false;
+    const pClaude = (async () => {
+      const u8 = new Uint8Array(await taiMotAnhVoiRetry(urlAnh, 1));
+      return goiHelperTerminal('/viet', 'POST', { tieuDeGoc, anhB64: bytesThanhBase64(u8), kieuAnh: doanKieuAnh(u8), listingId: idNguon }, 15 * 60 * 1000, cai);
+    })();
+    pClaude.then(() => (claudeXong = true), () => (claudeXong = true));
+    hienThongBao('💻 Đang lấy gói dữ liệu (gói A) + gửi ảnh/tiêu đề cho Claude Code...', '#0F766E', 0);
+    // 2) Goi A: nhu Alt+C (tieu de GOC), dua vao Clipboard ngay
+    const okA = await layVaLuuDuLieu(false, { goiAB: true });
+    if (!okA) {
+      dangGoiTerminal = false;
+      pClaude.catch(() => {}); // bo ket qua Claude
+      hienThongBao('❌ Không lấy được gói dữ liệu (gói A) — dừng, không dùng kết quả của Claude Code.', '#DC2626', 8000);
+      return;
+    }
+    if (!claudeXong) {
+      hienThongBao('📋 GÓI A (tiêu đề gốc + tag + ảnh) đã vào Clipboard: bấm Alt+V ở máy ảo NGAY để dán.\n💻 Claude Code đang viết tiêu đề — xong sẽ hiện hộp thoại chọn.', '#0F766E', 0);
+    }
     let kq;
     try {
-      const u8 = new Uint8Array(await taiMotAnhVoiRetry(urlAnh, 1));
-      kq = await goiHelperTerminal('/viet', 'POST', { tieuDeGoc, anhB64: bytesThanhBase64(u8), kieuAnh: doanKieuAnh(u8), listingId: layListingId() }, 15 * 60 * 1000, cai);
+      kq = await pClaude;
     } catch (loi) {
       console.warn('[Etsy Auto] Claude Code (terminal) lỗi:', loi.message);
-      hienThongBao('💻 ' + loi.message, '#DC2626', 12000);
+      hienThongBao(`💻 ${loi.message}\nGói A (tiêu đề gốc) vẫn trong Clipboard — dán bình thường bằng Alt+V ở máy ảo.`, '#DC2626', 12000);
       dangGoiTerminal = false;
       return;
     }
@@ -2073,14 +2114,26 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     const chon = await moBangChonTieuDe(
       { phuongAn: [{ tieuDe: kq.tieuDe, lyDo: kq.lyDo, deXuat: true }], thieuThongTin: kq.thieuThongTin },
       tieuDeGoc,
-      moTa,
+      `${moTa}\n⚠️ Bấm "Dùng…" sẽ thay Clipboard bằng gói B (chỉ tiêu đề) — hãy dán gói A sang máy ảo trước.`,
       { tieuDeBang: '💻 Claude Code đề xuất tiêu đề — so sánh với bản gốc', nhanClaude: 'Claude Code đề xuất', hoiLuuViDu: true }
     );
     if (!chon) {
-      hienThongBao(`💻 Đã huỷ — chưa lấy dữ liệu.\n${moTa}`, '#6B7280', 8000);
+      hienThongBao(`💻 Đã huỷ — không dùng tiêu đề Claude; gói A (tiêu đề gốc) vẫn dán được bằng Alt+V.\n${moTa}`, '#6B7280', 9000);
       return;
     }
-    await layVaLuuDuLieu(false, { tieuDeClaude: chon.tieuDe, ghiChuThem: moTa });
+    // 3) Goi B: chi tieu de da chon
+    if (chon.tieuDe === tieuDeGoc) {
+      hienThongBao(`💻 Dùng tiêu đề gốc — không cần dán thêm gì (gói A đã có tiêu đề gốc).\n${moTa}`, '#16A34A', 9000);
+    } else {
+      const okB = await ghiClipboard(taoGoiChiTieuDe(chon.tieuDe, idNguon));
+      hienThongBao(
+        okB
+          ? `✅ GÓI B (chỉ tiêu đề Claude, ${chon.tieuDe.length} ký tự, ${cacTuCua(chon.tieuDe).length} từ) đã vào Clipboard — sang máy ảo bấm Alt+V để điền vào ô Title.\n${moTa}`
+          : '❌ Không ghi được gói B vào Clipboard',
+        okB ? '#16A34A' : '#DC2626',
+        12000
+      );
+    }
     if (chon.luuViDu) {
       try {
         const r = await goiHelperTerminal('/chot', 'POST', { tieuDeGoc, tieuDeClaude: kq.tieuDe, tieuDeChot: chon.tieuDe }, 20000, cai);
@@ -3083,8 +3136,53 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
   }
 
   // epHoi = true (Alt+Shift+V): luon hien hop thoai Custom options du da tat "Luon hoi"
+  // v9.88: dangDanChu = dang trong giai doan dan CHU (hop thoai chon anh/Custom options, tieu de, tag, o ca nhan hoa) cua goi A. Het giai doan
+  // nay (truoc buoc upload anh, mat nhieu chuc giay) thi goi B (tieu de Claude) moi duoc dan — neu khong, goi A se ghi de lai tieu de goc.
+  let dangDanChu = false;
+
   async function danTieuDeVaTag(epHoi = false) {
-    let { tieuDe, tagText, dsPerso, danhSachAnh, idNguon, dauLa, tieuDeGoc: tieuDeGocTrongGoi } = tachDuLieu(await docClipboard());
+    const goi = tachDuLieu(await docClipboard());
+    if (goi.chiTieuDe && !goi.dauLa) return danChiTieuDeTuGoiB(goi.tieuDe, goi.idNguon);
+    dangDanChu = true;
+    try {
+      await danTieuDeVaTagNoiBo(epHoi, goi, () => {
+        dangDanChu = false;
+      });
+    } finally {
+      dangDanChu = false;
+    }
+  }
+
+  // GOI B (v9.88): chi dien o Title bang tieu de Claude da chon o may chinh. Khong dung hop thoai/chon anh, khong dung toi tag, anh, Custom options.
+  async function danChiTieuDeTuGoiB(tieuDe, idNguon) {
+    if (dangDanChu) {
+      hienThongBao('⏳ Gói dữ liệu (gói A) vẫn đang được dán chữ (hộp thoại chọn ảnh, tiêu đề, tag, ô cá nhân hoá) — xong bước đó rồi bấm Alt+V lần nữa để điền tiêu đề Claude (Clipboard vẫn giữ tiêu đề này).', '#D97706', 9000);
+      return;
+    }
+    if (!timOTieuDe()) {
+      hienThongBao('⚠️ Không tìm thấy ô Tiêu đề — mở trang tạo/sửa listing rồi bấm Alt+V lại (Clipboard vẫn giữ tiêu đề Claude).', '#DC2626', 8000);
+      return;
+    }
+    // Chong dan nham: tieu de nay phai cua CHINH listing nguon ma goi A dan o tab nay
+    const nguon = docNguonDangSoan();
+    if (idNguon && (!nguon || nguon.id !== idNguon)) {
+      const ly = nguon ? `tab này đang soạn từ listing nguồn ${nguon.id}` : 'tab này chưa dán gói dữ liệu của listing nguồn nào';
+      if (!window.confirm(`Tiêu đề Claude này của listing nguồn ${idNguon}, nhưng ${ly}.\nVẫn điền vào ô Title?`)) {
+        hienThongBao('Đã huỷ — chưa điền tiêu đề', '#6B7280');
+        return;
+      }
+    }
+    const kq = danTieuDeNoiBo(tieuDe);
+    if (!kq.ok) {
+      hienThongBao('❌ ' + kq.ly_do, '#DC2626');
+      return;
+    }
+    const giuLai = await ghiClipboard(tieuDe);
+    hienThongBao(`✅ Đã điền tiêu đề Claude vào ô Title (${tieuDe.length} ký tự, ${cacTuCua(tieuDe).length} từ)${giuLai ? ' — Clipboard giữ lại tiêu đề' : ''}`, '#16A34A', 6000);
+  }
+
+  async function danTieuDeVaTagNoiBo(epHoi, goi, xongDanChu) {
+    let { tieuDe, tagText, dsPerso, danhSachAnh, idNguon, dauLa, tieuDeGoc: tieuDeGocTrongGoi, coAB } = goi;
     // v9.76: goi co "tieu de goc" di kem nghia la tieu de trong goi do CLAUDE viet lai o may chinh.
     // Tieu de GOC cua listing nguon (v9.73) luon la "Ten san pham" ghi len Sheet va la o "Ban goc" trong hop thoai.
     const tuClaude = !!tieuDeGocTrongGoi && tieuDeGocTrongGoi !== tieuDe;
@@ -3215,7 +3313,8 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     // Chay NGAY sau khi da dan xong du lieu (tag va ca nhan hoa deu doc tu bien trong bo nho,
     // khong con can Clipboard nua), de buoc nay khong bao gio bi bo qua vi loi o cac buoc sau.
     let daGiuLaiTieuDe = false;
-    if (tieuDe) {
+    // v9.88: goi A cua che do A/B giu nguyen Clipboard — neu ghi de bang tieu de gioi thi goi B (tieu de Claude) vua vao Clipboard se bi mat
+    if (tieuDe && !coAB) {
       daGiuLaiTieuDe = await ghiClipboard(tieuDe);
       if (!daGiuLaiTieuDe) console.warn('[Etsy Auto] KHÔNG ghi lại được Clipboard');
     }
@@ -3241,7 +3340,8 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         : ` + ${ketQuaPerso.thanhCong}/${ketQuaPerso.tongSo} ô cá nhân hoá (lỗi: ${ketQuaPerso.loiChiTiet.slice(0, 3).join('; ')}${ketQuaPerso.loiChiTiet.length > 3 ? '...' : ''})`;
     const ghiChuTab = daBamTab ? ' → đã mở Photo & Video' : '';
     const ghiChuAnhNhan = danhSachAnh && danhSachAnh.length ? ` (có ${danhSachAnh.length} ảnh, bấm Alt+U để upload)` : '';
-    const ghiChuClipboard = (daGiuLaiTieuDe ? ' (Clipboard giữ lại tiêu đề)' : '') + ghiChuLamSach;
+    const ghiChuClipboard =
+      (daGiuLaiTieuDe ? ' (Clipboard giữ lại tiêu đề)' : '') + (coAB ? ' · 💻 tiêu đề Claude (gói B) sẽ dán bằng Alt+V lần nữa' : '') + ghiChuLamSach;
     const persoOn = ketQuaPerso.boQua || ketQuaPerso.ok;
 
     if (ketQuaTieuDe.ok && ketQuaTag.ok) {
@@ -3256,6 +3356,8 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     } else {
       hienThongBao(`❌ ${ketQuaTieuDe.ly_do} | ${ketQuaTag.ly_do}${ghiChuPerso}`, '#DC2626');
     }
+
+    xongDanChu(); // v9.88: tu day goi B (tieu de Claude) duoc phep dan, du anh con dang upload
 
     // Dan xong thi tu chay luon buoc upload anh (gop chung vao Alt+V, khong con nut/phim rieng).
     // Doi them 1 chut de tab "Photo & Video" (vua bam o tren, neu co) kip ve xong o upload.
@@ -7674,7 +7776,7 @@ function doGet(e) {
       <button id="ea-btn-get-notag" style="padding:8px 12px;background:#0D9488;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">📋 Chỉ lấy dữ liệu (Alt+C)</button>
       <button id="ea-btn-paste" style="padding:8px 12px;background:#2563EB;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">📝 Dán dữ liệu + upload ảnh (Alt+V)</button>
       <div style="display:flex;gap:6px;">
-        <button id="ea-btn-claude-term" title="Gửi ảnh đầu + tiêu đề gốc cho Claude Code chạy trên máy bạn (helper etsy-title-helper.js, gói Pro — không tính tiền API), hiện 1 tiêu đề để so sánh với bản gốc — dùng ở máy chính, trang listing nguồn." style="flex:1;padding:7px 8px;background:#0F766E;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">💻 Claude Code (Alt+J)</button>
+        <button id="ea-btn-claude-term" title="Gửi ảnh đầu + tiêu đề gốc cho Claude Code chạy trên máy bạn (helper etsy-title-helper.js, gói Pro — không tính tiền API), hiện 1 tiêu đề để so sánh với bản gốc. Dùng ở máy chính, trang listing NGUỒN; phím tắt Alt+V (ở trang tạo/sửa listing Alt+V vẫn là dán). Gói A (dữ liệu) vào Clipboard ngay, gói B (tiêu đề Claude) vào sau khi chọn." style="flex:1;padding:7px 8px;background:#0F766E;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">💻 Claude Code (Alt+V)</button>
         <button id="ea-btn-claude-hub" title="Cài đặt viết lại tiêu đề: Claude Code (cổng, mã bí mật, cập nhật helper), Claude Desktop (Project / chat), quy tắc tiêu đề" style="padding:7px 10px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">⚙️</button>
       </div>
       <div style="display:flex;gap:6px;">
@@ -7931,6 +8033,11 @@ function doGet(e) {
   //   - /search                        trang tim kiem / luoi san pham
   //   - /listing/...                   trang chi tiet 1 listing — nguon de Alt+G / Alt+C
   //   - /your/shops/me/listing-editor  trang tao/sua listing — dich de Alt+V
+  // Trang listing NGUON (may chinh): /listing/<id>..., khong phai trang tao/sua. Xet LUC BAM PHIM (Etsy chuyen trang noi bo khong tai lai).
+  function laTrangListingNguon() {
+    return /\/listing\/\d+/.test(location.pathname) && !location.pathname.includes(DUONG_TRANG_SOAN_LISTING);
+  }
+
   function trangDuocHoTro() {
     const duong = location.pathname;
     return (
@@ -7970,9 +8077,9 @@ function doGet(e) {
       const key = e.key.toLowerCase();
       if (key === 'g') { e.preventDefault(); layVaTaiAnh(); }
       if (key === 'c') { e.preventDefault(); chiLayTieuDeVaTag(); }
-      if (key === 'v') { e.preventDefault(); danTieuDeVaTag(e.shiftKey); }
+      // v9.88: Alt+V = DAN o trang tao/sua listing (may ao); o trang listing NGUON (may chinh) = 💻 Claude Code viet lai tieu de (truoc la Alt+J)
+      if (key === 'v') { e.preventDefault(); if (laTrangListingNguon()) nhoClaudeTerminalVietLaiTieuDe(); else danTieuDeVaTag(e.shiftKey); }
       if (key === 't') { e.preventDefault(); if (e.shiftKey) dungTieuDeTuClaude(); else nhoClaudeVietLaiTieuDe(); }
-      if (key === 'j') { e.preventDefault(); nhoClaudeTerminalVietLaiTieuDe(); }
     });
   }
 

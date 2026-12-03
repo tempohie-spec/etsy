@@ -828,12 +828,34 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 📦 Gói A/B: dán dữ liệu sang máy ảo ngay, tiêu đề Claude đến sau; phím tắt 💻 đổi Alt+J → Alt+V (v9.88)
+
+Mục tiêu: trong lúc Claude Code (💻) nghĩ tiêu đề (~12 giây), máy ảo đã dán xong mọi thứ khác (tag, ô cá nhân hoá, ảnh), rồi chỉ phải điền thêm ô Title khi tiêu đề tới.
+
+**Cách dùng (trang listing nguồn = máy chính; trang tạo/sửa listing = máy ảo):**
+1. Máy chính, trang listing nguồn: bấm **Alt+V** (hoặc nút 💻). Script **lập tức** đưa **GÓI A** vào Clipboard (giống Alt+C: tiêu đề **gốc** + tag + ô cá nhân hoá + ảnh) và đồng thời gửi ảnh + tiêu đề cho Claude Code.
+2. Máy ảo: bấm **Alt+V** → hộp thoại chọn ảnh → *Bắt đầu dán + upload*. Việc này chạy trong lúc Claude đang viết.
+3. Máy chính: Claude xong thì hiện hộp thoại **1 đề xuất + bản gốc** (có dòng nhắc *"bấm Dùng… sẽ thay Clipboard bằng gói B — hãy dán gói A sang máy ảo trước"*). Chọn / sửa rồi *Dùng tiêu đề đã chọn* → **GÓI B** (chỉ tiêu đề Claude) vào Clipboard.
+4. Máy ảo: bấm **Alt+V** lần nữa → script **chỉ điền ô Title** (không động tới tag, ảnh, cá nhân hoá) rồi báo số ký tự/từ; Clipboard giữ lại chính tiêu đề đó (Ctrl+V dán được).
+- Chọn **Bản gốc** thì **không có gói B** (gói A đã chứa tiêu đề gốc). **Huỷ** hoặc **Claude lỗi / helper tắt** thì gói A vẫn trong Clipboard, dán bình thường bằng Alt+V.
+
+**Phím tắt:** **Alt+V thay cho Alt+J** ở trang listing nguồn (Alt+J không còn tác dụng). Alt+V vẫn là **dán** ở trang tạo/sửa listing (nhận biết theo địa chỉ trang lúc bấm phím). Alt+Shift+V cũng như Alt+V ở trang nguồn. Panel: nút `💻 Claude Code (Alt+V)` ở trang nguồn; nút `📝 Dán dữ liệu + upload ảnh` vẫn chỉ có ý nghĩa ở trang tạo/sửa.
+
+**Chi tiết kỹ thuật và các lớp bảo vệ:**
+- Định dạng Clipboard: gói A = gói thường + `|||AB|||1` ngay sau mã nguồn (báo máy ảo **không ghi đè Clipboard bằng tiêu đề** sau khi dán, nếu không gói B vừa vào sẽ mất); gói B = `tiêu đề|||TITLE_ONLY|||1|||SRC|||<id>|||TAGS|||`.
+- **Gói B chỉ được dán khi gói A đã dán xong phần chữ** (hộp thoại, tiêu đề, tag, ô cá nhân hoá) — chưa xong thì báo "vẫn đang được dán chữ, bấm Alt+V lần nữa" và giữ nguyên Clipboard; **không đợi** bước upload ảnh (lâu nhất). Nhờ vậy gói A không ghi đè tiêu đề gốc lên tiêu đề Claude.
+- **Chống dán nhầm:** gói B mang mã listing nguồn; nếu tab này đang soạn từ listing khác, hoặc chưa dán gói A nào, script **hỏi xác nhận** trước khi điền. Không thấy ô Title thì báo rõ và không mất Clipboard.
+- **Tương thích bản cũ:** máy ảo còn chạy script cũ (≤ v9.87) gặp gói B sẽ **từ chối dán** ("Clipboard tạo bởi bản script MỚI HƠN") thay vì xoá tag; gặp gói A thì vẫn dán bình thường (chỉ mất mã nguồn như `ORIG`). Vẫn nên **cập nhật script ở cả máy chính và máy ảo**.
+- Hạn chế: Clipboard chỉ chứa một thứ nên **gói B thay gói A** — phải dán gói A sang máy ảo **trước** khi bấm *Dùng…* (hộp thoại có nhắc), và mỗi listing thêm 1 lần bấm Alt+V ở máy ảo. Lợi ích chỉ đáng kể nếu bước dán + upload ảnh ở máy ảo lâu hơn thời gian Claude nghĩ.
+
+**Đã kiểm tra** (helper thật + `claude` giả, hai trang dùng chung 1 Clipboard giả lập máy ảo): 30 kiểm tra gói A/B — gói A vào Clipboard ngay (khi Claude còn nghĩ), hộp thoại, gói B đúng định dạng, gói B bị hoãn khi gói A còn đang dán chữ, A không ghi đè gói B, B điền đúng ô Title, hỏi xác nhận khi sai listing/tab chưa dán, không có ô Title, Bản gốc / Huỷ / Claude lỗi / helper tắt vẫn còn gói A, Alt+J hết tác dụng, và máy ảo chạy **script v9.86 thật** (từ chối gói B, vẫn dán gói A). **Chưa kiểm tra:** Clipboard chia sẻ giữa máy thật và máy ảo thật (độ trễ đồng bộ), upload ảnh thật chạy song song với việc điền tiêu đề, và Etsy editor thật.
+
 ### 🧹 Panel gọn hơn: gom nút cài đặt và các nút nhỏ (v9.87)
 
 Panel giảm từ **16 xuống 14 nút** trên trang listing (và từ 19 xuống 17 trên trang tạo/sửa listing), không bỏ chức năng nào:
 
 - **3 nút cài đặt ⚙️ / 🔌 / 📚 → 1 nút ⚙️** cạnh 💻: bấm mở menu nhỏ gồm *Claude Code* (cổng, mã bí mật, kiểm tra kết nối, ⬆ cập nhật helper — trước là 🔌), *Claude Desktop* (Project / chat dùng chung — trước là ⚙️ cạnh 🤖) và *Quy tắc tiêu đề* (đẩy từ Project lên repo — trước là 📚). Các mục trong README cũ nhắc "bấm 🔌" / "nút 📚" giờ hiểu là: bấm ⚙️ rồi chọn mục tương ứng.
-- **Hai nút Claude xếp 2 hàng cân nhau:** `💻 Claude Code (Alt+J)` + ⚙️; `🤖 Claude Desktop (Alt+T)` + 📥 (*Dùng tiêu đề đã copy*, vẫn là **Alt+Shift+T**; rê chuột vào 📥 và ⚙️ để xem mô tả). Nút 🤖 không còn cao 3 dòng.
+- **Hai nút Claude xếp 2 hàng cân nhau:** `💻 Claude Code (Alt+V, trước v9.88 là Alt+J)` + ⚙️; `🤖 Claude Desktop (Alt+T)` + 📥 (*Dùng tiêu đề đã copy*, vẫn là **Alt+Shift+T**; rê chuột vào 📥 và ⚙️ để xem mô tả). Nút 🤖 không còn cao 3 dòng.
 - **Variations (chỉ trang tạo/sửa listing):** 3 nút dọc → **1 hàng 3 nút** `🎨 Copy` · `🎨 Dán` · `💲 Giá` (khi đang dán, nút giữa đổi thành `⏹ Dừng`; rê chuột để xem mô tả đầy đủ).
 - **Bảng size:** `🔎 Link size` và `📐 Bảng size (n)` chung 1 hàng.
 - **Trạng thái:** khoá API Etsy + số request hôm nay (`🔑 ⚡ 13/5.000`; chưa có khoá thì ghi `chưa có`) và công tắc thống kê (`📊 BẬT/TẮT`) chung 1 hàng; `🏷️ Đánh dấu` giữ 1 hàng riêng vì nhãn máy dài.
@@ -871,14 +893,14 @@ Trước đây mỗi lần helper có bản mới bạn phải tải lại file 
 - **Chế độ `--tuong-tac`:** phiên `claude` mở tay nên cờ của helper không áp dụng — mở bằng `claude --model sonnet --effort low` (hoặc model/mức bạn muốn).
 - **Đã kiểm tra:** `claude -p` thật với Sonnet + `--effort low` qua helper; 48 kiểm tra tự động cho helper (thêm `--effort`/`--model`), 27 e2e script ↔ helper, 10 kiểm tra việc gỡ API (key cũ bị xoá + thông báo, Alt+H không còn tác dụng, 💻 và 📚 vẫn chạy), các kiểm tra 📚 (lưu quy tắc, xung đột 409) và Desktop vẫn pass. Chưa kiểm tra trên Windows thật phiên bản mới.
 
-### 💻 Claude Code trên terminal viết lại tiêu đề: nút 💻 (Alt+J) + `etsy-title-helper.js` (v9.84)
+### 💻 Claude Code trên terminal viết lại tiêu đề: nút 💻 (Alt+J, từ v9.88 là Alt+V) + `etsy-title-helper.js` (v9.84)
 
 Cách thứ 3 để viết lại tiêu đề, **dùng gói Pro (không tính tiền API)** và **có "học" từ lựa chọn của bạn**
 (thay cho Project, vì API / `claude -p` không dùng được Project). Script không tự gọi được terminal, nên có thêm
 1 chương trình nhỏ [`etsy-title-helper.js`](etsy-title-helper.js) chạy trên **máy chính**:
 
 ```
-Etsy (nút 💻 / Alt+J)  →  helper (127.0.0.1)  →  claude -p (Sonnet, effort low, chỉ được đọc file)  →  1 tiêu đề
+Etsy (nút 💻 / Alt+V)  →  helper (127.0.0.1)  →  claude -p (Sonnet, effort low, chỉ được đọc file)  →  1 tiêu đề
         ↑                                                                                   │
         └──────────── hộp thoại so sánh với bản gốc  ←──────────────────────────────────────┘
 ```
@@ -888,7 +910,7 @@ Etsy (nút 💻 / Alt+J)  →  helper (127.0.0.1)  →  claude -p (Sonnet, effor
 2. Clone repo riêng **`etsy-title-rules`** về máy (có `title-rules.md`), tải [`etsy-title-helper.js`](https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-title-helper.js) (chuột phải → *Lưu liên kết*) bỏ vào thư mục đó.
 3. Mở PowerShell tại thư mục đó, chạy `node etsy-title-helper.js`. Helper in ra **mã bí mật**; giữ cửa sổ này mở (Ctrl+C để dừng). Từ v1.2: muốn helper tự chạy khi mở máy thì chạy thêm `node etsy-title-helper.js --tu-khoi-dong` một lần, và cập nhật helper bằng nút **⬆** trong 🔌 (xem mục v9.86).
 4. Trên Etsy bấm **🔌** → dán mã bí mật vào ô Token → **Lưu** → **🔎 Kiểm tra kết nối** (phải hiện ✅ kèm phiên bản Claude Code). Lần đầu Violentmonkey có thể hỏi cho phép kết nối `127.0.0.1` — chọn cho phép.
-5. Ở trang listing nguồn bấm **💻 Claude Code viết lại tiêu đề** hoặc **Alt+J** → đợi 10–30 giây → hộp thoại **1 đề xuất + bản gốc** (giống ✨ Alt+H) → *Dùng tiêu đề đã chọn*.
+5. Ở trang listing nguồn bấm **💻 Claude Code viết lại tiêu đề** hoặc **Alt+V** (Alt+J trước v9.88) → đợi 10–30 giây → hộp thoại **1 đề xuất + bản gốc** (giống ✨ Alt+H) → *Dùng tiêu đề đã chọn*.
 
 **Học từ lựa chọn của bạn (`title-examples.md`):** hộp thoại có ô *"Lưu lựa chọn này vào kho ví dụ"* (mặc định bật). Khi bấm *Dùng…*, helper ghi 1 khối `ORIGINAL / CLAUDE / FINAL` vào `title-examples.md` trong thư mục của nó, **tự commit** và **đẩy lên repo** `etsy-title-rules` (gom lại 60 giây sau lần chốt cuối, và đẩy nốt khi bấm Ctrl+C; có `git pull --rebase` trước nếu máy khác đã đẩy). Mỗi lần viết sau, helper nạp **30 ví dụ gần nhất** (tối đa 6.000 ký tự) cùng `title-rules.md` vào prompt. Bỏ tích = không lưu lần đó. File là Markdown thường — mở ra xoá/sửa tay khối nào chọn nhầm. Đây là **học theo ngữ cảnh**, không phải train mô hình: ví dụ nhiều thì chỉ 30 cái gần nhất được dùng, và Claude có thể bắt chước máy móc nếu ví dụ lệch.
 
