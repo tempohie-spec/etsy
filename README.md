@@ -2371,3 +2371,14 @@ từ `currencyCode`. Cột "Trang" là trang tương ứng trên web (30 dòng/t
 
 Kiểm tra đủ dữ liệu: số dòng tải được phải bằng tổng Etsy báo (trừ khi đã đi qua ngày bắt đầu).
 Không đủ, hoặc API lỗi, hoặc không tìm thấy shop id thì script tự chuyển sang cách quét bảng như cũ.
+
+## v2.2: chỉ quét qua API, bỏ cách quét bảng
+
+Bỏ hẳn cách quét bảng trên trang (bấm phân trang, cuộn, chuyển tháng bằng tải lại trang); script
+chỉ còn lấy dữ liệu qua API (xem v2.1), file gọn từ ~1050 xuống ~580 dòng. Quét nhiều tháng không
+còn tải lại trang: mọi tháng được lấy ngay tại trang đang mở.
+
+Không còn phương án dự phòng, nên khi có vấn đề script báo thẳng trên panel:
+- Không tìm thấy shop id hoặc API lỗi: hiện "Lỗi: ..." và dừng.
+- Số dòng tải được ít hơn tổng Etsy báo: vẫn hiện kết quả, kèm "CẢNH BÁO: kết quả có thể thiếu"
+  và tháng bị thiếu.
