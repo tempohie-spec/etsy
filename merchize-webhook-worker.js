@@ -405,7 +405,7 @@ function apDungSuKien(ev, duLieu, boGhi) {
       }
       const maDong = cell(row, COL.orderNumber);
       if (!ma || !maDong) return;
-      if (idf && idf !== t && idf !== cell(row, COL.account)) return;
+      if (idf && idf !== t && idf !== cell(row, COL.account) && !(bietDanhTab[t] || []).includes(idf)) return;
       if (maDong === ma) tim.push({ t, rowNumber: i + 1, row });
     });
   });
@@ -1256,8 +1256,12 @@ async function docCfgKv(env) {
   try { return JSON.parse((await env.EVENTS.get('cfg')) || '{}') || {}; } catch (e) { return {}; }
 }
 
+// Ten cu cua cac tab da doi ten: { ten tab hien tai: [ten cu, ...] } (de webhook van khop don gui luc tab con ten cu).
+let bietDanhTab = {};
+
 async function napCauHinh(env) {
   const kv = await docCfgKv(env);
+  bietDanhTab = kv.bietDanh || {};
   const gop = (bien, them) => {
     let goc = {};
     try { goc = JSON.parse(env[bien] || '{}') || {}; } catch (e) { return env[bien]; }
@@ -1304,6 +1308,32 @@ async function xuLyConfig(request, env) {
   const spreadsheetId = str(body && body.spreadsheetId);
   const sheet = str(body && body.sheet);
   if (!spreadsheetId || !sheet) return json({ ok: false, error: 'thiếu spreadsheetId / sheet' }, 400);
+  // Doi ten tab (giu nguyen store, token, webhook key, sheet ZooTop): { doiTen: { tuSheet: "<ten tab cu>" } }, sheet = ten tab moi.
+  if (body && body.doiTen) {
+    const tu = str(body.doiTen.tuSheet);
+    const khoaCu = tu && Object.keys(viTri).find((k) => viTri[k].id === spreadsheetId && viTri[k].sheet === tu);
+    if (!khoaCu) return json({ ok: false, error: `Worker chưa có tab "${tu}" của file này` }, 400);
+    if (Object.keys(viTri).some((k) => viTri[k].id === spreadsheetId && viTri[k].sheet === sheet)) {
+      return json({ ok: false, error: `Worker đã có tab "${sheet}" của file này` }, 400);
+    }
+    const khoaMoi = stores[sheet] ? `${sheet} (${spreadsheetId.slice(0, 6)})` : sheet;
+    kv.stores = kv.stores || {};
+    kv.zootop = kv.zootop || {};
+    kv.webhookKeys = kv.webhookKeys || {};
+    kv.bietDanh = kv.bietDanh || {};
+    let zooCu = null;
+    try { zooCu = (JSON.parse(envGop.ZOOTOP || '{}') || {})[khoaCu] || null; } catch (e) { zooCu = null; }
+    kv.stores[khoaMoi] = { ...stores[khoaCu], spreadsheetId, sheet };
+    if (zooCu) kv.zootop[khoaMoi] = zooCu;
+    if (kv.webhookKeys[khoaCu]) kv.webhookKeys[khoaMoi] = kv.webhookKeys[khoaCu];
+    kv.bietDanh[khoaMoi] = Array.from(new Set((kv.bietDanh[khoaCu] || []).concat([khoaCu])));
+    kv.stores[khoaCu] = null;
+    kv.zootop[khoaCu] = null;
+    delete kv.webhookKeys[khoaCu];
+    delete kv.bietDanh[khoaCu];
+    await env.EVENTS.put('cfg', JSON.stringify(kv));
+    return json({ ok: true, khoa: khoaMoi, daDoiTen: true, serviceAccount: emailServiceAccount(env) });
+  }
   // Ten muc: muc dang tro toi dung file + tab nay; chua co thi dung ten tab (trung ten tab o file
   // khac thi them duoi ma file).
   let khoa = Object.keys(viTri).find((k) => viTri[k].id === spreadsheetId && viTri[k].sheet === sheet);
@@ -1339,6 +1369,39 @@ async function xuLyConfig(request, env) {
   return json(ketQua);
 }
 
+// Xoa 1 shop (tab) khoi cau hinh Worker (ke ca muc khai bao trong bien STORES: KV dat gia tri null de ghi de).
+async function xoaShopTuXa(env, khoa) {
+  const kv = await docCfgKv(env);
+  kv.stores = kv.stores || {};
+  kv.zootop = kv.zootop || {};
+  kv.webhookKeys = kv.webhookKeys || {};
+  kv.stores[khoa] = null;
+  kv.zootop[khoa] = null;
+  delete kv.webhookKeys[khoa];
+  if (kv.bietDanh) delete kv.bietDanh[khoa];
+  await env.EVENTS.put('cfg', JSON.stringify(kv));
+  await env.EVENTS.delete('apicost:' + khoa).catch(() => {});
+}
+
+// Lenh /xoashop <ten hoac so thu tu trong /shops> [ok]: lan dau chi hoi lai, them "ok" o cuoi moi xoa that.
+async function lenhXoaShop(env, arg) {
+  const envGop = await napCauHinh(env);
+  const stores = docCauHinhStores(envGop);
+  const viTri = viTriTab(env, stores);
+  const khoaDs = Object.keys(stores);
+  const xacNhan = /(^|\s)ok$/i.test(arg);
+  const ten = arg.replace(/(^|\s)ok$/i, '').trim();
+  if (!ten) return 'Cách dùng: /xoashop <tên shop hoặc số thứ tự trong /shops>. Gõ /shops để xem danh sách.';
+  const khoa = /^\d+$/.test(ten) ? khoaDs[Number(ten) - 1]
+    : khoaDs.find((k) => k === ten) || khoaDs.find((k) => k.trim().toLowerCase() === ten.toLowerCase());
+  if (!khoa) return `Không tìm thấy shop "${ten}". Gõ /shops để xem danh sách.`;
+  if (!xacNhan) {
+    return `Sẽ xóa shop "${khoa}" (tab "${viTri[khoa].sheet}") khỏi Worker: Worker thôi tra tracking, cost và báo đơn cần xử lý cho shop này, token và webhook key của shop bị xóa. Muốn dùng lại phải cài lại ở panel Merchize.\nXác nhận: /xoashop ${ten} ok`;
+  }
+  await xoaShopTuXa(env, khoa);
+  return `Đã xóa shop "${khoa}" khỏi Worker.`;
+}
+
 // Lenh /shops: liet ke cac shop (tab) Worker dang theo doi, kem ten file Sheet, ten tab that va link mo thang toi tab do.
 async function moTaDanhSachShop(env) {
   const dem = taoBoDem();
@@ -1359,14 +1422,15 @@ async function moTaDanhSachShop(env) {
     }
   }));
   const dong = [`Worker đang theo dõi ${khoa.length} shop (tên trong tin cập nhật = tên tab ở Sheet):`];
-  khoa.forEach((k) => {
+  khoa.forEach((k, i) => {
     const { id, sheet } = viTri[k];
     const m = meta[id] || {};
     const gid = m.tabs ? m.tabs[sheet] : undefined;
     const link = `https://docs.google.com/spreadsheets/d/${id}/edit` + (gid !== undefined ? `#gid=${gid}` : '');
     const ghiChu = m.loi ? ` (${m.loi})` : (m.tabs && gid === undefined ? ' (không thấy tab này trong file, có thể đã bị xóa hoặc đổi tên)' : '');
-    dong.push(`• ${k}: ${m.ten ? `file "${m.ten}", ` : ''}tab "${sheet}"${ghiChu}`, `  ${link}`);
+    dong.push(`${i + 1}. ${k}: ${m.ten ? `file "${m.ten}", ` : ''}tab "${sheet}"${ghiChu}`, `   ${link}`);
   });
+  dong.push('Xóa một shop khỏi Worker: /xoashop <số thứ tự hoặc tên>.');
   return dong.join('\n');
 }
 
@@ -1485,6 +1549,11 @@ async function xuLyTinTelegram(env, msg) {
   if (!chatId || chatId !== str(env.TELEGRAM_CHAT_ID)) return;
   const text = str(msg.text);
   const lenhXong = /^\/?(xong|done|ok|đã xử lý|da xu ly)\b/i.test(text);
+  const lenhXoa = text.match(/^\/xoashop(?:@\S+)?(?:\s+([\s\S]*))?$/i);
+  if (lenhXoa) {
+    await traLoiTelegram(env, dem, chatId, msg.message_id, await lenhXoaShop(env, str(lenhXoa[1])).catch((e) => 'Không xóa được: ' + e.message.slice(0, 150)));
+    return;
+  }
   if (/^\/(shops|danhsach)\b/i.test(text)) {
     await traLoiTelegram(env, dem, chatId, msg.message_id, await moTaDanhSachShop(env).catch((e) => 'Không lấy được danh sách shop: ' + e.message.slice(0, 150)));
     return;
@@ -1493,6 +1562,7 @@ async function xuLyTinTelegram(env, msg) {
     await traLoiTelegram(env, dem, chatId, msg.message_id, [
       '/update: cập nhật ngay, báo rút gọn.',
       '/shops: liệt kê các shop (tab) Worker đang theo dõi kèm tên file Sheet, tên tab và link mở thẳng tab đó.',
+      '/xoashop <số hoặc tên>: xóa 1 shop khỏi Worker (hỏi lại, thêm "ok" ở cuối để xác nhận).',
       '/fullupdate: cập nhật ngay, báo đầy đủ (phân loại đơn theo Date Fulfill, đơn chờ tra kèm trạng thái Merchize, thời gian từng bước).',
       'Tắt nhắc đơn cần xử lý: trả lời (reply) tin 🛑 bằng "xong", hoặc gõ /xong <mã đơn> (nhiều mã cách nhau dấu cách).'
     ].join('\n'));
