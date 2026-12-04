@@ -1339,6 +1339,37 @@ async function xuLyConfig(request, env) {
   return json(ketQua);
 }
 
+// Lenh /shops: liet ke cac shop (tab) Worker dang theo doi, kem ten file Sheet, ten tab that va link mo thang toi tab do.
+async function moTaDanhSachShop(env) {
+  const dem = taoBoDem();
+  const envGop = await napCauHinh(env);
+  const stores = docCauHinhStores(envGop);
+  const viTri = viTriTab(env, stores);
+  const khoa = Object.keys(stores);
+  if (!khoa.length) return 'Chưa có shop nào được cài cho Worker.';
+  const theoFile = {};
+  khoa.forEach((k) => { (theoFile[viTri[k].id] = theoFile[viTri[k].id] || []).push(k); });
+  const meta = {};
+  await Promise.all(Object.keys(theoFile).map(async (id) => {
+    try {
+      const d = await sheetsFetch(env, dem, '?fields=properties.title,sheets.properties(sheetId,title)', {}, id);
+      meta[id] = { ten: str((d.properties || {}).title), tabs: Object.fromEntries((d.sheets || []).map((x) => [x.properties.title, x.properties.sheetId])) };
+    } catch (e) {
+      meta[id] = { loi: /\b403\b|PERMISSION/.test(e.message) ? 'service account chưa được chia sẻ file này' : e.message.slice(0, 80) };
+    }
+  }));
+  const dong = [`Worker đang theo dõi ${khoa.length} shop (tên trong tin cập nhật = tên tab ở Sheet):`];
+  khoa.forEach((k) => {
+    const { id, sheet } = viTri[k];
+    const m = meta[id] || {};
+    const gid = m.tabs ? m.tabs[sheet] : undefined;
+    const link = `https://docs.google.com/spreadsheets/d/${id}/edit` + (gid !== undefined ? `#gid=${gid}` : '');
+    const ghiChu = m.loi ? ` (${m.loi})` : (m.tabs && gid === undefined ? ' (không thấy tab này trong file, có thể đã bị xóa hoặc đổi tên)' : '');
+    dong.push(`• ${k}: ${m.ten ? `file "${m.ten}", ` : ''}tab "${sheet}"${ghiChu}`, `  ${link}`);
+  });
+  return dong.join('\n');
+}
+
 // Lay cac truong lien quan tien (so, hoac ten co fee/cost/price/total...) tu 1 object, bo thong tin khach.
 function chonTruongTien(obj) {
   const kq = {};
@@ -1454,9 +1485,14 @@ async function xuLyTinTelegram(env, msg) {
   if (!chatId || chatId !== str(env.TELEGRAM_CHAT_ID)) return;
   const text = str(msg.text);
   const lenhXong = /^\/?(xong|done|ok|đã xử lý|da xu ly)\b/i.test(text);
+  if (/^\/(shops|danhsach)\b/i.test(text)) {
+    await traLoiTelegram(env, dem, chatId, msg.message_id, await moTaDanhSachShop(env).catch((e) => 'Không lấy được danh sách shop: ' + e.message.slice(0, 150)));
+    return;
+  }
   if (/^\/(help|start)\b/i.test(text)) {
     await traLoiTelegram(env, dem, chatId, msg.message_id, [
       '/update: cập nhật ngay, báo rút gọn.',
+      '/shops: liệt kê các shop (tab) Worker đang theo dõi kèm tên file Sheet, tên tab và link mở thẳng tab đó.',
       '/fullupdate: cập nhật ngay, báo đầy đủ (phân loại đơn theo Date Fulfill, đơn chờ tra kèm trạng thái Merchize, thời gian từng bước).',
       'Tắt nhắc đơn cần xử lý: trả lời (reply) tin 🛑 bằng "xong", hoặc gõ /xong <mã đơn> (nhiều mã cách nhau dấu cách).'
     ].join('\n'));
