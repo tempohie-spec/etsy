@@ -2755,6 +2755,23 @@ Private note: Chill Ash Saltwater
   sách / Đóng). Nếu có cả đơn Payment Processing thì bảng Payment Processing hiện trước, đóng xong mới hiện bảng ghi chú.
 - Lưu ý: vì ghi chú nằm chung trong cột Personalization nên các script/quy trình đọc cột này (vd gửi đơn lên Merchize/ZooTop) cũng sẽ thấy ghi chú.
 
+## Auto Tracking chế độ HÀNG LOẠT: tích chọn nhiều đơn → Complete order → điền chung (v3.22)
+
+Thay vì mở modal "Complete order" cho từng đơn, nút **Bắt đầu** giờ làm theo luồng của bạn khi trang có ô tích chọn đơn:
+1. Quét hết đơn trên trang, tra tracking + hãng từ Sheet (như cũ). Chỉ giữ đơn **đã có tracking và hãng**; bỏ qua đơn không có
+   trên Sheet, chưa có tracking, Payment Processing, hoặc nút Complete order bị khoá.
+2. Chia **lô, mỗi lô tối đa 10 đơn** (hằng số `SO_DON_MOI_LO`; chưa rõ Etsy có giới hạn số đơn mỗi lần không nên chia nhỏ cho an toàn).
+3. Mỗi lô: bỏ tích mọi đơn đang chọn → **tích** các đơn của lô (`clg-checkbox name=<mãĐơn>`) → bấm **Update progress** trên thanh công cụ
+   → **Complete order** → hộp thoại **"Complete N orders"**.
+4. Ghép từng dòng của hộp thoại theo **mã đơn** (nằm trong `name="carrierNameSelect-<mãĐơn>"` / `trackingCode-<mãĐơn>`), **đối chiếu thêm tên người mua,
+   thành phố/bang, số tiền** với dòng trên danh sách. Điền hãng (so khớp theo **tên hãng trong danh sách của từng tài khoản** — danh sách này khác nhau
+   giữa các shop; không có thì chọn `Other` và nhập tên hãng vào ô riêng) rồi tracking. Giữ nguyên Ship date / Note to buyer.
+5. Đọc lại từng ô, chỉ khi **mọi dòng khớp và nút `Complete orders` đã mở khoá** mới tự bấm. **Chỉ cần 1 dòng lệch** (đơn khác lô, sai tên/thành phố/số tiền,
+   điền chưa đúng, nút vẫn khoá): **không bấm**, để nguyên hộp thoại và báo đỏ để bạn tự xem. (Etsy gửi email báo giao hàng cho khách khi bấm nên rất khó thu hồi.)
+6. Bấm xong mà hộp thoại không đóng (nút quay mãi) → dừng cả lượt như cũ, bấm F5 rồi Bắt đầu lại.
+
+Trang không có ô tích chọn (hoặc đặt `HANG_LOAT = false`) thì chạy **cách cũ từng đơn một**. Có độ trễ ngẫu nhiên giữa các thao tác; bấm Dừng/Tạm dừng vẫn hoạt động.
+
 ## Đóng bảng "Order details" sau mỗi đơn
 
 Bảng "Order details" mà Etsy hiện ra khi bấm vào mã đơn là một **overlay nổi đè lên danh
