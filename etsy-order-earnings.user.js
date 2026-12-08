@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.22
+// @version      3.23
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @grant        GM_setValue
@@ -2585,10 +2585,12 @@
     }
 
     // Dong co nut "Complete order" bam duoc (khong bi khoa nhu don Payment Processing)?
+    // QUAN TRONG: trong 1 dong co NHIEU menu tha xuong (menu ten nguoi mua "View user profile..." nam TRUOC menu Update progress),
+    // nen phai tim nut "Complete order" trong TAT CA menu cua dong, khong chi menu dau tien.
     function hoanTatDuocTrenDong(row) {
-      const menu = row.querySelector('[data-dropdown-target="true"]');
-      if (!menu) return false;
-      const btn = Array.from(menu.querySelectorAll('button')).find((b) => b.textContent.trim().includes('Complete order'));
+      const btn = Array.from(row.querySelectorAll('[data-dropdown-target="true"] button')).find((b) =>
+        b.textContent.trim().includes('Complete order')
+      );
       return !!btn && !btn.disabled && !btn.classList.contains('is-disabled');
     }
 

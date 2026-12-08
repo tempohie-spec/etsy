@@ -2770,6 +2770,10 @@ Thay vì mở modal "Complete order" cho từng đơn, nút **Bắt đầu** gi�
    điền chưa đúng, nút vẫn khoá): **không bấm**, để nguyên hộp thoại và báo đỏ để bạn tự xem. (Etsy gửi email báo giao hàng cho khách khi bấm nên rất khó thu hồi.)
 6. Bấm xong mà hộp thoại không đóng (nút quay mãi) → dừng cả lượt như cũ, bấm F5 rồi Bắt đầu lại.
 
+**v3.23 sửa lỗi**: chạy thật báo hàng loạt `Đơn không có nút Complete order → bỏ qua` cho mọi đơn dù có tracking. Nguyên nhân: mỗi dòng đơn có
+NHIỀU menu thả xuống, menu tên người mua ("View user profile…") nằm TRƯỚC menu Update progress, mà code chỉ xét menu đầu tiên nên không thấy nút
+`Complete order`. Nay tìm nút này trong tất cả menu của dòng.
+
 Trang không có ô tích chọn (hoặc đặt `HANG_LOAT = false`) thì chạy **cách cũ từng đơn một**. Có độ trễ ngẫu nhiên giữa các thao tác; bấm Dừng/Tạm dừng vẫn hoạt động.
 
 ## Đóng bảng "Order details" sau mỗi đơn
