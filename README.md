@@ -2778,6 +2778,10 @@ NHIỀU menu thả xuống, menu tên người mua ("View user profile…") nằ
 `Thành phố, Bang` với đơn Mỹ nhưng `Thành phố, Nước` với đơn nước ngoài. Nay đối chiếu địa chỉ bằng **dòng tóm tắt dưới tên người nhận** (đúng chữ hộp thoại hiện),
 hoặc ít nhất khớp tên thành phố, không còn bắt buộc khớp bang. Vẫn đối chiếu mã đơn, tên người mua và số tiền.
 
+**v3.27 — lô 50 đơn**: `SO_DON_MOI_LO = 50` (lô 5 đơn đã chạy mượt). Hộp thoại càng nhiều đơn thì mỗi lần đổi 1 ô Etsy vẽ lại càng lâu, nên sau mỗi lần nhập ô script nghỉ tối thiểu 0,4 giây
+**rồi đợi trang "yên"** (khung hình đến nhanh < 50ms, 2 lần liên tiếp; tối đa 4 giây) — tự giảm tốc khi trang nặng thay vì dồn lệnh gây treo tab. Lô 50 đơn mất khoảng 1–2 phút ở bước điền.
+Nếu vẫn treo thì giảm `SO_DON_MOI_LO` (vd 20).
+
 **v3.26 — hoàn tác v3.25**: bỏ độ trễ khi nhập ô làm **treo tab** ("Page Unresponsive") ở bước chọn hãng/nhập tracking, vì mỗi lần đổi 1 ô Etsy vẽ lại cả hộp
 thoại (nhiều đơn) nên nhập liên tiếp không nghỉ là quá tải. Nay nghỉ **0,4 giây** (`DO_TRE_NHAP_O_MS`) sau mỗi lần chọn hãng / nhập tên hãng / nhập tracking, và **mỗi lô còn tối đa 5 đơn**
 (`SO_DON_MOI_LO`, trước là 10) để mỗi lần vẽ lại nhẹ hơn. Muốn nhanh hơn thì tăng dần `SO_DON_MOI_LO` hoặc giảm `DO_TRE_NHAP_O_MS`, thử từng bước.
