@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.26
+// @version      3.27
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @grant        GM_setValue
@@ -2553,7 +2553,7 @@
     // Etsy gui email bao giao hang cho khach khi bam nen khong tu bam neu co bat ky dong nao lech.
     const HANG_LOAT = true; // false = quay lai cach cu (tung don mot)
     const DO_TRE_NHAP_O_MS = 400; // nghi sau moi lan nhap/chon 1 o trong hop thoai hang loat (de trang ve lai kip, khong treo tab)
-    const SO_DON_MOI_LO = 5; // so don toi da moi lan "Complete orders" (khong ro Etsy co gioi han khong -> chia lo nho cho an toan)
+    const SO_DON_MOI_LO = 50; // lo 5 don chay muot (v3.26); tang len 50 (v3.27) - dua vao choTrangYen() de tu giam toc khi trang nang // so don toi da moi lan "Complete orders" (khong ro Etsy co gioi han khong -> chia lo nho cho an toan)
     const LOI_HANG_LOAT = 'Hop thoai hang loat khong khop';
     const laLoiHangLoat = (e) => !!e && String(e.message).indexOf(LOI_HANG_LOAT) === 0;
     const chuanHoaChu = (v) => String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -2694,6 +2694,21 @@
       return waitFor(timHopThoaiHangLoat, { timeout: 10000, desc: 'hop thoai Complete N orders' });
     }
 
+    // Nghi toi thieu DO_TRE_NHAP_O_MS roi DOI TRANG "YEN": cac khung hinh (requestAnimationFrame) den nhanh (<50ms) 2 lan lien tiep.
+    // Hop thoai cang nhieu don thi moi lan doi 1 o Etsy ve lai cang lau -> tu cho lau hon, khong de cac lenh don lai lam treo tab.
+    // Toi da 4s moi lan; tab an (khong co khung hinh) thi chi nghi toi thieu.
+    async function choTrangYen() {
+      await sleep(DO_TRE_NHAP_O_MS);
+      const batDau = Date.now();
+      let yen = 0;
+      while (yen < 2 && Date.now() - batDau < 4000 && !document.hidden) {
+        if (!GM_getValue(RUN_KEY)) throw new Error(STOP_MSG);
+        const t0 = performance.now();
+        await Promise.race([new Promise((r) => requestAnimationFrame(() => r())), sleep(300)]);
+        yen = performance.now() - t0 < 50 ? yen + 1 : 0;
+      }
+    }
+
     // Dien + kiem tra + bam Complete orders cho 1 lo. lo = [{ orderId, tracking, carrier, tt }]
     async function xuLyLoHangLoat(lo) {
       await boChonTatCa();
@@ -2744,25 +2759,25 @@
           setNativeValue(sel, matched.value);
           sel.dispatchEvent(new Event('change', { bubbles: true }));
           tenHangMong = matched.textContent.trim();
-          await sleep(DO_TRE_NHAP_O_MS);
+          await choTrangYen();
         } else {
           const other = Array.from(sel.querySelectorAll('option')).find((o) => o.textContent.trim().toLowerCase() === 'other');
           if (!other) throw new Error(`${LOI_HANG_LOAT}: đơn ${d.orderId} — danh sách hãng không có mục Other.`);
           setNativeValue(sel, other.value);
           sel.dispatchEvent(new Event('change', { bubbles: true }));
-          await sleep(DO_TRE_NHAP_O_MS);
+          await choTrangYen();
           const oHang = await waitFor(() => modal.querySelector(`clg-text-input[name="carrierName-${d.orderId}"]`), {
             timeout: 4000, desc: 'o nhap ten hang (Other) don ' + d.orderId,
           });
           await setClgTextInputValue(oHang, d.carrier);
           tenHangMong = 'other';
-          await sleep(DO_TRE_NHAP_O_MS);
+          await choTrangYen();
         }
         const oTracking = await waitFor(() => modal.querySelector(`clg-text-input[name="trackingCode-${d.orderId}"]`), {
           timeout: 4000, desc: 'o nhap tracking don ' + d.orderId,
         });
         await setClgTextInputValue(oTracking, d.tracking);
-        await sleep(DO_TRE_NHAP_O_MS);
+        await choTrangYen();
         ketQuaDien.push({ d, sel, tenHangMong });
         log(`  Đã điền đơn ${d.orderId}.`);
       }
