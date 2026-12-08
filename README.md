@@ -2790,6 +2790,14 @@ thoại (nhiều đơn) nên nhập liên tiếp không nghỉ là quá tải. N
 
 Trang không có ô tích chọn (hoặc đặt `HANG_LOAT = false`) thì chạy **cách cũ từng đơn một**. Có độ trễ ngẫu nhiên giữa các thao tác; bấm Dừng/Tạm dừng vẫn hoạt động.
 
+## Nút Copy mã đơn ở trang danh sách đơn và trang tin nhắn (v3.28)
+
+- **Trang đơn hàng** (`/your/orders…`): mỗi đơn có nút nhỏ **Copy** ngay sau giá tiền (`#4270944623 $40.98 [Copy]`, đúng chỗ khoanh đỏ).
+- **Trang tin nhắn** (`/messages/…`, script thêm `@match https://www.etsy.com/messages*`): nút **Copy** nằm ngay trước mã đơn ở cột thông tin đơn bên phải
+  (`[Copy] #4271044190 ↗`). Chỉ gắn vào khung thông tin đơn (cùng hàng với tiêu đề "Ordered <ngày>"), không gắn vào link mã đơn nằm trong nội dung tin nhắn.
+  Trang tin nhắn chỉ có nút Copy, **không hiện panel Order Scraper**.
+- Bấm = copy **chỉ phần số** của mã đơn (không có dấu `#`), nút đổi thành **✓ Copied** 2 giây rồi trở lại "Copy" (giống nút copy tiêu đề). Tự thêm cho đơn/cuộc trò chuyện mới khi trang đổi.
+
 ## Đóng bảng "Order details" sau mỗi đơn
 
 Bảng "Order details" mà Etsy hiện ra khi bấm vào mã đơn là một **overlay nổi đè lên danh
