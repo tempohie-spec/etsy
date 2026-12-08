@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.23
+// @version      3.24
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @grant        GM_setValue
@@ -2599,7 +2599,11 @@
       const tenBtn = row.querySelector('button.btn-link.strong[data-dropdown-button="true"]');
       const link = row.querySelector('a[href*="order_id="]');
       const khoiGia = link ? link.closest('div') : null;
+      // Dong tom tat dia chi duoi ten nguoi nhan ("Riverton, NJ" o My, "Guelph, Canada" o nuoc ngoai) - chinh la chu hop thoai hien.
+      const tenNhan = row.querySelector('.text-body-smaller.strong');
+      const tomTatEl = tenNhan && tenNhan.parentElement ? tenNhan.parentElement.querySelector('span.text-body-smaller') : null;
       return {
+        tomTat: chuanHoaChu(tomTatEl ? tomTatEl.textContent : ''),
         ten: chuanHoaChu(tenBtn ? tenBtn.textContent : getOrderCustomerName(row)),
         thanhPho: chuanHoaChu((row.querySelector('span.city') || {}).textContent),
         bang: chuanHoaChu((row.querySelector('span.state') || {}).textContent),
@@ -2718,13 +2722,12 @@
         const diaChi = chuanHoaChu((panel.querySelector('p.wt-text-body-01') || {}).textContent);
         const tong = laySoTienTuChu(panel.textContent);
         const t = d.tt;
-        const khop =
-          (!t.ten || ten === t.ten) &&
-          (!t.thanhPho || diaChi.includes(t.thanhPho)) &&
-          (!t.bang || diaChi.includes(t.bang)) &&
-          (!t.tong || tong === t.tong);
+        // Dia chi: hop thoai hien "Thanh pho, Bang" (My) hoac "Thanh pho, Nuoc" (nuoc ngoai) -> khop neu GIONG dong tom tat tren danh
+        // sach, hoac it nhat co ten thanh pho (khong bat buoc ma bang vi nuoc ngoai hop thoai ghi ten nuoc thay cho bang).
+        const khopDiaChi = (!t.tomTat && !t.thanhPho) || (!!t.tomTat && diaChi === t.tomTat) || (!!t.thanhPho && diaChi.includes(t.thanhPho));
+        const khop = (!t.ten || ten === t.ten) && khopDiaChi && (!t.tong || tong === t.tong);
         if (!khop) {
-          throw new Error(`${LOI_HANG_LOAT}: đơn ${d.orderId} lệch (hộp thoại: ${ten} / ${diaChi} / $${tong}; danh sách: ${t.ten} / ${t.thanhPho}, ${t.bang} / $${t.tong}).`);
+          throw new Error(`${LOI_HANG_LOAT}: đơn ${d.orderId} lệch (hộp thoại: ${ten} / ${diaChi} / $${tong}; danh sách: ${t.ten} / ${t.tomTat || t.thanhPho} / $${t.tong}).`);
         }
       }
 
