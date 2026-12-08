@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.24
+// @version      3.25
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @grant        GM_setValue
@@ -2737,7 +2737,6 @@
         const sel = modal.querySelector(`select[name="carrierNameSelect-${d.orderId}"]`);
         const matched = matchCarrierOption(sel, d.carrier);
         let tenHangMong = '';
-        await nghiNgauNhien(250, 700);
         if (matched) {
           setNativeValue(sel, matched.value);
           sel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -2753,7 +2752,6 @@
           await setClgTextInputValue(oHang, d.carrier);
           tenHangMong = 'other';
         }
-        await nghiNgauNhien(250, 700);
         const oTracking = await waitFor(() => modal.querySelector(`clg-text-input[name="trackingCode-${d.orderId}"]`), {
           timeout: 4000, desc: 'o nhap tracking don ' + d.orderId,
         });
