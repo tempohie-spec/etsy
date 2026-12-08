@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.27
+// @version      3.28
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
+// @match        https://www.etsy.com/messages*
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_deleteValue
@@ -3579,6 +3580,76 @@
     return Promise.reject(new Error('khong copy duoc'));
   }
 
+  // Nut "Copy" nho (bam -> copy `text`, nut doi thanh "✓ Copied" 2 giay) dung chung cho tieu de san pham va ma don.
+  function taoNutCopy(text, lop, goiY) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = lop;
+    btn.textContent = 'Copy';
+    btn.title = goiY;
+    btn.style.cssText =
+      'margin-left:6px; padding:1px 9px; font:600 11px/1.5 sans-serif; border:1px solid #9CA3AF; border-radius:10px; ' +
+      'background:#fff; color:#111; cursor:pointer; vertical-align:middle; white-space:nowrap;';
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      copyChu(text).then(() => {
+        btn.textContent = '✓ Copied';
+        btn.style.background = '#16a34a';
+        btn.style.color = '#fff';
+        btn.style.borderColor = '#16a34a';
+        clearTimeout(btn._timer);
+        btn._timer = setTimeout(() => {
+          btn.textContent = 'Copy';
+          btn.style.background = '#fff';
+          btn.style.color = '#111';
+          btn.style.borderColor = '#9CA3AF';
+        }, 2000);
+      }).catch(() => {
+        btn.textContent = '✗ Lỗi';
+        clearTimeout(btn._timer);
+        btn._timer = setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+      });
+    });
+    return btn;
+  }
+
+  function maDonTuLink(a) {
+    const m = /[?&]order_id=(\d+)/.exec(a.getAttribute('href') || '');
+    return m ? m[1] : null;
+  }
+
+  // Nut Copy MA DON (chi con so, khong co dau #):
+  //  - trang danh sach don: ngay sau gia tien cua don ("#4270944623 $40.98 [Copy]");
+  //  - trang tin nhan (/messages): ngay truoc ma don o cot thong tin don ben phai ("[Copy] #4271044190 ↗").
+  function chenNutCopyMaDon() {
+    // Danh sach don
+    document.querySelectorAll('.panel-body-row').forEach((row) => {
+      if (row.querySelector('.eos-copy-id')) return;
+      const link = row.querySelector('.hide-xs.hide-sm a[href*="order_id="]') || row.querySelector('a[href*="order_id="]');
+      const ma = link ? maDonTuLink(link) : null;
+      if (!ma) return;
+      const spanMa = link.closest('span');
+      const spanGia = spanMa ? spanMa.nextElementSibling : null;
+      const btn = taoNutCopy(ma, 'eos-copy-id', 'Copy mã đơn');
+      if (spanGia && spanGia.tagName === 'SPAN') spanGia.after(btn);
+      else (spanMa || link).after(btn);
+    });
+    // Trang tin nhan (va cac noi khac co link toi don dang "#<ma don>" ngoai .panel-body-row)
+    document.querySelectorAll('a[href*="/your/orders/"][href*="order_id="]').forEach((a) => {
+      if (a.closest('.panel-body-row') || a.dataset.eosCopyId) return;
+      if (!/^#?\s*\d+/.test(a.textContent.trim())) return;
+      // Chi o khung thong tin don (cung hang voi tieu de "Ordered <ngay>"), khong chen vao link ma don nam trong noi dung tin nhan.
+      const hang = a.parentElement && a.parentElement.parentElement;
+      const tieuDeHang = hang && hang.firstElementChild;
+      if (!tieuDeHang || !/^Ordered\b/.test(tieuDeHang.textContent.trim())) return;
+      const ma = maDonTuLink(a);
+      if (!ma) return;
+      a.dataset.eosCopyId = '1';
+      a.before(taoNutCopy(ma, 'eos-copy-id', 'Copy mã đơn'));
+    });
+  }
+
   function chenNutCopyTieuDe() {
     document.querySelectorAll('.flag').forEach((flagEl) => {
       if (flagEl.querySelector('.eos-copy-title') || !laKhoiSanPhamEtsy(flagEl)) return;
@@ -3589,47 +3660,29 @@
       const tieuDe = goc.textContent.replace(/\s+/g, ' ').trim();
       if (!tieuDe) return;
 
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'eos-copy-title';
-      btn.textContent = 'Copy';
-      btn.title = 'Copy toàn bộ tiêu đề sản phẩm';
-      btn.style.cssText =
-        'margin-left:6px; padding:1px 9px; font:600 11px/1.5 sans-serif; border:1px solid #9CA3AF; border-radius:10px; ' +
-        'background:#fff; color:#111; cursor:pointer; vertical-align:middle; white-space:nowrap;';
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        copyChu(tieuDe).then(() => {
-          btn.textContent = '✓ Copied';
-          btn.style.background = '#16a34a';
-          btn.style.color = '#fff';
-          btn.style.borderColor = '#16a34a';
-          clearTimeout(btn._timer);
-          btn._timer = setTimeout(() => {
-            btn.textContent = 'Copy';
-            btn.style.background = '#fff';
-            btn.style.color = '#111';
-            btn.style.borderColor = '#9CA3AF';
-          }, 2000);
-        }).catch(() => {
-          btn.textContent = '✗ Lỗi';
-          clearTimeout(btn._timer);
-          btn._timer = setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
-        });
-      });
+      const btn = taoNutCopy(tieuDe, 'eos-copy-title', 'Copy toàn bộ tiêu đề sản phẩm');
       if (goc === anchor) goc.after(btn); else goc.appendChild(btn);
     });
   }
 
-  if (dangOTrangDonHang()) {
-    buildPanel();
-    chenNutCopyTieuDe();
-    // Danh sach don doi (loc/doi trang/tai them) -> chen tiep cho san pham moi (gop nhieu thay doi lien tiep).
+  function laTrangTinNhan() {
+    return /^\/messages(\/|$)/.test(window.location.pathname);
+  }
+
+  // Chen cac nut Copy; trang don hang: tieu de san pham + ma don; trang tin nhan: ma don.
+  function chenCacNutCopy() {
+    if (dangOTrangDonHang()) chenNutCopyTieuDe();
+    chenNutCopyMaDon();
+  }
+
+  if (dangOTrangDonHang()) buildPanel();
+  if (dangOTrangDonHang() || laTrangTinNhan()) {
+    chenCacNutCopy();
+    // Danh sach don / cuoc tro chuyen doi (loc, doi trang, chuyen tin nhan...) -> chen tiep cho phan tu moi (gop nhieu thay doi lien tiep).
     let hen = null;
     new MutationObserver(() => {
       clearTimeout(hen);
-      hen = setTimeout(chenNutCopyTieuDe, 400);
+      hen = setTimeout(chenCacNutCopy, 400);
     }).observe(document.body, { childList: true, subtree: true });
   }
 })();
