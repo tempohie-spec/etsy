@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.25
+// @version      3.26
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @grant        GM_setValue
@@ -2552,7 +2552,8 @@
     // (ma don, ten nguoi mua, thanh pho, so tien khop danh sach) -> chi khi khop het moi bam "Complete orders".
     // Etsy gui email bao giao hang cho khach khi bam nen khong tu bam neu co bat ky dong nao lech.
     const HANG_LOAT = true; // false = quay lai cach cu (tung don mot)
-    const SO_DON_MOI_LO = 10; // so don toi da moi lan "Complete orders" (khong ro Etsy co gioi han khong -> chia lo nho cho an toan)
+    const DO_TRE_NHAP_O_MS = 400; // nghi sau moi lan nhap/chon 1 o trong hop thoai hang loat (de trang ve lai kip, khong treo tab)
+    const SO_DON_MOI_LO = 5; // so don toi da moi lan "Complete orders" (khong ro Etsy co gioi han khong -> chia lo nho cho an toan)
     const LOI_HANG_LOAT = 'Hop thoai hang loat khong khop';
     const laLoiHangLoat = (e) => !!e && String(e.message).indexOf(LOI_HANG_LOAT) === 0;
     const chuanHoaChu = (v) => String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -2737,25 +2738,31 @@
         const sel = modal.querySelector(`select[name="carrierNameSelect-${d.orderId}"]`);
         const matched = matchCarrierOption(sel, d.carrier);
         let tenHangMong = '';
+        // CHO TRANG "THO" sau moi lan doi gia tri: moi o nhap/chon lam React ve lai CA hop thoai (nhieu don) -> bam lien nhieu o
+        // khong nghi lam TREO TAB ("Page Unresponsive" khi bo do tre o v3.25). Xem them ghi chu o fillAndSubmit (cach cu).
         if (matched) {
           setNativeValue(sel, matched.value);
           sel.dispatchEvent(new Event('change', { bubbles: true }));
           tenHangMong = matched.textContent.trim();
+          await sleep(DO_TRE_NHAP_O_MS);
         } else {
           const other = Array.from(sel.querySelectorAll('option')).find((o) => o.textContent.trim().toLowerCase() === 'other');
           if (!other) throw new Error(`${LOI_HANG_LOAT}: đơn ${d.orderId} — danh sách hãng không có mục Other.`);
           setNativeValue(sel, other.value);
           sel.dispatchEvent(new Event('change', { bubbles: true }));
+          await sleep(DO_TRE_NHAP_O_MS);
           const oHang = await waitFor(() => modal.querySelector(`clg-text-input[name="carrierName-${d.orderId}"]`), {
             timeout: 4000, desc: 'o nhap ten hang (Other) don ' + d.orderId,
           });
           await setClgTextInputValue(oHang, d.carrier);
           tenHangMong = 'other';
+          await sleep(DO_TRE_NHAP_O_MS);
         }
         const oTracking = await waitFor(() => modal.querySelector(`clg-text-input[name="trackingCode-${d.orderId}"]`), {
           timeout: 4000, desc: 'o nhap tracking don ' + d.orderId,
         });
         await setClgTextInputValue(oTracking, d.tracking);
+        await sleep(DO_TRE_NHAP_O_MS);
         ketQuaDien.push({ d, sel, tenHangMong });
         log(`  Đã điền đơn ${d.orderId}.`);
       }

@@ -2778,6 +2778,10 @@ NHIỀU menu thả xuống, menu tên người mua ("View user profile…") nằ
 `Thành phố, Bang` với đơn Mỹ nhưng `Thành phố, Nước` với đơn nước ngoài. Nay đối chiếu địa chỉ bằng **dòng tóm tắt dưới tên người nhận** (đúng chữ hộp thoại hiện),
 hoặc ít nhất khớp tên thành phố, không còn bắt buộc khớp bang. Vẫn đối chiếu mã đơn, tên người mua và số tiền.
 
+**v3.26 — hoàn tác v3.25**: bỏ độ trễ khi nhập ô làm **treo tab** ("Page Unresponsive") ở bước chọn hãng/nhập tracking, vì mỗi lần đổi 1 ô Etsy vẽ lại cả hộp
+thoại (nhiều đơn) nên nhập liên tiếp không nghỉ là quá tải. Nay nghỉ **0,4 giây** (`DO_TRE_NHAP_O_MS`) sau mỗi lần chọn hãng / nhập tên hãng / nhập tracking, và **mỗi lô còn tối đa 5 đơn**
+(`SO_DON_MOI_LO`, trước là 10) để mỗi lần vẽ lại nhẹ hơn. Muốn nhanh hơn thì tăng dần `SO_DON_MOI_LO` hoặc giảm `DO_TRE_NHAP_O_MS`, thử từng bước.
+
 **v3.25**: bỏ độ trễ giữa các thao tác **nhập ô** (chọn hãng, nhập tên hãng, nhập tracking) trong hộp thoại hàng loạt — điền liền tay. Vẫn còn nghỉ ngắn khi tích chọn đơn, mở menu, và trước lúc đọc lại/bấm Complete orders.
 
 Trang không có ô tích chọn (hoặc đặt `HANG_LOAT = false`) thì chạy **cách cũ từng đơn một**. Có độ trễ ngẫu nhiên giữa các thao tác; bấm Dừng/Tạm dừng vẫn hoạt động.
