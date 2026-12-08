@@ -2774,6 +2774,10 @@ Thay vì mở modal "Complete order" cho từng đơn, nút **Bắt đầu** gi�
 NHIỀU menu thả xuống, menu tên người mua ("View user profile…") nằm TRƯỚC menu Update progress, mà code chỉ xét menu đầu tiên nên không thấy nút
 `Complete order`. Nay tìm nút này trong tất cả menu của dòng.
 
+**v3.24 sửa lỗi**: đơn **nước ngoài** bị coi là lệch (vd hộp thoại ghi `Guelph, Canada` còn danh sách có bang `ON`) nên script dừng cả lô. Hộp thoại hiện
+`Thành phố, Bang` với đơn Mỹ nhưng `Thành phố, Nước` với đơn nước ngoài. Nay đối chiếu địa chỉ bằng **dòng tóm tắt dưới tên người nhận** (đúng chữ hộp thoại hiện),
+hoặc ít nhất khớp tên thành phố, không còn bắt buộc khớp bang. Vẫn đối chiếu mã đơn, tên người mua và số tiền.
+
 Trang không có ô tích chọn (hoặc đặt `HANG_LOAT = false`) thì chạy **cách cũ từng đơn một**. Có độ trễ ngẫu nhiên giữa các thao tác; bấm Dừng/Tạm dừng vẫn hoạt động.
 
 ## Đóng bảng "Order details" sau mỗi đơn
