@@ -3587,3 +3587,7 @@ Cài đặt (1 lần): trong Apps Script bấm **+ → HTML**, đặt tên đún
 Lỗi `Các quyền được chỉ định không đủ để gọi Ui.showModalDialog ... script.container.ui` (v2.0.1): project có
 `appsscript.json` tự khai báo `oauthScopes`, cần thêm `"https://www.googleapis.com/auth/script.container.ui"` vào danh sách đó,
 Lưu, mở lại giao diện và cho phép. Từ v2.0.1 menu tự báo hướng dẫn này thay vì hiện lỗi.
+
+### Tự điền link design (F, G)
+
+Khi bấm "Kiểm tra" hoặc "Gửi đơn", dòng nào thiếu link ở cột F hoặc G sẽ được script tự điền từ dòng gần nhất phía trên (cùng tab) có cột D (link mockup) giống hệt từng ký tự, cột H (title), cột I (color) và cột L giống nhau (H, I, L không phân biệt hoa thường). Chỉ điền ô đang trống, không ghi đè ô đã nhập. Ô tự điền được tô vàng nhạt để bạn kiểm tra lại.
