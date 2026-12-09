@@ -2788,6 +2788,9 @@ thoại (nhiều đơn) nên nhập liên tiếp không nghỉ là quá tải. N
 
 **v3.25**: bỏ độ trễ giữa các thao tác **nhập ô** (chọn hãng, nhập tên hãng, nhập tracking) trong hộp thoại hàng loạt — điền liền tay. Vẫn còn nghỉ ngắn khi tích chọn đơn, mở menu, và trước lúc đọc lại/bấm Complete orders.
 
+**v3.30 — mặc định "Chỉ input"**: đã chạy thử trên Etsy thật, chế độ *Chỉ input* điền và hoàn tất đơn bình thường (log `Điền 2 đơn mất 2 giây (sự kiện nhập ô: input)`), nên đặt làm
+mặc định (shop nào chưa tự chọn sẽ dùng *Chỉ input*). Ô chọn vẫn còn để đổi sang *Cả hai* hoặc *Chỉ change* nếu cần.
+
 **v3.29 — thử giảm số lần Etsy phải vẽ lại**: mỗi lần nhập tracking/tên hãng script bắn 2 sự kiện (`input` rồi `change`), mỗi sự kiện có thể làm Etsy vẽ lại cả hộp thoại.
 Trong khối Auto Tracking có ô chọn **"Sự kiện nhập ô"**: *Cả hai* (mặc định, như cũ) / *Chỉ input* / *Chỉ change*. Chọn thử chế độ 1 sự kiện trên **lô nhỏ**: nếu nút `Complete orders`
 vẫn mở khoá sau khi điền thì Etsy chỉ cần sự kiện đó và số lần vẽ lại giảm một nửa. Nếu nút không mở khoá, script **dừng an toàn, không bấm gì** và gợi ý đổi lại "Cả hai".

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.29
+// @version      3.30
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -1826,8 +1826,8 @@
     const PAUSE_KEY = 'AT_PAUSED';
     const SU_KIEN_KEY = 'AT_EVENT_MODE'; // 'ca-hai' | 'input' | 'change' - su kien ban khi nhap o trong hop thoai hang loat (o chon thu nghiem tren panel)
     const docCheDoSuKien = () => {
-      const v = GM_getValue(SU_KIEN_KEY, 'ca-hai');
-      return v === 'input' || v === 'change' ? v : 'ca-hai';
+      const v = GM_getValue(SU_KIEN_KEY, 'input'); // mac dinh 'input': da thu thuc te chay duoc (v3.30), it ve lai hon 'ca-hai'
+      return v === 'change' || v === 'ca-hai' ? v : 'input';
     };
 
     // Short log lines shown inside the on-page panel (kept separate from the
@@ -2811,7 +2811,7 @@
         await waitFor(() => !nutHoanTat.disabled && nutHoanTat.getAttribute('aria-disabled') !== 'true', { timeout: 5000, desc: 'nut Complete orders mo khoa' });
       } catch (e) {
         if (laLoiDung(e)) throw e;
-        throw new Error(`${LOI_HANG_LOAT}: nút Complete orders vẫn bị khoá dù đã điền đủ.` + (docCheDoSuKien() !== 'ca-hai' ? ' (đang thử bỏ bớt sự kiện nhập ô — đổi lại "Cả hai" rồi chạy lại)' : ''));
+        throw new Error(`${LOI_HANG_LOAT}: nút Complete orders vẫn bị khoá dù đã điền đủ.` + (docCheDoSuKien() !== 'ca-hai' ? ' (đang bỏ bớt sự kiện nhập ô — đổi sang "Cả hai" rồi chạy lại)' : ''));
       }
 
       // 4) Bam hoan tat (chi den day khi MOI dong da khop va dien dung).
@@ -3175,7 +3175,7 @@
       chonSuKien.id = 'eos-at-su-kien';
       chonSuKien.className = 'eos-input';
       chonSuKien.style.cssText = 'width:auto; flex:1; padding:2px 4px;';
-      [['ca-hai', 'Cả hai (input + change)'], ['input', 'Chỉ input'], ['change', 'Chỉ change']].forEach(([v, t]) => {
+      [['input', 'Chỉ input (mặc định)'], ['ca-hai', 'Cả hai (input + change)'], ['change', 'Chỉ change']].forEach(([v, t]) => {
         const o = document.createElement('option');
         o.value = v;
         o.textContent = t;
