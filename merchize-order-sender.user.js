@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.82
+// @version      1.83
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -1584,6 +1584,16 @@
     return { soO: gv.length, soDong };
   }
 
+  async function nutTuFillDesign(statusEl) {
+    log(statusEl, '⏳ Đang đọc trang tính...');
+    const { spreadsheetId, title, sheetId } = await layTrangTinhDangMo();
+    const rows = await docTrangTinh(spreadsheetId, title, SO_DONG_CUOI);
+    const td = await tuDienLinkDesign(spreadsheetId, title, sheetId, rows);
+    return td.soO
+      ? `Tab "${title}": đã tự điền ${td.soO} ô link design ở ${td.soDong} dòng (tô vàng nhạt, nên kiểm tra lại).`
+      : `Tab "${title}": không có ô design nào cần/ có thể tự điền (dòng thiếu link phải có dòng phía trên khớp D, H, I, L).`;
+  }
+
   // ============ 3 CHUC NANG CHINH ============
   // cheDo: 'buoc1' = don chua chi dinh di ZooTop (neu tab co sheet ZooTop), don loi duoc luu lai;
   //        'buoc2' = gui lai cac don loi da luu o buoc 1, uu tien ZooTop roi Merchize, con loi thi bo qua.
@@ -1592,7 +1602,7 @@
     if (!catalog) throw new Error('Chưa có catalog. Bấm "1. Catalog SKU" > "Cập nhật catalog Merchize" trước.');
 
     log(statusEl, '⏳ Đang đọc trang tính...');
-    const { spreadsheetId, title, sheetId } = await layTrangTinhDangMo();
+    const { spreadsheetId, title } = await layTrangTinhDangMo();
     const store = layStore(title);
     if (guiThat && !store) throw new Error(`Tab "${title}" chưa cài store Merchize (Base URL + Access Token).`);
     let rows = await docTrangTinh(spreadsheetId, title, SO_DONG_CUOI);
@@ -1603,18 +1613,13 @@
       rows = rows.map((r, i) => (i > 0 && donCho.has(cell(r, COL.orderNumber)) && cell(r, COL.status).startsWith(STATUS_ERROR_PREFIX.trim())
         ? Object.assign(r.slice(), { [COL.status]: '' }) : r));
     }
-    let ghiChuTuDien = '';
-    try {
-      const td = await tuDienLinkDesign(spreadsheetId, title, sheetId, rows);
-      if (td.soO) ghiChuTuDien = `Tự điền link design: ${td.soO} ô ở ${td.soDong} dòng (tô màu vàng nhạt, nên kiểm tra lại).`;
-    } catch (e) { ghiChuTuDien = 'Không tự điền được link design: ' + e.message.slice(0, 120); }
     const zooTarget = docCacSheetZooTop()[title];
     const bangZoo = zooTarget ? await docBangZooTop() : null;
     const daBiet = bangSkuDaBiet(bangZoo, catalog);
     // Don da co dong duoc gui/danh dau truoc do (don nhieu dong, cac dong con lai de trong): bo qua, khong bao loi.
     const gomDonTatCa = gomDon(rows).filter((d) => cheDo !== 'buoc2' || donCho.has(d.orderNumber));
     const boQuaDaGui = gomDonTatCa.filter((d) => d.daGuiTruoc).map((d) => d.orderNumber);
-    const ghiChuBoQua = [ghiChuTuDien, boQuaDaGui.length
+    const ghiChuBoQua = [boQuaDaGui.length
       ? `Bỏ qua ${boQuaDaGui.length} đơn đã có dòng được gửi/đánh dấu trước đó (không báo lỗi): ${boQuaDaGui.slice(0, 10).join(', ')}${boQuaDaGui.length > 10 ? ' ...' : ''}`
       : ''].filter(Boolean).join('\n');
     const tatCa = gomDonTatCa.filter((d) => !d.daGuiTruoc).map(apDungKieuInCoDinh).map((d0) => {
@@ -2018,6 +2023,8 @@
     [xemCatalogBtn, xemCatalogBox, taiCatalogBtn].forEach((x) => catalogBox.appendChild(x));
     const checkBtn = nut('2. Kiểm tra (điền SKU, chưa gửi)', '#8e24aa');
     const sendBtn = nut('3. Gửi đơn - Bước 1 (ZooTop)', '#4CAF50');
+    const fillBtn = nut('Tự fill link design (F, G)', '#00897b');
+    fillBtn.title = 'Điền F, G cho dòng thiếu link từ dòng gần nhất khớp D, H, I, L; ô tự điền được tô vàng nhạt';
     const buoc2Btn = nut('4. Bước 2: gửi lại đơn lỗi', '#ef6c00');
     buoc2Btn.style.display = 'none'; // chi hien sau Buoc 1 khi tab co don loi da luu
     sendBtn.title = 'Bước 1: đơn chưa chỉ định đi ZooTop, đơn lỗi được lưu lại';
@@ -2032,7 +2039,7 @@
 
     const statusEl = el('pre', 'white-space:pre-wrap;margin-top:8px;max-height:280px;overflow:auto;font-size:12px;color:#333;');
 
-    [storeInfo, storeBox, doiTenBtn, zooInfo, zooBox, catalogInfo, catalogBtn, catalogBox, checkBtn, hangGui, capNhatBtn, workerBtn, statusEl]
+    [storeInfo, storeBox, doiTenBtn, zooInfo, zooBox, catalogInfo, catalogBtn, catalogBox, checkBtn, fillBtn, hangGui, capNhatBtn, workerBtn, statusEl]
       .forEach((x) => panel.appendChild(x));
     document.body.appendChild(btn);
 
@@ -2124,7 +2131,7 @@
       }
     });
 
-    const tatCaNut = [saveTokenBtn, boStoreBtn, doiTenBtn, zooBtn, catalogBtn, taiCatalogBtn, checkBtn, sendBtn, buoc2Btn, capNhatBtn, workerBtn];
+    const tatCaNut = [saveTokenBtn, boStoreBtn, doiTenBtn, zooBtn, catalogBtn, taiCatalogBtn, checkBtn, fillBtn, sendBtn, buoc2Btn, capNhatBtn, workerBtn];
     async function chay(task, nutChay) {
       tatCaNut.forEach((b) => { b.disabled = true; });
       if (nutChay) nutChay.classList.add('mz-busy');
@@ -2284,6 +2291,7 @@
       catalogBox.style.display = catalogBox.style.display === 'none' ? 'block' : 'none';
     });
     taiCatalogBtn.addEventListener('click', () => chay(() => capNhatCatalog(statusEl), taiCatalogBtn));
+    fillBtn.addEventListener('click', () => chay(() => nutTuFillDesign(statusEl), fillBtn));
     checkBtn.addEventListener('click', () => chay(() => kiemTraHoacGui(statusEl, false), checkBtn));
     sendBtn.addEventListener('click', () => chay(() => kiemTraHoacGui(statusEl, true, 'buoc1'), sendBtn));
     buoc2Btn.addEventListener('click', () => chay(() => kiemTraHoacGui(statusEl, true, 'buoc2'), buoc2Btn));
