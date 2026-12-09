@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.30
+// @version      3.31
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -1824,11 +1824,8 @@
 
     const RUN_KEY = 'AT_RUNNING';
     const PAUSE_KEY = 'AT_PAUSED';
-    const SU_KIEN_KEY = 'AT_EVENT_MODE'; // 'ca-hai' | 'input' | 'change' - su kien ban khi nhap o trong hop thoai hang loat (o chon thu nghiem tren panel)
-    const docCheDoSuKien = () => {
-      const v = GM_getValue(SU_KIEN_KEY, 'input'); // mac dinh 'input': da thu thuc te chay duoc (v3.30), it ve lai hon 'ca-hai'
-      return v === 'change' || v === 'ca-hai' ? v : 'input';
-    };
+    // Hop thoai hang loat chi ban su kien 'input' khi nhap o (da chay thuc te: Etsy khong can 'change', it ve lai hon). Cach cu (tung don) van ban ca hai.
+    const SU_KIEN_NHAP_O_HANG_LOAT = 'input';
 
     // Short log lines shown inside the on-page panel (kept separate from the
     // full console log, which stays verbose for debugging).
@@ -2064,7 +2061,7 @@
     }
 
     // suKien: 'ca-hai' (mac dinh: input + change nhu truoc), 'input' (chi input), 'change' (chi change). Che do hang loat cho thu bo bot 1 su kien
-    // de Etsy ve lai it hon (xem docCheDoSuKien); cach cu (tung don) luon dung 'ca-hai'.
+    // de Etsy ve lai it hon (xem SU_KIEN_NHAP_O_HANG_LOAT); cach cu (tung don) luon dung 'ca-hai'.
     async function setClgTextInputValue(clgEl, value, suKien = 'ca-hai') {
       const input = await waitFor(
         () => clgEl.shadowRoot && clgEl.shadowRoot.querySelector('input'),
@@ -2778,20 +2775,20 @@
           const oHang = await waitFor(() => modal.querySelector(`clg-text-input[name="carrierName-${d.orderId}"]`), {
             timeout: 4000, desc: 'o nhap ten hang (Other) don ' + d.orderId,
           });
-          await setClgTextInputValue(oHang, d.carrier, docCheDoSuKien());
+          await setClgTextInputValue(oHang, d.carrier, SU_KIEN_NHAP_O_HANG_LOAT);
           tenHangMong = 'other';
           await choTrangYen();
         }
         const oTracking = await waitFor(() => modal.querySelector(`clg-text-input[name="trackingCode-${d.orderId}"]`), {
           timeout: 4000, desc: 'o nhap tracking don ' + d.orderId,
         });
-        await setClgTextInputValue(oTracking, d.tracking, docCheDoSuKien());
+        await setClgTextInputValue(oTracking, d.tracking, SU_KIEN_NHAP_O_HANG_LOAT);
         await choTrangYen();
         ketQuaDien.push({ d, sel, tenHangMong });
         log(`  Đã điền đơn ${d.orderId}.`);
       }
 
-      log(`  Điền ${ketQuaDien.length} đơn mất ${Math.round((Date.now() - batDauDien) / 1000)} giây (sự kiện nhập ô: ${docCheDoSuKien()}).`);
+      log(`  Điền ${ketQuaDien.length} đơn mất ${Math.round((Date.now() - batDauDien) / 1000)} giây.`);
 
       // 3) Doc lai tung o, dung het moi bam.
       await nghiNgauNhien(800, 1500);
@@ -2811,7 +2808,7 @@
         await waitFor(() => !nutHoanTat.disabled && nutHoanTat.getAttribute('aria-disabled') !== 'true', { timeout: 5000, desc: 'nut Complete orders mo khoa' });
       } catch (e) {
         if (laLoiDung(e)) throw e;
-        throw new Error(`${LOI_HANG_LOAT}: nút Complete orders vẫn bị khoá dù đã điền đủ.` + (docCheDoSuKien() !== 'ca-hai' ? ' (đang bỏ bớt sự kiện nhập ô — đổi sang "Cả hai" rồi chạy lại)' : ''));
+        throw new Error(`${LOI_HANG_LOAT}: nút Complete orders vẫn bị khoá dù đã điền đủ.`);
       }
 
       // 4) Bam hoan tat (chi den day khi MOI dong da khop va dien dung).
@@ -3164,27 +3161,6 @@
       hangNut.appendChild(pauseBtnEl);
       hangNut.appendChild(btnStop);
       khoi.appendChild(hangNut);
-
-      // Thu nghiem (hang loat): so su kien ban khi nhap o tracking/ten hang - it su kien hon = Etsy ve lai it hon = nhanh hon/it treo.
-      const hangSuKien = document.createElement('label');
-      hangSuKien.className = 'eos-hint';
-      hangSuKien.style.cssText = 'display:flex; align-items:center; gap:6px;';
-      hangSuKien.title = 'Thử nghiệm: bỏ bớt 1 sự kiện khi nhập ô trong hộp thoại hàng loạt để Etsy vẽ lại ít hơn. Nếu nút Complete orders không mở khoá thì đổi lại "Cả hai".';
-      hangSuKien.appendChild(document.createTextNode('Sự kiện nhập ô:'));
-      const chonSuKien = document.createElement('select');
-      chonSuKien.id = 'eos-at-su-kien';
-      chonSuKien.className = 'eos-input';
-      chonSuKien.style.cssText = 'width:auto; flex:1; padding:2px 4px;';
-      [['input', 'Chỉ input (mặc định)'], ['ca-hai', 'Cả hai (input + change)'], ['change', 'Chỉ change']].forEach(([v, t]) => {
-        const o = document.createElement('option');
-        o.value = v;
-        o.textContent = t;
-        chonSuKien.appendChild(o);
-      });
-      chonSuKien.value = docCheDoSuKien();
-      chonSuKien.addEventListener('change', () => GM_setValue(SU_KIEN_KEY, chonSuKien.value));
-      hangSuKien.appendChild(chonSuKien);
-      khoi.appendChild(hangSuKien);
 
       const nhanLink = document.createElement('div');
       nhanLink.className = 'eos-hint';

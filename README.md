@@ -2788,6 +2788,9 @@ thoại (nhiều đơn) nên nhập liên tiếp không nghỉ là quá tải. N
 
 **v3.25**: bỏ độ trễ giữa các thao tác **nhập ô** (chọn hãng, nhập tên hãng, nhập tracking) trong hộp thoại hàng loạt — điền liền tay. Vẫn còn nghỉ ngắn khi tích chọn đơn, mở menu, và trước lúc đọc lại/bấm Complete orders.
 
+**v3.31 — bỏ ô chọn "Sự kiện nhập ô"**: đã chốt dùng *Chỉ input* (chạy được trên Etsy thật), nên **bỏ hẳn ô chọn** và chế độ thử trên panel cho gọn. Hộp thoại hàng loạt luôn chỉ bắn
+sự kiện `input` khi nhập tracking/tên hãng (hằng số `SU_KIEN_NHAP_O_HANG_LOAT`). Log vẫn ghi `Điền N đơn mất X giây.` Cách cũ từng đơn một vẫn bắn cả `input` và `change`.
+
 **v3.30 — mặc định "Chỉ input"**: đã chạy thử trên Etsy thật, chế độ *Chỉ input* điền và hoàn tất đơn bình thường (log `Điền 2 đơn mất 2 giây (sự kiện nhập ô: input)`), nên đặt làm
 mặc định (shop nào chưa tự chọn sẽ dùng *Chỉ input*). Ô chọn vẫn còn để đổi sang *Cả hai* hoặc *Chỉ change* nếu cần.
 
