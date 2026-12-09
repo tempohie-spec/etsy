@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.81
+// @version      1.82
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -50,6 +50,7 @@
     color: 8,          // I
     size: 9,           // J
     quantity: 10,      // K
+    cotL: 11,          // L (dung de khop khi tu dien link design)
     name: 13,          // N
     address1: 14,      // O
     address2: 15,      // P
@@ -613,7 +614,7 @@
     props.forEach((p) => { tenTabTheoGid[p.sheetId] = p.title; });
     const active = props.find((p) => p.sheetId === gid) || props[0];
     if (!active) throw new Error('Không tìm thấy trang tính đang mở.');
-    return { spreadsheetId, title: active.title };
+    return { spreadsheetId, title: active.title, sheetId: active.sheetId };
   }
 
   // soDongCuoi: chi doc tieu de + N dong cuoi (theo cot orderNumber). Ket qua van danh so theo dong that:
@@ -1534,6 +1535,55 @@
     GM_setValue('mz_loi_buoc1', JSON.stringify(all));
   }
 
+  // ============ TU DIEN LINK DESIGN (F, G) ============
+  // Dong con thieu F/G: tim dong GAN NHAT phia tren (cung tab) co D (mockup) giong het, cung H (title), I (color) va L,
+  // lay F/G cua dong do vao cac o con trong. O tu dien duoc to mau de nguoi dung kiem tra lai.
+  const MAU_TU_DIEN = { red: 1, green: 0.95, blue: 0.6 };
+  async function tuDienLinkDesign(spreadsheetId, title, sheetId, rows) {
+    const can = [];
+    rows.forEach((r, i) => {
+      if (i === 0 || !r || !cell(r, COL.orderNumber) || !cell(r, COL.mockUpFront)) return;
+      const st = cell(r, COL.status);
+      if (st && !st.startsWith(STATUS_ERROR_PREFIX.trim())) return;
+      if (laLink(cell(r, COL.designFront)) && laLink(cell(r, COL.designBack))) return;
+      can.push(i);
+    });
+    if (!can.length) return { soO: 0, soDong: 0 };
+    // Doc toan bo C:I de tim lich su (ke ca dong cu hon cac dong dang quet).
+    const d = await sheetsApiFetch(`${spreadsheetId}/values/${encodeURIComponent(`'${title}'!C:L`)}?valueRenderOption=FORMATTED_VALUE`, { method: 'GET' });
+    const ls = d.values || [];
+    const g = (i, c) => str(((ls[i] || [])[c - 2]));
+    const khoa = (i) => [g(i, COL.mockUpFront), g(i, COL.title).toLowerCase(), g(i, COL.color).toLowerCase(), g(i, COL.cotL).toLowerCase()].join('\u0001');
+    const gv = [], mau = [];
+    let soDong = 0;
+    can.forEach((i) => {
+      const k = khoa(i);
+      if (!g(i, COL.mockUpFront)) return;
+      let nguon = -1;
+      for (let j = i - 1; j >= 1; j--) {
+        if (khoa(j) === k && (laLink(g(j, COL.designFront)) || laLink(g(j, COL.designBack)))) { nguon = j; break; }
+      }
+      if (nguon < 0) return;
+      let co = false;
+      [COL.designFront, COL.designBack].forEach((c) => {
+        const cur = cell(rows[i], c);
+        const moi = g(nguon, c);
+        if (cur || !laLink(moi)) return;
+        rows[i][c] = moi;
+        for (let x = 0; x < c; x++) if (rows[i][x] === undefined) rows[i][x] = '';
+        const col = c === COL.designFront ? 'F' : 'G';
+        gv.push({ range: `'${title}'!${col}${i + 1}`, values: [[moi]] });
+        mau.push({ repeatCell: { range: { sheetId, startRowIndex: i, endRowIndex: i + 1, startColumnIndex: c, endColumnIndex: c + 1 }, cell: { userEnteredFormat: { backgroundColor: MAU_TU_DIEN } }, fields: 'userEnteredFormat.backgroundColor' } });
+        co = true;
+      });
+      if (co) soDong++;
+    });
+    if (!gv.length) return { soO: 0, soDong: 0 };
+    await sheetsApiFetch(`${spreadsheetId}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: gv }) });
+    await sheetsApiFetch(`${spreadsheetId}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: mau }) });
+    return { soO: gv.length, soDong };
+  }
+
   // ============ 3 CHUC NANG CHINH ============
   // cheDo: 'buoc1' = don chua chi dinh di ZooTop (neu tab co sheet ZooTop), don loi duoc luu lai;
   //        'buoc2' = gui lai cac don loi da luu o buoc 1, uu tien ZooTop roi Merchize, con loi thi bo qua.
@@ -1542,7 +1592,7 @@
     if (!catalog) throw new Error('Chưa có catalog. Bấm "1. Catalog SKU" > "Cập nhật catalog Merchize" trước.');
 
     log(statusEl, '⏳ Đang đọc trang tính...');
-    const { spreadsheetId, title } = await layTrangTinhDangMo();
+    const { spreadsheetId, title, sheetId } = await layTrangTinhDangMo();
     const store = layStore(title);
     if (guiThat && !store) throw new Error(`Tab "${title}" chưa cài store Merchize (Base URL + Access Token).`);
     let rows = await docTrangTinh(spreadsheetId, title, SO_DONG_CUOI);
@@ -1553,15 +1603,20 @@
       rows = rows.map((r, i) => (i > 0 && donCho.has(cell(r, COL.orderNumber)) && cell(r, COL.status).startsWith(STATUS_ERROR_PREFIX.trim())
         ? Object.assign(r.slice(), { [COL.status]: '' }) : r));
     }
+    let ghiChuTuDien = '';
+    try {
+      const td = await tuDienLinkDesign(spreadsheetId, title, sheetId, rows);
+      if (td.soO) ghiChuTuDien = `Tự điền link design: ${td.soO} ô ở ${td.soDong} dòng (tô màu vàng nhạt, nên kiểm tra lại).`;
+    } catch (e) { ghiChuTuDien = 'Không tự điền được link design: ' + e.message.slice(0, 120); }
     const zooTarget = docCacSheetZooTop()[title];
     const bangZoo = zooTarget ? await docBangZooTop() : null;
     const daBiet = bangSkuDaBiet(bangZoo, catalog);
     // Don da co dong duoc gui/danh dau truoc do (don nhieu dong, cac dong con lai de trong): bo qua, khong bao loi.
     const gomDonTatCa = gomDon(rows).filter((d) => cheDo !== 'buoc2' || donCho.has(d.orderNumber));
     const boQuaDaGui = gomDonTatCa.filter((d) => d.daGuiTruoc).map((d) => d.orderNumber);
-    const ghiChuBoQua = boQuaDaGui.length
+    const ghiChuBoQua = [ghiChuTuDien, boQuaDaGui.length
       ? `Bỏ qua ${boQuaDaGui.length} đơn đã có dòng được gửi/đánh dấu trước đó (không báo lỗi): ${boQuaDaGui.slice(0, 10).join(', ')}${boQuaDaGui.length > 10 ? ' ...' : ''}`
-      : '';
+      : ''].filter(Boolean).join('\n');
     const tatCa = gomDonTatCa.filter((d) => !d.daGuiTruoc).map(apDungKieuInCoDinh).map((d0) => {
       const skuTay = d0.rows.map(({ r }) => cell(r, COL.merchizeSku));
       let d = d0;
