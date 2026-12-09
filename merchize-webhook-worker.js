@@ -155,13 +155,14 @@ async function goi(dem, url, opts) {
 }
 
 // ============ TELEGRAM ============
-function noiDungTicket(ev, shop) {
+function noiDungTicket(ev, shop, etsy) {
   const r = ev.resource || {};
   const msg = r.last_message || {};
   const dong = [
     `💬 ${ev.test ? '[TEST] ' : ''}Ticket cập nhật: ${r.ticket_status || '?'}`,
     ...(shop ? [`Shop: ${shop}`] : []),
-    `Đơn Merchize: ${(r.orders || []).join(', ') || '?'}`
+    `Đơn Etsy: ${etsy || '?'}`,
+    `Mã Merchize: ${(r.orders || []).join(', ') || '?'}`
   ];
   if ((r.category || []).length) dong.push(`Vấn đề: ${r.category.join(', ')}`);
   if (r.prefer_solution) dong.push(`Hướng xử lý: ${r.prefer_solution}`);
@@ -170,8 +171,8 @@ function noiDungTicket(ev, shop) {
   return dong.join('\n');
 }
 
-function noiDungTelegram(ev, shop) {
-  if (loaiSuKien(ev) === 'ORDER.ISSUE.UPDATED') return noiDungTicket(ev, shop);
+function noiDungTelegram(ev, shop, etsy) {
+  if (loaiSuKien(ev) === 'ORDER.ISSUE.UPDATED') return noiDungTicket(ev, shop, etsy);
   const r = ev.resource || {};
   const dong = [
     `⚠️ ${ev.test ? '[TEST] ' : ''}${loaiSuKien(ev)}`,
@@ -452,12 +453,17 @@ function timShopTheoSuKien(ev, duLieu) {
   const r = ev.resource || {};
   const rx = new Set((r.orders || []).concat([r.code, r.order_code]).map(str).filter(Boolean));
   const ma = str(r.external_number);
-  const tabs = [];
+  const tabs = [], etsy = [];
   Object.keys(duLieu).forEach((t) => {
-    const thay = duLieu[t].some((row, i) => i > 0 && ((ma && cell(row, COL.orderNumber) === ma) || (rx.size && cell(row, COL.merchizeId).split(/[\s,]+/).some((c) => rx.has(c)))));
+    let thay = false;
+    duLieu[t].forEach((row, i) => {
+      if (i === 0) return;
+      const m = cell(row, COL.orderNumber);
+      if ((ma && m === ma) || (rx.size && cell(row, COL.merchizeId).split(/[\s,]+/).some((c) => rx.has(c)))) { thay = true; if (m && !etsy.includes(m)) etsy.push(m); }
+    });
     if (thay) tabs.push(t);
   });
-  return tabs.join(', ');
+  return { shop: tabs.join(', '), etsy: etsy.join(', ') };
 }
 
 async function xuLyNgay(env, ev, shopTheoKey) {
@@ -468,11 +474,13 @@ async function xuLyNgay(env, ev, shopTheoKey) {
     const viTri = viTriTab(env, stores);
     if (canGuiTelegram(ev)) {
       // Ten shop: theo secret key webhook rieng cua store; khong co thi do theo ma don / ma RX trong cac tab.
-      let shop = shopTheoKey || '';
-      if (!shop) {
-        try { duLieu = await docCacTab(env, dem, viTri); shop = timShopTheoSuKien(ev, duLieu); } catch (e) { shop = ""; }
-      }
-      await guiTelegram(env, dem, noiDungTelegram(ev, shop));
+      let shop = shopTheoKey || '', etsy = '';
+      try {
+        duLieu = await docCacTab(env, dem, viTri);
+        const kq = timShopTheoSuKien(ev, duLieu);
+        shop = shop || kq.shop; etsy = kq.etsy;
+      } catch (e) { /* gui tin khong co ten shop */ }
+      await guiTelegram(env, dem, noiDungTelegram(ev, shop, etsy));
     }
     if (!noiDungTuSuKien(ev)) return;
     duLieu = duLieu || await docCacTab(env, dem, viTri);
@@ -996,7 +1004,7 @@ async function chayLich(env, event, tuyChon = {}) {
         }, duLieu, boGhi);
         await guiTelegram(env, dem, [
           '🛑 Đơn cần xử lý trên Merchize',
-          `Tab: ${tab}`,
+          `Shop: ${tab}`,
           `Đơn Etsy: ${maEtsy || '?'}`,
           `Mã Merchize: ${str(o.code) || '?'}`,
           `Nội dung: ${note || 'xem trên Merchize'}`,
