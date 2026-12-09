@@ -2788,6 +2788,11 @@ thoại (nhiều đơn) nên nhập liên tiếp không nghỉ là quá tải. N
 
 **v3.25**: bỏ độ trễ giữa các thao tác **nhập ô** (chọn hãng, nhập tên hãng, nhập tracking) trong hộp thoại hàng loạt — điền liền tay. Vẫn còn nghỉ ngắn khi tích chọn đơn, mở menu, và trước lúc đọc lại/bấm Complete orders.
 
+**v3.29 — thử giảm số lần Etsy phải vẽ lại**: mỗi lần nhập tracking/tên hãng script bắn 2 sự kiện (`input` rồi `change`), mỗi sự kiện có thể làm Etsy vẽ lại cả hộp thoại.
+Trong khối Auto Tracking có ô chọn **"Sự kiện nhập ô"**: *Cả hai* (mặc định, như cũ) / *Chỉ input* / *Chỉ change*. Chọn thử chế độ 1 sự kiện trên **lô nhỏ**: nếu nút `Complete orders`
+vẫn mở khoá sau khi điền thì Etsy chỉ cần sự kiện đó và số lần vẽ lại giảm một nửa. Nếu nút không mở khoá, script **dừng an toàn, không bấm gì** và gợi ý đổi lại "Cả hai".
+Sau mỗi lô log ghi `Điền N đơn mất X giây (sự kiện nhập ô: …)` để so sánh các chế độ. Cách cũ từng đơn một luôn dùng cả hai sự kiện.
+
 Trang không có ô tích chọn (hoặc đặt `HANG_LOAT = false`) thì chạy **cách cũ từng đơn một**. Có độ trễ ngẫu nhiên giữa các thao tác; bấm Dừng/Tạm dừng vẫn hoạt động.
 
 ## Nút Copy mã đơn ở trang danh sách đơn và trang tin nhắn (v3.28)
