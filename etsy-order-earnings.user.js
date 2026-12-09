@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.28
+// @version      3.31
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -1824,6 +1824,8 @@
 
     const RUN_KEY = 'AT_RUNNING';
     const PAUSE_KEY = 'AT_PAUSED';
+    // Hop thoai hang loat chi ban su kien 'input' khi nhap o (da chay thuc te: Etsy khong can 'change', it ve lai hon). Cach cu (tung don) van ban ca hai.
+    const SU_KIEN_NHAP_O_HANG_LOAT = 'input';
 
     // Short log lines shown inside the on-page panel (kept separate from the
     // full console log, which stays verbose for debugging).
@@ -2058,7 +2060,9 @@
       return partial[0];
     }
 
-    async function setClgTextInputValue(clgEl, value) {
+    // suKien: 'ca-hai' (mac dinh: input + change nhu truoc), 'input' (chi input), 'change' (chi change). Che do hang loat cho thu bo bot 1 su kien
+    // de Etsy ve lai it hon (xem SU_KIEN_NHAP_O_HANG_LOAT); cach cu (tung don) luon dung 'ca-hai'.
+    async function setClgTextInputValue(clgEl, value, suKien = 'ca-hai') {
       const input = await waitFor(
         () => clgEl.shadowRoot && clgEl.shadowRoot.querySelector('input'),
         { timeout: 4000, desc: 'inner <input> of ' + (clgEl.getAttribute('name') || clgEl.tagName) }
@@ -2069,8 +2073,8 @@
       // Only 'input' + 'change' — dispatching 'blur' too has been seen to send
       // this custom element (and Etsy's own React tree) into a heavy re-render
       // loop that can hang/crash the tab, especially with DevTools open.
-      input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+      if (suKien !== 'change') input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      if (suKien !== 'input') input.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
     }
 
     async function fillAndSubmit(orderId, tracking, carrierRaw) {
@@ -2749,6 +2753,7 @@
       }
 
       // 2) Dien hang van chuyen + tracking cho tung don.
+      const batDauDien = Date.now();
       const ketQuaDien = [];
       for (const d of daChon) {
         const sel = modal.querySelector(`select[name="carrierNameSelect-${d.orderId}"]`);
@@ -2770,18 +2775,20 @@
           const oHang = await waitFor(() => modal.querySelector(`clg-text-input[name="carrierName-${d.orderId}"]`), {
             timeout: 4000, desc: 'o nhap ten hang (Other) don ' + d.orderId,
           });
-          await setClgTextInputValue(oHang, d.carrier);
+          await setClgTextInputValue(oHang, d.carrier, SU_KIEN_NHAP_O_HANG_LOAT);
           tenHangMong = 'other';
           await choTrangYen();
         }
         const oTracking = await waitFor(() => modal.querySelector(`clg-text-input[name="trackingCode-${d.orderId}"]`), {
           timeout: 4000, desc: 'o nhap tracking don ' + d.orderId,
         });
-        await setClgTextInputValue(oTracking, d.tracking);
+        await setClgTextInputValue(oTracking, d.tracking, SU_KIEN_NHAP_O_HANG_LOAT);
         await choTrangYen();
         ketQuaDien.push({ d, sel, tenHangMong });
         log(`  Đã điền đơn ${d.orderId}.`);
       }
+
+      log(`  Điền ${ketQuaDien.length} đơn mất ${Math.round((Date.now() - batDauDien) / 1000)} giây.`);
 
       // 3) Doc lai tung o, dung het moi bam.
       await nghiNgauNhien(800, 1500);
