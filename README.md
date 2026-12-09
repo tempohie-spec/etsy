@@ -3200,6 +3200,7 @@ Chạy 24/7, **không cần mở Sheet**:
 
 Tìm dòng trong các tab khai báo ở biến `STORES` theo mã đơn Etsy (cột C) và Account (cột B, nếu
 thông báo có gửi). Ticket tìm theo mã RX ở cột AD.
+Tin Telegram của webhook (ticket, địa chỉ lỗi...) có thêm dòng `Shop: <tên tab>`: lấy theo secret key riêng của shop, nếu không có thì tìm theo mã RX/mã đơn trong các tab.
 
 | Nguồn | Ghi vào |
 |---|---|

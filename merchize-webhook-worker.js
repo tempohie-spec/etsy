@@ -155,11 +155,12 @@ async function goi(dem, url, opts) {
 }
 
 // ============ TELEGRAM ============
-function noiDungTicket(ev) {
+function noiDungTicket(ev, shop) {
   const r = ev.resource || {};
   const msg = r.last_message || {};
   const dong = [
     `💬 ${ev.test ? '[TEST] ' : ''}Ticket cập nhật: ${r.ticket_status || '?'}`,
+    ...(shop ? [`Shop: ${shop}`] : []),
     `Đơn Merchize: ${(r.orders || []).join(', ') || '?'}`
   ];
   if ((r.category || []).length) dong.push(`Vấn đề: ${r.category.join(', ')}`);
@@ -169,11 +170,12 @@ function noiDungTicket(ev) {
   return dong.join('\n');
 }
 
-function noiDungTelegram(ev) {
-  if (loaiSuKien(ev) === 'ORDER.ISSUE.UPDATED') return noiDungTicket(ev);
+function noiDungTelegram(ev, shop) {
+  if (loaiSuKien(ev) === 'ORDER.ISSUE.UPDATED') return noiDungTicket(ev, shop);
   const r = ev.resource || {};
   const dong = [
     `⚠️ ${ev.test ? '[TEST] ' : ''}${loaiSuKien(ev)}`,
+    ...(shop ? [`Shop: ${shop}`] : []),
     `Account: ${r.identifier || '?'}`,
     `Đơn Etsy: ${r.external_number || '?'}`,
     `Mã Merchize: ${r.code || r.order_code || '?'}`
@@ -445,14 +447,35 @@ function apDungSuKien(ev, duLieu, boGhi) {
 }
 
 // ============ NHAN WEBHOOK ============
-async function xuLyNgay(env, ev) {
+// Ten shop (tab) cua su kien webhook, tim theo ma RX (ticket: resource.orders), ma don Etsy hoac ma Merchize trong cac tab.
+function timShopTheoSuKien(ev, duLieu) {
+  const r = ev.resource || {};
+  const rx = new Set((r.orders || []).concat([r.code, r.order_code]).map(str).filter(Boolean));
+  const ma = str(r.external_number);
+  const tabs = [];
+  Object.keys(duLieu).forEach((t) => {
+    const thay = duLieu[t].some((row, i) => i > 0 && ((ma && cell(row, COL.orderNumber) === ma) || (rx.size && cell(row, COL.merchizeId).split(/[\s,]+/).some((c) => rx.has(c)))));
+    if (thay) tabs.push(t);
+  });
+  return tabs.join(', ');
+}
+
+async function xuLyNgay(env, ev, shopTheoKey) {
   const dem = taoBoDem();
   try {
-    if (canGuiTelegram(ev)) await guiTelegram(env, dem, noiDungTelegram(ev));
-    if (!noiDungTuSuKien(ev)) return;
+    let duLieu = null;
     const stores = docCauHinhStores(env);
     const viTri = viTriTab(env, stores);
-    const duLieu = await docCacTab(env, dem, viTri);
+    if (canGuiTelegram(ev)) {
+      // Ten shop: theo secret key webhook rieng cua store; khong co thi do theo ma don / ma RX trong cac tab.
+      let shop = shopTheoKey || '';
+      if (!shop) {
+        try { duLieu = await docCacTab(env, dem, viTri); shop = timShopTheoSuKien(ev, duLieu); } catch (e) { shop = ""; }
+      }
+      await guiTelegram(env, dem, noiDungTelegram(ev, shop));
+    }
+    if (!noiDungTuSuKien(ev)) return;
+    duLieu = duLieu || await docCacTab(env, dem, viTri);
     const boGhi = taoBoGhi(duLieu, viTri);
     const kq = apDungSuKien(ev, duLieu, boGhi);
     await ghiSheet(env, dem, boGhi);
@@ -480,7 +503,10 @@ async function nhanWebhook(request, env, ctx) {
     return json({ ok: false, error: 'invalid json' }, 400);
   }
   // Tra 200 ngay de Merchize khong gui lai, phan ghi Sheet chay nen.
-  ctx.waitUntil(xuLyNgay(env, ev));
+  // Secret key rieng cua tung store -> ten shop (khoa duy nhat); key dung chung nhieu store thi de xuLyNgay tu do theo ma don.
+  const theoShop = env.WEBHOOK_KEYS_THEO_SHOP || {};
+  const khop = Object.keys(theoShop).filter((k) => str(theoShop[k]) === key);
+  ctx.waitUntil(xuLyNgay(env, ev, khop.length === 1 ? khop[0] : ''));
   // Luu mau payload moi loai su kien (7 ngay) de /debug xem cau truc.
   ctx.waitUntil(env.EVENTS.put('mau:' + loaiSuKien(ev), JSON.stringify(ev).slice(0, 6000), { expirationTtl: 7 * 86400 }).catch(() => {}));
   return json({ ok: true });
@@ -1274,6 +1300,7 @@ async function napCauHinh(env) {
   if (env.ZOOTOP || Object.keys(kv.zootop || {}).length) e2.ZOOTOP = gop('ZOOTOP', kv.zootop);
   // Secret key webhook rieng cua tung store (nhap tren userscript), dung them voi SECRET_KEYS.
   e2.WEBHOOK_KEYS = Object.values(kv.webhookKeys || {}).map(str).filter(Boolean);
+  e2.WEBHOOK_KEYS_THEO_SHOP = kv.webhookKeys || {};
   return e2;
 }
 
