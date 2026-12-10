@@ -829,6 +829,14 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 📦 Upload ảnh theo lô nhỏ, số ảnh mỗi lô tự chỉnh được (mặc định 3) (v9.95)
+
+**Tình huống (Console sau bản v9.94):** 7 ảnh nhồi một lần, cả 7 thẻ cùng quay spinner tới ~70s rồi mới xong (80.6s). Người dùng nhận xét: *tự upload tay thì nhanh hơn, nhất là khi chia lô nhỏ*. Đường UPLOAD của máy ảo/proxy chậm nên mọi ảnh trong một lô chia chung băng thông — không ảnh nào xong sớm.
+
+**Đã sửa:** script giờ đẩy ảnh **theo từng lô nhỏ, tuần tự** (đẩy lô → đợi Etsy xử lý xong → mới đẩy lô kế tiếp). Số ảnh mỗi lô **mặc định 3** và chỉnh được ở ô **"Ảnh/lô"** ngay chân hộp thoại chọn ảnh (số nguyên 1–20; nhập sai thì báo lỗi và không chạy). Giá trị được nhớ cho các lần sau. Đặt **20** để quay lại kiểu đẩy hết một lần như trước.
+
+**Giới hạn:** chưa đo thực tế trên máy ảo/proxy — lô nhỏ có nhanh hơn không còn tuỳ mạng; nếu thấy chậm hơn thì tăng/giảm ô "Ảnh/lô" để thử. Lô lỗi vẫn dừng, không tự thử lại (tránh trùng ảnh).
+
 ### ⏱️ Upload ảnh chậm ở máy ảo: chờ Etsy theo tiến triển, không cắt cứng ở 90s; thông báo không còn nói "không phải do mạng" (v9.94)
 
 **Tình huống (Console sau bản v9.93):** tải ảnh về đã ổn (mở thẳng một link ảnh ở tab thường chỉ ~5s), nhưng sau `Lô 1: đã nhồi 6 ảnh` Etsy xử lý rất chậm: 6 thẻ cùng quay spinner tới giây 45, rồi spinner giảm dần 6 → 5 (giây 50) → 4 (giây 55) và đứng ở 4; tới giây 90 script báo *"Dừng ở lô 1: quá 90s Etsy chưa xử lý xong… Đã upload xong 0/6 ảnh"* và dòng *"Mạng tới Etsy ổn… không phải do mạng"*. Ảnh trong lưới sau đó vẫn lên đủ — tức script **bỏ cuộc quá sớm**, không phải ảnh hỏng.
