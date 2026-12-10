@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Auto - Lay Tieu De, Tag, Ca Nhan Hoa & Tai Anh Full Size (quet tu data-carousel-pagination-list, tai rieng le, khong nen zip, dung Clipboard he thong)
 // @namespace    etsy-auto-local
-// @version      9.95
+// @version      9.96
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -22,7 +22,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '9.95';
+  const PHIEN_BAN = '9.96';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -4928,6 +4928,12 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     // phai Window that cua trang -> new PointerEvent/MouseEvent nem TypeError. Moi su kien boc
     // try/catch rieng de 1 loai loi khong chan ca chuoi, va luon ket thuc bang el.click().
     function bam(el) {
+      // v9.96: <clg-button> (nut moi cua Etsy, vd "Add variation") la web component: nut that nam trong shadow DOM,
+      // su kien ban len the boc ngoai khong toi duoc handler cua nut that -> bam thang vao <button> ben trong.
+      if (el && el.shadowRoot) {
+        const trong = el.shadowRoot.querySelector('button');
+        if (trong) el = trong;
+      }
       try {
         el.scrollIntoView({ block: 'center', behavior: 'instant' });
       } catch (e) {
@@ -5079,7 +5085,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     }
 
     function cacNutHienThi(goc) {
-      return [...goc.querySelectorAll('button, [role="button"], [role="menuitem"], [role="option"]')].filter(
+      return [...goc.querySelectorAll('button, [role="button"], [role="menuitem"], [role="option"], clg-button')].filter(
         (b) => dangHienThi(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && !b.closest('#etsy-auto-panel')
       );
     }
@@ -5137,14 +5143,36 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         bam(nut);
       }
 
-      const nutTaoMoi = await doi(() => timNut(document.body, /^\+?\s*create your own$/), 6000);
+      // v9.96: Etsy doi "Add variation" thanh MENU ("Recently used" + muc "Create new", data-testid="create-new-variation");
+      // ban cu thi hien thang hop thoai co nut "Create your own". Chap nhan ca hai; neu sau "Create new" con 1 buoc
+      // "Create your own" thi bam them dung 1 lan.
+      const timNutTaoMoi = () =>
+        [...document.querySelectorAll('[data-testid="create-new-variation"]')].find(
+          (e) => dangHienThi(e) && !e.closest('#etsy-auto-panel')
+        ) ||
+        timNut(document.body, /^\+?\s*create your own$/) ||
+        timNut(document.body, /^\+?\s*create new( variation)?$/);
+      const nutTaoMoi = await doi(timNutTaoMoi, 6000);
       if (!nutTaoMoi) {
-        loi.push(`Không thấy nút "Create your own" (${v.ten})`);
+        loi.push(`Không thấy nút "Create new" / "Create your own" (${v.ten})`);
         return false;
       }
+      const daLaCreateOwn = /create your own/.test(chuan(nutTaoMoi.textContent));
       bam(nutTaoMoi);
 
-      const oTen = await doi(() => oHienThi(ID_O_TEN), 5000);
+      let daBamThem = daLaCreateOwn;
+      const oTen = await doi(() => {
+        const o = oHienThi(ID_O_TEN);
+        if (o) return o;
+        if (!daBamThem) {
+          const nut = timNut(document.body, /^\+?\s*create your own$/);
+          if (nut) {
+            daBamThem = true;
+            bam(nut);
+          }
+        }
+        return null;
+      }, 6000);
       if (!oTen) {
         loi.push(`Không thấy ô Name của Custom variation (${v.ten})`);
         return false;
