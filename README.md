@@ -829,6 +829,14 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 💲 Variations: điền giá / Copy không nhận ra tên option ở bảng giao diện mới (v9.97)
+
+**Tình huống:** sau v9.96 tạo được variation nhưng **không điền được giá**: thông báo *"Đã điền 0 giá… Không tìm thấy: Comfort Adult Tee S, …"*. Ở giao diện mới, ô `<th scope="row">` của mỗi dòng chỉ còn icon ảnh; **tên option nằm ở một `<td><span>` bên cạnh** nên script đọc ra tên rỗng, không khớp được dòng nào (nút Copy variations cũng đọc không ra option).
+
+**Đã sửa:** nếu `<th scope="row">` không có chữ thì lấy tên ở ô đầu tiên có chữ trong dòng (bỏ qua ô checkbox, ô giá, switch). Bảng kiểu cũ vẫn đọc như trước. Test dựng theo đúng HTML hàng bảng người dùng gửi: điền đúng giá + Visible, Copy đọc đúng tên (bản v9.96 thất bại cả ba).
+
+**Giới hạn:** thử trên trang giả lập, chưa thử Etsy thật. Etsy có thể còn đổi chỗ khác (vd ô báo lỗi giá, switch Visible); nếu vẫn thiếu thì gửi lại thông báo đỏ.
+
 ### 🎨 Dán variations: nút "Add variation" mới của Etsy (menu "Create new") (v9.96)
 
 **Tình huống:** một số shop Etsy vừa đổi giao diện. Bấm **🎨 Dán** báo *"Không thấy nút 'Add variation'"*. Hai thay đổi của Etsy: (1) nút "Add variation" giờ là web component `<clg-button>` — nút thật nằm trong shadow DOM nên script không tìm/bấm được; (2) bấm vào nút không còn hiện hộp "Create your own" mà mở **menu "Recently used"** kèm mục **"Create new"** (`data-testid="create-new-variation"`).
