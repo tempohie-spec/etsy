@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.84
+// @version      1.85
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -1537,7 +1537,8 @@
 
   // ============ TU DIEN LINK DESIGN (F, G) ============
   // Dong con thieu F/G: tim dong GAN NHAT phia tren (cung tab) co D (mockup) giong het, cung H (title), I (color) va L,
-  // lay F/G cua dong do vao cac o con trong.
+  // lay F/G cua dong do vao cac o con trong. O tu dien duoc to mau de nguoi dung kiem tra lai.
+  const MAU_TU_DIEN = { red: 1, green: 0.95, blue: 0.6 };
   async function tuDienLinkDesign(spreadsheetId, title, sheetId, rows) {
     const can = [];
     rows.forEach((r, i) => {
@@ -1553,7 +1554,7 @@
     const ls = d.values || [];
     const g = (i, c) => str(((ls[i] || [])[c - 2]));
     const khoa = (i) => [g(i, COL.mockUpFront), g(i, COL.title).toLowerCase(), g(i, COL.color).toLowerCase(), g(i, COL.cotL).toLowerCase()].join('\u0001');
-    const gv = [];
+    const gv = [], mau = [];
     let soDong = 0;
     can.forEach((i) => {
       const k = khoa(i);
@@ -1572,12 +1573,14 @@
         for (let x = 0; x < c; x++) if (rows[i][x] === undefined) rows[i][x] = '';
         const col = c === COL.designFront ? 'F' : 'G';
         gv.push({ range: `'${title}'!${col}${i + 1}`, values: [[moi]] });
+        mau.push({ repeatCell: { range: { sheetId, startRowIndex: i, endRowIndex: i + 1, startColumnIndex: c, endColumnIndex: c + 1 }, cell: { userEnteredFormat: { backgroundColor: MAU_TU_DIEN } }, fields: 'userEnteredFormat.backgroundColor' } });
         co = true;
       });
       if (co) soDong++;
     });
     if (!gv.length) return { soO: 0, soDong: 0 };
     await sheetsApiFetch(`${spreadsheetId}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: gv }) });
+    await sheetsApiFetch(`${spreadsheetId}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: mau }) });
     return { soO: gv.length, soDong };
   }
 
@@ -1587,7 +1590,7 @@
     const rows = await docTrangTinh(spreadsheetId, title, SO_DONG_CUOI);
     const td = await tuDienLinkDesign(spreadsheetId, title, sheetId, rows);
     return td.soO
-      ? `Tab "${title}": đã tự điền ${td.soO} ô link design ở ${td.soDong} dòng .`
+      ? `Tab "${title}": đã tự điền ${td.soO} ô link design ở ${td.soDong} dòng (tô vàng nhạt, nên kiểm tra lại).`
       : `Tab "${title}": không có ô design nào cần/ có thể tự điền (dòng thiếu link phải có dòng phía trên khớp D, H, I, L).`;
   }
 
