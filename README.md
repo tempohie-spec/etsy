@@ -829,6 +829,22 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### ⏱️ Upload ảnh chậm ở máy ảo: chờ Etsy theo tiến triển, không cắt cứng ở 90s; thông báo không còn nói "không phải do mạng" (v9.94)
+
+**Tình huống (Console sau bản v9.93):** tải ảnh về đã ổn (mở thẳng một link ảnh ở tab thường chỉ ~5s), nhưng sau `Lô 1: đã nhồi 6 ảnh` Etsy xử lý rất chậm: 6 thẻ cùng quay spinner tới giây 45, rồi spinner giảm dần 6 → 5 (giây 50) → 4 (giây 55) và đứng ở 4; tới giây 90 script báo *"Dừng ở lô 1: quá 90s Etsy chưa xử lý xong… Đã upload xong 0/6 ảnh"* và dòng *"Mạng tới Etsy ổn… không phải do mạng"*. Ảnh trong lưới sau đó vẫn lên đủ — tức script **bỏ cuộc quá sớm**, không phải ảnh hỏng.
+
+**Vì sao 90s không đủ:** 6 ảnh sau khi nén ~0,9MB/ảnh (~5,5MB). Với đường **upload** của máy ảo/proxy chậm (khác với tốc độ tải xuống), cả lô có thể mất hơn 1,5 phút. Lịch sử cũ ghi lô bình thường chỉ vài giây đến ~89s; máy ảo hiện tại nằm ngoài khoảng đó.
+
+**Sửa:**
+- **90s chỉ còn là mốc cơ bản, không phải hạn cứng.** Quá mốc này script **vẫn chờ tiếp chừng nào còn thấy tiến triển**: thêm thẻ trên lưới, thêm ảnh xem trước, số ảnh xong tăng, **spinner giảm**, hoặc số ảnh Etsy tự đếm tăng — mỗi lần như vậy được chờ thêm **75 giây** nữa. Chỉ dừng khi **không có tiến triển nào trong 75s** (và đã qua mốc cơ bản), hoặc chạm trần tổng **8 phút**. Trong tình huống trên, mỗi lần spinner giảm kéo dài thời gian chờ, nên các ảnh còn lại có thể kịp xong thay vì bị bỏ.
+- Thông báo tiến độ ghi *"(đang chờ thêm vì Etsy vẫn đang xử lý)"* khi vượt mốc; Console ghi *"Quá 90s nhưng Etsy vẫn đang xử lý thêm ảnh — tiếp tục chờ"*.
+- **Thông báo dừng chính xác hơn:** ghi số giây thực tế đã chờ và *"không thấy tiến triển thêm trong Ns"*; thay câu *"Mạng tới Etsy ổn… không phải do mạng"* bằng: *"Ping nhỏ tới Etsy ổn… nhưng ping KHÔNG đo được tốc độ upload (lô này ~5,5 MB): nếu đường lên của máy ảo/proxy chậm thì ảnh vẫn lên lâu dù ping ổn."* (ping chỉ đo độ trễ của request nhỏ nên không phát hiện được đường lên chậm).
+- Cách script vẫn **không nhồi lại / không tải bù** khi dừng giữa chừng (tránh trùng ảnh) — giữ nguyên.
+
+**Nếu vẫn chậm sau bản này:** kiểm tra **tốc độ upload** của máy ảo/proxy (speedtest trên máy ảo, hoặc tự kéo 1 ảnh ~1MB vào ô upload của Etsy và bấm giờ). Ở tab *Network* của DevTools, lúc upload hãy xem các request tới `etsy.com/api/…/images` (đang *pending* lâu, hay đỏ/failed như `ERR_TUNNEL_CONNECTION_FAILED`?) — nếu proxy làm đứt kết nối thì Etsy tự thử lại và lô chậm hơn nhiều.
+
+**Đã kiểm tra** (DOM giả lập lưới ảnh Etsy, ngưỡng rút ngắn 3s/2,5s/9s): xong trước mốc thì như cũ; quá mốc nhưng spinner vẫn giảm → chờ tiếp và xong; có tiến triển rồi đứng yên → bỏ sau đúng khoảng không tiến triển, không chờ tới trần; không có gì xảy ra → bỏ ở mốc cơ bản; thẻ xuất hiện dần; không tiến triển thật thì không bị kéo dài vô hạn; nội dung thông báo kết luận mạng; 11 kiểm tra mới + các kiểm tra cũ (tải ảnh, Claude Desktop, làm sạch tiêu đề, chọn ảnh, panel) vẫn pass. **Chưa kiểm tra** trên Etsy/proxy thật.
+
 ### 🐌 Tải ảnh ở máy ảo bị "treo 12s" liên tục: đổi sang chờ theo dữ liệu, huỷ request cũ, tự giảm số ảnh tải cùng lúc (v9.93)
 
 **Triệu chứng (Console máy ảo):** hàng loạt dòng `[Etsy Auto] Lỗi/treo khi tải ảnh, thử lại lần 1/2 … GM_xmlhttpRequest không phản hồi sau 12s` cho các ảnh `il_fullxfull…` (có dòng `ERR_TUNNEL_CONNECTION_FAILED` của quảng cáo cùng lúc), upload ảnh rất chậm hoặc thiếu ảnh.
