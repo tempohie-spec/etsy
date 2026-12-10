@@ -829,6 +829,14 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 🎨 Dán variations: nút "Add variation" mới của Etsy (menu "Create new") (v9.96)
+
+**Tình huống:** một số shop Etsy vừa đổi giao diện. Bấm **🎨 Dán** báo *"Không thấy nút 'Add variation'"*. Hai thay đổi của Etsy: (1) nút "Add variation" giờ là web component `<clg-button>` — nút thật nằm trong shadow DOM nên script không tìm/bấm được; (2) bấm vào nút không còn hiện hộp "Create your own" mà mở **menu "Recently used"** kèm mục **"Create new"** (`data-testid="create-new-variation"`).
+
+**Đã sửa:** script nhận `clg-button` và bấm vào nút thật bên trong shadow DOM; sau khi bấm "Add variation" thì chọn **"Create new"** trong menu. Nếu sau "Create new" Etsy còn hiện thêm hộp có nút "Create your own" thì bấm thêm đúng một lần. Giao diện cũ (nút "Add variation" thường + "Create your own") vẫn chạy như trước.
+
+**Giới hạn:** đã thử trên trang giả lập dựng theo HTML bạn gửi (cả giao diện mới lẫn cũ), chưa thử trên Etsy thật. Nếu shadow DOM của Etsy ở chế độ đóng (closed) thì script không chạm được nút bên trong — khi đó hãy báo lại.
+
 ### 📦 Upload ảnh theo lô nhỏ, số ảnh mỗi lô tự chỉnh được (mặc định 3) (v9.95)
 
 **Tình huống (Console sau bản v9.94):** 7 ảnh nhồi một lần, cả 7 thẻ cùng quay spinner tới ~70s rồi mới xong (80.6s). Người dùng nhận xét: *tự upload tay thì nhanh hơn, nhất là khi chia lô nhỏ*. Đường UPLOAD của máy ảo/proxy chậm nên mọi ảnh trong một lô chia chung băng thông — không ảnh nào xong sớm.
