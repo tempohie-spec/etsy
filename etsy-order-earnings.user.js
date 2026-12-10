@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.31
+// @version      3.31.1
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -125,7 +125,8 @@
   // bang mau + bang bi danh tuong ung. Tra ve null neu khong nhan ra loai ao nao ben duoi.
   function xacDinhBangMauTheoAo(title) {
     const t = (title || '').toLowerCase();
-    if (t.includes('toddler')) return { mau: BANG_MAU_TODDLER, biDanh: BI_DANH_MAU.toddler };
+    // apDungMauDon dang mang = CHI cac mau don nay (khong co "/") moi duoc quy doi: Toddler chi 'violet' -> Lavender (them khoa vao mang neu can).
+    if (t.includes('toddler')) return { mau: BANG_MAU_TODDLER, biDanh: BI_DANH_MAU.toddler, apDungMauDon: ['violet'] };
     if (t.includes('sweatshirt') || t.includes('hoodie')) {
       return { mau: BANG_MAU_SWEATSHIRT_HOODIE, biDanh: BI_DANH_MAU.sweatshirt_hoodie, apDungMauDon: true };
     }
@@ -165,6 +166,8 @@
     if (!colorRaw.includes('/')) {
       if (!thongTinAo.apDungMauDon) return colorRaw;
       const chuanDon = chuanHoaTenMau(colorRaw);
+      // apDungMauDon la mang -> chi quy doi cac khoa co trong mang (vd Toddler chi 'violet'), cac mau don khac giu nguyen.
+      if (Array.isArray(thongTinAo.apDungMauDon) && !thongTinAo.apDungMauDon.map(chuanHoaTenMau).includes(chuanDon)) return colorRaw;
       const khoaKhop = Object.keys(biDanh).find((k) => chuanHoaTenMau(k) === chuanDon);
       return khoaKhop !== undefined ? biDanh[khoaKhop] : colorRaw;
     }

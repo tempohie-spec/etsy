@@ -829,6 +829,49 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 📦 Upload ảnh theo lô nhỏ, số ảnh mỗi lô tự chỉnh được (mặc định 3) (v9.95)
+
+**Tình huống (Console sau bản v9.94):** 7 ảnh nhồi một lần, cả 7 thẻ cùng quay spinner tới ~70s rồi mới xong (80.6s). Người dùng nhận xét: *tự upload tay thì nhanh hơn, nhất là khi chia lô nhỏ*. Đường UPLOAD của máy ảo/proxy chậm nên mọi ảnh trong một lô chia chung băng thông — không ảnh nào xong sớm.
+
+**Đã sửa:** script giờ đẩy ảnh **theo từng lô nhỏ, tuần tự** (đẩy lô → đợi Etsy xử lý xong → mới đẩy lô kế tiếp). Số ảnh mỗi lô **mặc định 3** và chỉnh được ở ô **"Ảnh/lô"** ngay chân hộp thoại chọn ảnh (số nguyên 1–20; nhập sai thì báo lỗi và không chạy). Giá trị được nhớ cho các lần sau. Đặt **20** để quay lại kiểu đẩy hết một lần như trước.
+
+**Giới hạn:** chưa đo thực tế trên máy ảo/proxy — lô nhỏ có nhanh hơn không còn tuỳ mạng; nếu thấy chậm hơn thì tăng/giảm ô "Ảnh/lô" để thử. Lô lỗi vẫn dừng, không tự thử lại (tránh trùng ảnh).
+
+### ⏱️ Upload ảnh chậm ở máy ảo: chờ Etsy theo tiến triển, không cắt cứng ở 90s; thông báo không còn nói "không phải do mạng" (v9.94)
+
+**Tình huống (Console sau bản v9.93):** tải ảnh về đã ổn (mở thẳng một link ảnh ở tab thường chỉ ~5s), nhưng sau `Lô 1: đã nhồi 6 ảnh` Etsy xử lý rất chậm: 6 thẻ cùng quay spinner tới giây 45, rồi spinner giảm dần 6 → 5 (giây 50) → 4 (giây 55) và đứng ở 4; tới giây 90 script báo *"Dừng ở lô 1: quá 90s Etsy chưa xử lý xong… Đã upload xong 0/6 ảnh"* và dòng *"Mạng tới Etsy ổn… không phải do mạng"*. Ảnh trong lưới sau đó vẫn lên đủ — tức script **bỏ cuộc quá sớm**, không phải ảnh hỏng.
+
+**Vì sao 90s không đủ:** 6 ảnh sau khi nén ~0,9MB/ảnh (~5,5MB). Với đường **upload** của máy ảo/proxy chậm (khác với tốc độ tải xuống), cả lô có thể mất hơn 1,5 phút. Lịch sử cũ ghi lô bình thường chỉ vài giây đến ~89s; máy ảo hiện tại nằm ngoài khoảng đó.
+
+**Sửa:**
+- **90s chỉ còn là mốc cơ bản, không phải hạn cứng.** Quá mốc này script **vẫn chờ tiếp chừng nào còn thấy tiến triển**: thêm thẻ trên lưới, thêm ảnh xem trước, số ảnh xong tăng, **spinner giảm**, hoặc số ảnh Etsy tự đếm tăng — mỗi lần như vậy được chờ thêm **75 giây** nữa. Chỉ dừng khi **không có tiến triển nào trong 75s** (và đã qua mốc cơ bản), hoặc chạm trần tổng **8 phút**. Trong tình huống trên, mỗi lần spinner giảm kéo dài thời gian chờ, nên các ảnh còn lại có thể kịp xong thay vì bị bỏ.
+- Thông báo tiến độ ghi *"(đang chờ thêm vì Etsy vẫn đang xử lý)"* khi vượt mốc; Console ghi *"Quá 90s nhưng Etsy vẫn đang xử lý thêm ảnh — tiếp tục chờ"*.
+- **Thông báo dừng chính xác hơn:** ghi số giây thực tế đã chờ và *"không thấy tiến triển thêm trong Ns"*; thay câu *"Mạng tới Etsy ổn… không phải do mạng"* bằng: *"Ping nhỏ tới Etsy ổn… nhưng ping KHÔNG đo được tốc độ upload (lô này ~5,5 MB): nếu đường lên của máy ảo/proxy chậm thì ảnh vẫn lên lâu dù ping ổn."* (ping chỉ đo độ trễ của request nhỏ nên không phát hiện được đường lên chậm).
+- Cách script vẫn **không nhồi lại / không tải bù** khi dừng giữa chừng (tránh trùng ảnh) — giữ nguyên.
+
+**Nếu vẫn chậm sau bản này:** kiểm tra **tốc độ upload** của máy ảo/proxy (speedtest trên máy ảo, hoặc tự kéo 1 ảnh ~1MB vào ô upload của Etsy và bấm giờ). Ở tab *Network* của DevTools, lúc upload hãy xem các request tới `etsy.com/api/…/images` (đang *pending* lâu, hay đỏ/failed như `ERR_TUNNEL_CONNECTION_FAILED`?) — nếu proxy làm đứt kết nối thì Etsy tự thử lại và lô chậm hơn nhiều.
+
+**Đã kiểm tra** (DOM giả lập lưới ảnh Etsy, ngưỡng rút ngắn 3s/2,5s/9s): xong trước mốc thì như cũ; quá mốc nhưng spinner vẫn giảm → chờ tiếp và xong; có tiến triển rồi đứng yên → bỏ sau đúng khoảng không tiến triển, không chờ tới trần; không có gì xảy ra → bỏ ở mốc cơ bản; thẻ xuất hiện dần; không tiến triển thật thì không bị kéo dài vô hạn; nội dung thông báo kết luận mạng; 11 kiểm tra mới + các kiểm tra cũ (tải ảnh, Claude Desktop, làm sạch tiêu đề, chọn ảnh, panel) vẫn pass. **Chưa kiểm tra** trên Etsy/proxy thật.
+
+### 🐌 Tải ảnh ở máy ảo bị "treo 12s" liên tục: đổi sang chờ theo dữ liệu, huỷ request cũ, tự giảm số ảnh tải cùng lúc (v9.93)
+
+**Triệu chứng (Console máy ảo):** hàng loạt dòng `[Etsy Auto] Lỗi/treo khi tải ảnh, thử lại lần 1/2 … GM_xmlhttpRequest không phản hồi sau 12s` cho các ảnh `il_fullxfull…` (có dòng `ERR_TUNNEL_CONNECTION_FAILED` của quảng cáo cùng lúc), upload ảnh rất chậm hoặc thiếu ảnh.
+
+**Nguyên nhân tìm thấy trong code (3 điểm):**
+1. Mỗi lần tải bị **cắt cứng sau đúng 12 giây tổng**, dù ảnh vẫn đang về đều. Ảnh full size vài MB qua mạng chậm / proxy, lại **4 ảnh tải cùng lúc chia nhau băng thông**, nên ảnh nào cũng "chưa xong sau 12s" rồi bị tải lại **từ đầu** — không bao giờ xong.
+2. Khi hết giờ, script chỉ **bỏ qua** request (request vẫn chạy ngầm tối đa 30s) rồi mở request thứ hai cho cùng ảnh → các request "ma" tiếp tục chiếm băng thông, **càng thử lại càng chậm**.
+3. Vẫn giữ 4 luồng song song dù mạng đang rõ ràng chậm.
+
+**Sửa:**
+- **Chờ theo dữ liệu, không theo tổng thời gian:** script theo dõi tiến độ tải (`onprogress`). Chỉ khi **20 giây không nhận thêm byte nào** (tính cả lúc chờ byte đầu tiên) mới coi là treo; ảnh đang về chậm nhưng đều thì **được chờ tiếp**. Có trần tổng **120 giây** để không bao giờ chờ vô hạn.
+- **Huỷ hẳn request khi hết giờ** (`abort()`) trước khi thử lại, không để chạy ngầm. Đồng hồ vẫn dùng bộ hẹn giờ riêng của script (không bị tab ẩn làm chậm). Nếu tiện ích không có `abort()` thì vẫn báo lỗi và thử lại như cũ.
+- **Tự giảm số ảnh tải cùng lúc:** mỗi lần có ảnh phải thử lại thì giảm 1 luồng (tối thiểu 1) để mỗi ảnh có nhiều băng thông hơn; thông báo vàng ghi "Mạng/proxy đang chậm… tự giảm số ảnh tải cùng lúc".
+- Áp dụng cho mọi chỗ tải ảnh qua `GM_xmlhttpRequest` (upload sang listing mới, tải ảnh về máy, ảnh đưa vào Clipboard của luồng Claude Desktop). Cách tải bằng `GM_download` giữ nguyên.
+
+**Các dòng còn lại trong ảnh Console không phải lỗi của script:** `applovin … ERR_TUNNEL_CONNECTION_FAILED / ERR_TOO_MANY_REDIRECTS`, `Third-party cookie is blocked`, `preloaded font … not used` là quảng cáo/theo dõi và font của chính trang Etsy. **Riêng `ERR_TUNNEL_CONNECTION_FAILED` cho thấy proxy của máy ảo đang đứt kết nối với một số host** — nếu proxy cũng làm chậm `i.etsystatic.com` thì bản sửa chỉ giúp "chịu được" chứ không thay được việc đổi/kiểm tra proxy (thử mở thẳng một link ảnh `il_fullxfull…` ở tab thường xem mất bao lâu, hoặc đổi proxy khác).
+
+**Đã kiểm tra** (giả lập `GM_xmlhttpRequest`, ngưỡng rút ngắn còn 1,5s/6s): tải chậm 4s nhưng còn nhận dữ liệu → không bị cắt; treo hẳn → huỷ request rồi thử lại thành công, request cũ không còn chạy khi lần sau bắt đầu; nhận dữ liệu mãi → chặn ở trần tổng; HTTP 404; tiện ích không có `abort()`; tải song song 6 ảnh có ảnh phải thử lại → ảnh 5 và 6 tự chạy từng ảnh một; 13 kiểm tra mới + các kiểm tra cũ (Claude Desktop, làm sạch tiêu đề, chọn ảnh, panel) vẫn pass. **Chưa kiểm tra** trên máy ảo/proxy thật và với Violentmonkey thật (có gọi `abort()` và phát `onprogress` với `arraybuffer` như tài liệu mô tả hay không).
+
 ### 🗑️ Bỏ Claude Code (💻, helper, gói A/B); Claude Desktop = Alt+X, Chỉ lấy dữ liệu = Alt+C (v9.92)
 
 **Đã bỏ:** nút 💻 Claude Code, file `etsy-title-helper.js` (helper, cập nhật ⬆, `--tu-khoi-dong`), **gói A/B** (gói chỉ tiêu đề `TITLE_ONLY`, cờ `AB`), hộp thoại so sánh tiêu đề + giới hạn 140 ký tự của 💻, và toàn bộ phần **quy tắc tiêu đề trên repo** (nút 📚, token GitHub, cache quy tắc) vì chỉ phục vụ Claude API/Claude Code. Các mục README v9.81–v9.91 mô tả những tính năng này giờ là lịch sử. Script cũng **bỏ các quyền kết nối** không còn cần: `127.0.0.1`, `localhost`, `api.github.com`, `raw.githubusercontent.com` (bản cập nhật của Violentmonkey vẫn chạy bình thường).
@@ -2623,6 +2666,7 @@ và Sheet phải là Google Sheets gốc (không phải file `.xlsx` tải lên 
 - v3.9.5 (chỉ đổi màu): Gildan thêm `Pepper/Dark Heather` → `Dark Heather`.
 - v3.13.1 (chỉ đổi màu): Bella Canvas Adult thêm `Chambray/Light Blue` → `Light Blue`.
 - v3.21.1 (chỉ đổi màu): Gildan thêm `Forest` → `Forest Green` (áp dụng cả màu đơn không có `/`; các bí danh Gildan khác đều là tổ hợp nên không đổi).
+- v3.31.1 (chỉ đổi màu): Toddler `Violet` → `Lavender` áp dụng cả khi là **màu đơn** (không có `/`); trước đó chỉ đổi được khi `Violet` là 1 mảnh trong màu ghép. Với Toddler chỉ riêng `Violet` được quy đổi màu đơn, các màu đơn khác (`Blue`, `Dark Heather`…) giữ nguyên.
 
 ## Tự báo có bản mới, kể cả bản nhỏ (v3.10)
 
