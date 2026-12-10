@@ -2623,6 +2623,7 @@ và Sheet phải là Google Sheets gốc (không phải file `.xlsx` tải lên 
 - v3.9.5 (chỉ đổi màu): Gildan thêm `Pepper/Dark Heather` → `Dark Heather`.
 - v3.13.1 (chỉ đổi màu): Bella Canvas Adult thêm `Chambray/Light Blue` → `Light Blue`.
 - v3.21.1 (chỉ đổi màu): Gildan thêm `Forest` → `Forest Green` (áp dụng cả màu đơn không có `/`; các bí danh Gildan khác đều là tổ hợp nên không đổi).
+- v3.31.1 (chỉ đổi màu): Toddler `Violet` → `Lavender` áp dụng cả khi là **màu đơn** (không có `/`); trước đó chỉ đổi được khi `Violet` là 1 mảnh trong màu ghép. Với Toddler chỉ riêng `Violet` được quy đổi màu đơn, các màu đơn khác (`Blue`, `Dark Heather`…) giữ nguyên.
 
 ## Tự báo có bản mới, kể cả bản nhỏ (v3.10)
 
