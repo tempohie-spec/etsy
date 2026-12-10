@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Auto - Lay Tieu De, Tag, Ca Nhan Hoa & Tai Anh Full Size (quet tu data-carousel-pagination-list, tai rieng le, khong nen zip, dung Clipboard he thong)
 // @namespace    etsy-auto-local
-// @version      9.92
+// @version      9.93
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -22,7 +22,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '9.92';
+  const PHIEN_BAN = '9.93';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -701,26 +701,75 @@
 
   // Tai 1 anh ve dang ArrayBuffer (dung GM_xmlhttpRequest de tranh loi CORS,
   // va cung de request KHONG di qua trang web nen khong bi adblock loc)
+  //
+  // v9.93: THAY "tong 12 giay" bang "KHONG NHAN THEM DU LIEU": truoc day moi lan tai bi cat sau dung 12s du anh dang
+  // ve deu (anh full size vai MB qua mang cham / proxy, lai 4 anh tai cung luc chia nhau bang thong) -> lan nao cung
+  // "treo 12s" roi tai lai tu dau, khong bao gio xong. Hon nua request cu KHONG bi huy khi het gio nen cac request "ma"
+  // van chiem bang thong trong luc lan thu lai da chay (cang thu lai cang cham). Gio:
+  //   - doi tien do bang onprogress: con nhan du lieu la KHONG cat, chi cat khi THOI_GIAN_DUNG_DU_LIEU_TAI_ANH khong
+  //     co them byte nao (tinh ca luc cho byte dau tien) -> tai that su treo thi bao som, tai cham ma van chay thi cho;
+  //   - tran tong TONG_THOI_GIAN_TOI_DA_TAI_ANH de khong bao gio cho vo han;
+  //   - het gio thi GOI abort() huy han request (khong de chay ngam), roi moi tinh toi lan thu lai.
+  // Dong ho dung HEN_GIO (khong bi tab an lam cham) nhu cac cho khac, khong dung chung timeout cua GM_xmlhttpRequest
+  // vi no co the khong bao gio goi lai khi ket noi treo truoc luc bat dau.
+  const THOI_GIAN_DUNG_DU_LIEU_TAI_ANH = 20000;
+  const TONG_THOI_GIAN_TOI_DA_TAI_ANH = 120000;
+
   function taiMotAnh(url) {
     return new Promise((resolve, reject) => {
       if (typeof GM_xmlhttpRequest !== 'function') {
         reject(new Error('Thiếu quyền GM_xmlhttpRequest (kiểm tra lại @grant trong script)'));
         return;
       }
-      GM_xmlhttpRequest({
+      let daXong = false;
+      let yeuCau = null;
+      let henDung = null;
+      let henTong = null;
+      const ketThuc = (hanhDong, giaTri) => {
+        if (daXong) return;
+        daXong = true;
+        HEN_GIO.clearTimeout(henDung);
+        HEN_GIO.clearTimeout(henTong);
+        hanhDong(giaTri);
+      };
+      const huyVaBao = (thongDiep) => {
+        if (daXong) return;
+        try {
+          if (yeuCau && typeof yeuCau.abort === 'function') yeuCau.abort(); // khong de request chay ngam chiem bang thong
+        } catch (e) {
+          /* khong huy duoc thi thoi */
+        }
+        ketThuc(reject, new Error(thongDiep));
+      };
+      const datHenDung = () => {
+        HEN_GIO.clearTimeout(henDung);
+        henDung = HEN_GIO.setTimeout(
+          () => huyVaBao(`GM_xmlhttpRequest không phản hồi sau ${THOI_GIAN_DUNG_DU_LIEU_TAI_ANH / 1000}s (không nhận thêm dữ liệu): ${url}`),
+          THOI_GIAN_DUNG_DU_LIEU_TAI_ANH
+        );
+      };
+      henTong = HEN_GIO.setTimeout(
+        () => huyVaBao(`GM_xmlhttpRequest không phản hồi sau ${TONG_THOI_GIAN_TOI_DA_TAI_ANH / 1000}s (quá tổng thời gian tối đa): ${url}`),
+        TONG_THOI_GIAN_TOI_DA_TAI_ANH
+      );
+      datHenDung();
+      yeuCau = GM_xmlhttpRequest({
         method: 'GET',
         url,
         responseType: 'arraybuffer',
-        timeout: 30000,
+        timeout: TONG_THOI_GIAN_TOI_DA_TAI_ANH,
+        onprogress: () => {
+          if (!daXong) datHenDung(); // con nhan du lieu -> chua treo
+        },
         onload: (res) => {
           if (res.status >= 200 && res.status < 300) {
-            resolve(res.response);
+            ketThuc(resolve, res.response);
           } else {
-            reject(new Error(`Lỗi tải ảnh (mã ${res.status}): ${url}`));
+            ketThuc(reject, new Error(`Lỗi tải ảnh (mã ${res.status}): ${url}`));
           }
         },
-        onerror: () => reject(new Error(`Không tải được ảnh: ${url}`)),
-        ontimeout: () => reject(new Error(`Hết thời gian chờ khi tải ảnh: ${url}`)),
+        onerror: () => ketThuc(reject, new Error(`Không tải được ảnh: ${url}`)),
+        ontimeout: () => ketThuc(reject, new Error(`Hết thời gian chờ khi tải ảnh: ${url}`)),
       });
     });
   }
@@ -738,11 +787,7 @@
     let loiCuoi;
     for (let lan = 0; lan <= soLanThuLai; lan++) {
       try {
-        return await voiThoiHan(
-          taiMotAnh(url),
-          THOI_HAN_MOI_CACH_TAI,
-          `GM_xmlhttpRequest không phản hồi sau ${THOI_HAN_MOI_CACH_TAI / 1000}s: ${url}`
-        );
+        return await taiMotAnh(url); // tu canh gio (khong nhan them du lieu) va tu huy request khi het gio — xem taiMotAnh()
       } catch (loi) {
         loiCuoi = loi;
         if (lan < soLanThuLai) {
@@ -3925,11 +3970,16 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     // Chi hien popup canh bao "mang dang cham" DUNG 1 LAN cho ca lo — tranh spam toast khi nhieu
     // luong tai song song cung gap cham gan nhu cung luc (DO_SONG_SONG_TAI_ANH luong chay chung).
     let daCanhBaoCham = false;
+    // v9.93: moi lan co anh phai thu lai (mang / proxy cham) thi GIAM 1 luong tai cung luc (toi thieu 1): it anh hon thi
+    // moi anh duoc nhieu bang thong hon va co co hoi xong, thay vi 4 anh cung chia nho bang thong roi cung het gio.
+    let hanMuc = DO_SONG_SONG_TAI_ANH;
+    let dangTai = 0;
     const baoDangThuLai = (lanThu, tongSoLan) => {
+      hanMuc = Math.max(1, hanMuc - 1);
       if (daCanhBaoCham) return;
       daCanhBaoCham = true;
       hienThongBao(
-        `⚠️ Mạng đang chậm, một số ảnh cần thử lại (lần ${lanThu}/${tongSoLan})... vẫn đang tiếp tục, chờ thêm chút.`,
+        `⚠️ Mạng/proxy đang chậm, một số ảnh cần thử lại (lần ${lanThu}/${tongSoLan}) — tự giảm số ảnh tải cùng lúc để mỗi ảnh có nhiều băng thông hơn... vẫn đang tiếp tục, chờ thêm chút.`,
         '#F59E0B',
         0 // hien lien tuc toi khi thong bao tien do ke tiep thay the
       );
@@ -3937,7 +3987,10 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
 
     async function motLuongTai() {
       while (chiSoTiepTheo < cacAnh.length) {
+        while (dangTai >= hanMuc && chiSoTiepTheo < cacAnh.length) await cho(300); // dang bi giam toc: cho het luot
+        if (chiSoTiepTheo >= cacAnh.length) break;
         const i = chiSoTiepTheo++;
+        dangTai++;
         try {
           ketQua[i] = await taiAnhThanhFile(
             cacAnh[i].url,
@@ -3947,6 +4000,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         } catch (loi) {
           console.error('[Etsy Auto] Không lấy được ảnh để upload:', cacAnh[i].url, loi);
         }
+        dangTai--;
         daXong++;
         capNhatTienDo(daXong, cacAnh.length);
       }

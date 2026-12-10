@@ -829,6 +829,25 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### 🐌 Tải ảnh ở máy ảo bị "treo 12s" liên tục: đổi sang chờ theo dữ liệu, huỷ request cũ, tự giảm số ảnh tải cùng lúc (v9.93)
+
+**Triệu chứng (Console máy ảo):** hàng loạt dòng `[Etsy Auto] Lỗi/treo khi tải ảnh, thử lại lần 1/2 … GM_xmlhttpRequest không phản hồi sau 12s` cho các ảnh `il_fullxfull…` (có dòng `ERR_TUNNEL_CONNECTION_FAILED` của quảng cáo cùng lúc), upload ảnh rất chậm hoặc thiếu ảnh.
+
+**Nguyên nhân tìm thấy trong code (3 điểm):**
+1. Mỗi lần tải bị **cắt cứng sau đúng 12 giây tổng**, dù ảnh vẫn đang về đều. Ảnh full size vài MB qua mạng chậm / proxy, lại **4 ảnh tải cùng lúc chia nhau băng thông**, nên ảnh nào cũng "chưa xong sau 12s" rồi bị tải lại **từ đầu** — không bao giờ xong.
+2. Khi hết giờ, script chỉ **bỏ qua** request (request vẫn chạy ngầm tối đa 30s) rồi mở request thứ hai cho cùng ảnh → các request "ma" tiếp tục chiếm băng thông, **càng thử lại càng chậm**.
+3. Vẫn giữ 4 luồng song song dù mạng đang rõ ràng chậm.
+
+**Sửa:**
+- **Chờ theo dữ liệu, không theo tổng thời gian:** script theo dõi tiến độ tải (`onprogress`). Chỉ khi **20 giây không nhận thêm byte nào** (tính cả lúc chờ byte đầu tiên) mới coi là treo; ảnh đang về chậm nhưng đều thì **được chờ tiếp**. Có trần tổng **120 giây** để không bao giờ chờ vô hạn.
+- **Huỷ hẳn request khi hết giờ** (`abort()`) trước khi thử lại, không để chạy ngầm. Đồng hồ vẫn dùng bộ hẹn giờ riêng của script (không bị tab ẩn làm chậm). Nếu tiện ích không có `abort()` thì vẫn báo lỗi và thử lại như cũ.
+- **Tự giảm số ảnh tải cùng lúc:** mỗi lần có ảnh phải thử lại thì giảm 1 luồng (tối thiểu 1) để mỗi ảnh có nhiều băng thông hơn; thông báo vàng ghi "Mạng/proxy đang chậm… tự giảm số ảnh tải cùng lúc".
+- Áp dụng cho mọi chỗ tải ảnh qua `GM_xmlhttpRequest` (upload sang listing mới, tải ảnh về máy, ảnh đưa vào Clipboard của luồng Claude Desktop). Cách tải bằng `GM_download` giữ nguyên.
+
+**Các dòng còn lại trong ảnh Console không phải lỗi của script:** `applovin … ERR_TUNNEL_CONNECTION_FAILED / ERR_TOO_MANY_REDIRECTS`, `Third-party cookie is blocked`, `preloaded font … not used` là quảng cáo/theo dõi và font của chính trang Etsy. **Riêng `ERR_TUNNEL_CONNECTION_FAILED` cho thấy proxy của máy ảo đang đứt kết nối với một số host** — nếu proxy cũng làm chậm `i.etsystatic.com` thì bản sửa chỉ giúp "chịu được" chứ không thay được việc đổi/kiểm tra proxy (thử mở thẳng một link ảnh `il_fullxfull…` ở tab thường xem mất bao lâu, hoặc đổi proxy khác).
+
+**Đã kiểm tra** (giả lập `GM_xmlhttpRequest`, ngưỡng rút ngắn còn 1,5s/6s): tải chậm 4s nhưng còn nhận dữ liệu → không bị cắt; treo hẳn → huỷ request rồi thử lại thành công, request cũ không còn chạy khi lần sau bắt đầu; nhận dữ liệu mãi → chặn ở trần tổng; HTTP 404; tiện ích không có `abort()`; tải song song 6 ảnh có ảnh phải thử lại → ảnh 5 và 6 tự chạy từng ảnh một; 13 kiểm tra mới + các kiểm tra cũ (Claude Desktop, làm sạch tiêu đề, chọn ảnh, panel) vẫn pass. **Chưa kiểm tra** trên máy ảo/proxy thật và với Violentmonkey thật (có gọi `abort()` và phát `onprogress` với `arraybuffer` như tài liệu mô tả hay không).
+
 ### 🗑️ Bỏ Claude Code (💻, helper, gói A/B); Claude Desktop = Alt+X, Chỉ lấy dữ liệu = Alt+C (v9.92)
 
 **Đã bỏ:** nút 💻 Claude Code, file `etsy-title-helper.js` (helper, cập nhật ⬆, `--tu-khoi-dong`), **gói A/B** (gói chỉ tiêu đề `TITLE_ONLY`, cờ `AB`), hộp thoại so sánh tiêu đề + giới hạn 140 ký tự của 💻, và toàn bộ phần **quy tắc tiêu đề trên repo** (nút 📚, token GitHub, cache quy tắc) vì chỉ phục vụ Claude API/Claude Code. Các mục README v9.81–v9.91 mô tả những tính năng này giờ là lịch sử. Script cũng **bỏ các quyền kết nối** không còn cần: `127.0.0.1`, `localhost`, `api.github.com`, `raw.githubusercontent.com` (bản cập nhật của Violentmonkey vẫn chạy bình thường).
