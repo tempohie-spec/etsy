@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Auto - Lay Tieu De, Tag, Ca Nhan Hoa & Tai Anh Full Size (quet tu data-carousel-pagination-list, tai rieng le, khong nen zip, dung Clipboard he thong)
 // @namespace    etsy-auto-local
-// @version      9.94
+// @version      9.95
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -22,7 +22,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '9.94';
+  const PHIEN_BAN = '9.95';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -143,7 +143,30 @@
   // duong truyen gan nhu ranh (cho anh cham nhat). Loi 400 khi nhoi 8 anh tung gap la voi anh NANG
   // (1,1-1,6MB); tu v9.43 anh da duoc nen duoi 1MB. Neu Etsy lai bao "File not uploaded" thi script
   // dung ngay (lyDo 'loi_that') — luc do ha so nay xuong lai.
-  const KICH_THUOC_LO_UPLOAD = 20;
+  const KICH_THUOC_LO_TOI_DA = 20;
+  // v9.95: SO ANH MOI LO do NGUOI DUNG chon (o "So anh moi lo" trong hop thoai chon anh, nho lai), MAC DINH 3. Da gap thuc te o may ao
+  // qua proxy: nhoi 6-7 anh cung luc thi ca lo cung quay spinner (cac anh chia nhau duong UPLOAD, khong anh nao xong som) va mat
+  // ~80s moi xong; tu upload tay tung lo nho thi NHANH HON ro ret. Lo nho: moi lo xong som, loi chi anh huong 1 lo (cac lo truoc da
+  // len that), con moi lo ton them ~3s doi Etsy xac nhan. May chinh co mang tot muon thao het 1 lan thi dat 20.
+  const SO_ANH_MOI_LO_MAC_DINH = 3;
+  const KHOA_SO_ANH_MOI_LO = 'etsy_auto_so_anh_moi_lo_v1';
+
+  function chuanHoaSoAnhMoiLo(v) {
+    const n = parseInt(v, 10);
+    return Number.isInteger(n) && n >= 1 && n <= KICH_THUOC_LO_TOI_DA ? n : null;
+  }
+
+  function docSoAnhMoiLo() {
+    return chuanHoaSoAnhMoiLo(docGiaTriLuu(KHOA_SO_ANH_MOI_LO)) || SO_ANH_MOI_LO_MAC_DINH;
+  }
+
+  // Chia danh sach thanh cac lo <= kichThuoc (giu nguyen thu tu)
+  function chiaThanhCacLo(ds, kichThuoc) {
+    const kt = chuanHoaSoAnhMoiLo(kichThuoc) || SO_ANH_MOI_LO_MAC_DINH;
+    const cacLo = [];
+    for (let dau = 0; dau < ds.length; dau += kt) cacLo.push(ds.slice(dau, dau + kt));
+    return cacLo;
+  }
   // Thoi han cho TANG THEO SO ANH cua lo: THOI_HAN_CHO_ETSY_XU_LY_ANH la cho lo SO_ANH_CHUAN_THOI_HAN anh
   // (~13s/anh), lo lon hon duoc chia them tuong ung — giu nguyen muc chiu dung moi anh nhu cu.
   const SO_ANH_CHUAN_THOI_HAN = 7;
@@ -3594,7 +3617,10 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
           }
         </div>
  <div style="padding:12px 16px;border-top:1px solid #E5E7EB;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-shrink:0;">
-          <div id="ea-up-dem" style="font-size:12px;font-weight:bold;color:#374151;"></div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0;">
+            <div id="ea-up-dem" style="font-size:12px;font-weight:bold;color:#374151;"></div>
+            <label title="Số ảnh mỗi lô upload: nhỏ hơn thì ổn định hơn khi mạng/proxy chậm (đẩy từng lô, đợi Etsy xong mới đẩy lô tiếp); ${KICH_THUOC_LO_TOI_DA} = đẩy hết một lần. Được nhớ lại cho lần sau." style="font-size:12px;color:#374151;cursor:pointer;white-space:nowrap;">Ảnh/lô <input id="ea-up-lo" type="number" min="1" max="${KICH_THUOC_LO_TOI_DA}" value="${docSoAnhMoiLo()}" autocomplete="off" style="width:48px;padding:2px 4px;border:1px solid #D1D5DB;border-radius:6px;"></label>
+          </div>
           <div style="display:flex;gap:8px;">
             <button id="ea-up-huy" style="padding:8px 14px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;cursor:pointer;">${truocKhiDan ? 'Huỷ (không dán)' : 'Huỷ'}</button>
             <button id="ea-up-ok" style="padding:8px 16px;background:#F56400;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">${truocKhiDan ? 'Bắt đầu dán + upload' : 'Bắt đầu upload'}</button>
@@ -3820,6 +3846,15 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
           return;
         }
         const hanhDong = hop.querySelector('input[name="ea-up-xong"]:checked').value;
+        const oLo = hop.querySelector('#ea-up-lo');
+        const soLo = oLo ? chuanHoaSoAnhMoiLo(oLo.value) : null;
+        if (oLo && !soLo) {
+          oLo.focus();
+          oLo.style.borderColor = '#DC2626';
+          hienThongBao(`⚠️ "Số ảnh mỗi lô" phải là số nguyên từ 1 đến ${KICH_THUOC_LO_TOI_DA}.`, '#DC2626');
+          return;
+        }
+        if (soLo) luuGiaTri(KHOA_SO_ANH_MOI_LO, String(soLo));
         const cacAnh = thuTu.map((i) => goi.anh[i]);
         const thumbnail = choPhepThumbnail && thuTu.length ? cauHinhThumbnail.get(thuTu[0]) || null : null;
         let customOptions = null;
@@ -4665,7 +4700,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       return;
     }
 
-    // Buoc 2+3: nhoi anh vao o upload theo TUNG LO nho (KICH_THUOC_LO_UPLOAD anh/lo), cho Etsy
+    // Buoc 2+3: nhoi anh vao o upload theo TUNG LO nho (so anh/lo: docSoAnhMoiLo()), cho Etsy
     // xu ly xong lo nay roi moi nhoi lo tiep theo — thay vi nhoi TAT CA cung 1 luc (de gap loi
     // tu chinh backend upload cua Etsy khi qua tai, xem ghi chu tai
     // choEtsyXuLyAnh()/timThongBaoLoiUploadEtsy()).
@@ -4676,9 +4711,11 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     let soAnhDaXuLyXong = 0;
     let dungGiuaChung = null; // { lyDo, chiTiet, soLo } khi 1 lo loi
 
-    for (let dau = 0; dau < cacFile.length; dau += KICH_THUOC_LO_UPLOAD) {
-      const lo = cacFile.slice(dau, dau + KICH_THUOC_LO_UPLOAD);
-      const soLo = dau / KICH_THUOC_LO_UPLOAD + 1;
+    const cacLo = chiaThanhCacLo(cacFile, docSoAnhMoiLo());
+    console.log(`[Etsy Auto] Upload ${cacFile.length} ảnh theo ${cacLo.length} lô (${docSoAnhMoiLo()} ảnh/lô)`);
+    for (let chiSoLo = 0; chiSoLo < cacLo.length; chiSoLo++) {
+      const lo = cacLo[chiSoLo];
+      const soLo = chiSoLo + 1;
 
       // Dong/ghi nho toast loi cu TRUOC khi nhoi, de lan cho nay khong "thay loi" cu.
       const loiCanBoQua = await donThongBaoLoiCu();
@@ -4699,7 +4736,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       } else {
         nhoiFileVaoO(oChonAnh, lo);
         console.log(`[Etsy Auto] Lô ${soLo}: đã nhồi ${lo.length} ảnh`);
-        const tongSoLo = Math.ceil(cacFile.length / KICH_THUOC_LO_UPLOAD);
+        const tongSoLo = cacLo.length;
         ketQuaLo = await choEtsyXuLyAnh(soTheTruoc, lo.length, loiCanBoQua, soAnhTrangTruoc, ({ giay, soXong }) =>
           baoTienDo(
             `⏳ Lô ${soLo}/${tongSoLo}: Etsy đã xử lý ${soXong}/${lo.length} ảnh — ${giay}s` +
