@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.32
+// @version      3.33
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -509,6 +509,20 @@
   // co nhan) va ma don duoc gom o day de bao sau khi xuat: [{ ma, loai: ['Private note', 'Buyer note'] }] (reset moi lan quet).
   let donCoGhiChu = [];
 
+  // Nhieu don KHAC MA cung giao 1 dia chi giong het trong cung 1 lan xuat (thuong la khach dat tach don): [{ ma: [..], ten: [..], diaChi }]
+  let donTrungDiaChi = [];
+  const chuanDiaChi = (v) => String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  function tinhDonTrungDiaChi(ds) {
+    const nhom = new Map();
+    ds.forEach((d) => {
+      if (!d.khoa) return;
+      if (!nhom.has(d.khoa)) nhom.set(d.khoa, { ma: [], ten: [], diaChi: d.diaChi });
+      const g = nhom.get(d.khoa);
+      if (!g.ma.includes(d.ma)) { g.ma.push(d.ma); g.ten.push(d.ten); }
+    });
+    return Array.from(nhom.values()).filter((g) => g.ma.length >= 2);
+  }
+
   // Doc 1 ghi chu cua don: khoi co data-tooltip="Buyer note" / "Private note" nam trong .flag cua ghi chu, noi dung o
   // .flag-body ben canh. Ghi chu nhieu dong (Private note "Chill\nAsh\nSaltwater") duoc gop thanh 1 dong cach nhau 1 dau cach.
   function docGhiChuDon(container, tooltip) {
@@ -758,6 +772,7 @@
     danhSachCanKiemTraLatin = [];
     donPaymentProcessing = [];
     donCoGhiChu = [];
+    const dsDiaChiDon = []; // dia chi tung don (moi don 1 muc) de tim don trung dia chi
 
     const orderLinks = Array.from(
       document.querySelectorAll('a[href*="/your/orders/sold"]')
@@ -798,6 +813,14 @@
       addr.address2 = chuanHoaTruongDiaChi(orderNumber, 'address2', addr.address2);
       addr.city = chuanHoaTruongDiaChi(orderNumber, 'city', addr.city);
       addr.state = chuanHoaTruongDiaChi(orderNumber, 'state', addr.state);
+      // Dia chi dung de phat hien don trung: gom dia chi 1,2, thanh pho, bang, ma buu dien, quoc gia (khong tinh ten).
+      const cacTruong = [addr.address1, addr.address2, addr.city, addr.state, addr.postalCode, addr.country];
+      dsDiaChiDon.push({
+        ma: orderNumber,
+        ten: addr.name,
+        khoa: cacTruong.some((v) => String(v || '').trim()) && addr.address1 ? cacTruong.map(chuanDiaChi).join('|') : '',
+        diaChi: cacTruong.filter((v) => String(v || '').trim()).join(', '),
+      });
       const items = extractLineItems(container);
 
       // Xac dinh phuong phap in TUNG san pham truoc, roi ep CA DON ve DTG neu co it nhat
@@ -837,6 +860,7 @@
       });
     });
 
+    donTrungDiaChi = tinhDonTrungDiaChi(dsDiaChiDon);
     return results;
   }
 
@@ -1457,6 +1481,7 @@
     const newRows = extractOrdersFromPage();
     const dsPP = donPaymentProcessing.slice();
     const dsGhiChu = donCoGhiChu.slice();
+    const dsTrung = donTrungDiaChi.slice();
     if (newRows.length === 0 && dsPP.length) {
       hienThongBao(`⚠️ Không có đơn nào để xuất: cả ${dsPP.length} đơn trên trang đều đang Payment Processing.`, '#D97706');
       hienBangPaymentProcessing(dsPP);
@@ -1504,7 +1529,7 @@
       datNutDangChay(btnScanEarnings, false);
       datNutDangChay(btnScanOnly, false);
       setRunningState(false);
-      hienCacBangSauKhiQuet(dsPP, dsGhiChu);
+      hienCacBangSauKhiQuet(dsPP, dsGhiChu, dsTrung);
     }
   }
 
@@ -1711,10 +1736,22 @@
     });
   }
 
+  // Nhieu don khac ma cung 1 dia chi: "Ma1 + Ma2 - Ten - dia chi".
+  function hienBangTrungDiaChi(ds) {
+    return hienBangDong({
+      id: 'eos-dup-modal',
+      tieuDe: `${ds.length} địa chỉ trùng giữa các đơn khác mã`,
+      mauDau: 'linear-gradient(135deg,#DC2626,#EF4444)',
+      goiY: 'Các đơn trong cùng 1 dòng giao CÙNG địa chỉ (có thể là khách đặt tách đơn). Trên Sheet nếu gộp thành 1 dòng "mã1, mã2" thì Auto Tracking vẫn nhận cả hai mã.',
+      dong: ds.map((g) => `${g.ma.join(' + ')} — ${Array.from(new Set(g.ten.filter(Boolean))).join(' / ') || '(không tên)'} — ${g.diaChi}`),
+    });
+  }
+
   // Hien lan luot cac bang sau khi xuat xong (cai nay dong roi moi hien cai kia).
-  async function hienCacBangSauKhiQuet(dsPP, dsGhiChu) {
+  async function hienCacBangSauKhiQuet(dsPP, dsGhiChu, dsTrung = []) {
     if (dsPP.length) await hienBangPaymentProcessing(dsPP);
     if (dsGhiChu.length) await hienBangGhiChu(dsGhiChu);
+    if (dsTrung.length) await hienBangTrungDiaChi(dsTrung);
   }
 
   function docTrangThaiPanel() {
@@ -2362,19 +2399,21 @@
       let skippedNotTracking = 0;
       for (let i = 1; i < rows.length; i++) {
         const cells = rows[i];
-        const orderId = (cells[colOrder] || '').trim();
+        const dsMa = tachMaDon(cells[colOrder]);
         const tracking = (cells[colTracking] || '').trim();
         const carrier = colCarrier !== -1 ? (cells[colCarrier] || '').trim() : '';
-        if (orderId) {
-          tatCaId.add(orderId);
-          const goc = maDonGoc(orderId);
-          if (goc) tatCaId.add(goc); // "12345a" cung tinh la co don 12345 tren Sheet
+        if (dsMa.length) {
+          dsMa.forEach((maDon) => {
+            tatCaId.add(maDon);
+            const goc = maDonGoc(maDon);
+            if (goc) tatCaId.add(goc); // "12345a" cung tinh la co don 12345 tren Sheet
+          });
           if (colName !== -1) {
             const tenDong = normalizeName(cells[colName]);
             if (tenDong) tatCaTen.add(tenDong);
           }
         }
-        if (!orderId || !tracking) continue; // order not shipped yet -> skip
+        if (!dsMa.length || !tracking) continue; // order not shipped yet -> skip
         if (!looksLikeTrackingNumber(tracking)) {
           // A note like "NGOÀI US" / "Priority" instead of a real tracking
           // code -> not something we can fill into Etsy, skip it.
@@ -2390,13 +2429,16 @@
           }
         }
 
-        if (!(orderId in map)) order.push(orderId);
-        map[orderId] = { tracking, carrier };
-        if (colName !== -1) {
-          const name = normalizeName(cells[colName]);
-          if (name) (mapByName[name] = mapByName[name] || []).push({ code: orderId, tracking, carrier });
-        }
-        count++;
+        // Moi ma don trong o (1 hoac nhieu don gop) deu dung CHUNG tracking + hang cua dong nay.
+        dsMa.forEach((orderId) => {
+          if (!(orderId in map)) order.push(orderId);
+          map[orderId] = { tracking, carrier };
+          if (colName !== -1) {
+            const name = normalizeName(cells[colName]);
+            if (name) (mapByName[name] = mapByName[name] || []).push({ code: orderId, tracking, carrier });
+          }
+          count++;
+        });
       }
       return { ok: true, map, mapByName, order, tatCaId, tatCaTen, count, rowCount: rows.length - 1, skippedOld, skippedNotTracking };
     }
@@ -2406,6 +2448,15 @@
     function maDonGoc(code) {
       const m = String(code || '').trim().match(/^(\d+)\s*[a-z]?$/i);
       return m ? m[1] : null;
+    }
+
+    // O ORDER CODE co the GOP nhieu don cua cung 1 khach (khach dat tach don cung dia chi): "4273360170, 4268523697" (thu tu bat ky).
+    // Tach thanh tung ma don (>= 8 chu so, co the kem 1 chu cai hau to); chi tach khi co tu 2 ma tro len, con lai giu nguyen nhu cu.
+    function tachMaDon(cell) {
+      const t = String(cell || '').trim();
+      const ds = t.match(/\d{8,}[a-z]?/gi) || [];
+      if (ds.length >= 2) return Array.from(new Set(ds));
+      return t ? [t] : [];
     }
 
     function lookupTracking(orderId, customerName) {

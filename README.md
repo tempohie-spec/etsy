@@ -2875,6 +2875,16 @@ Trang không có ô tích chọn (hoặc đặt `HANG_LOAT = false`) thì chạy
   Trang tin nhắn chỉ có nút Copy, **không hiện panel Order Scraper**.
 - Bấm = copy **chỉ phần số** của mã đơn (không có dấu `#`), nút đổi thành **✓ Copied** 2 giây rồi trở lại "Copy" (giống nút copy tiêu đề). Tự thêm cho đơn/cuộc trò chuyện mới khi trang đổi.
 
+## Sheet gộp nhiều đơn của cùng khách + báo trùng địa chỉ khi xuất đơn (v3.33)
+
+**Auto Tracking — ô ORDER CODE gộp nhiều mã đơn**: khách đặt tách đơn cùng địa chỉ, trên Sheet gộp thành 1 dòng, ví dụ `4273360170, 4268523697` (thứ tự bất kỳ,
+ngăn cách dấu phẩy/xuống dòng/khoảng trắng). Script tách thành từng mã (mỗi mã ≥ 8 chữ số, có thể kèm 1 chữ cái hậu tố như `12345678901a`) và **mỗi đơn đều
+dùng chung tracking + hãng của dòng đó**. Dòng chỉ có 1 mã vẫn xử lý như cũ. Chế độ hàng loạt: cả 2 đơn nằm trong cùng lô và cùng điền 1 tracking.
+
+**Xuất đơn — cảnh báo trùng địa chỉ**: nếu trong **cùng 1 lần xuất** có từ 2 đơn **khác mã** mà địa chỉ giao giống hệt nhau (địa chỉ 1, 2, thành phố, bang, mã bưu điện, quốc gia;
+không phân biệt hoa/thường và khoảng trắng thừa; **không tính tên**) thì sau khi xuất hiện bảng `N địa chỉ trùng giữa các đơn khác mã`, mỗi dòng dạng
+`mã1 + mã2 — Tên — địa chỉ` (có nút Copy / Đóng). Thứ tự các bảng sau khi xuất: Payment Processing → Ghi chú → Trùng địa chỉ. Một đơn nhiều sản phẩm không bị tính là trùng với chính nó.
+
 ## Đóng bảng "Order details" sau mỗi đơn
 
 Bảng "Order details" mà Etsy hiện ra khi bấm vào mã đơn là một **overlay nổi đè lên danh
