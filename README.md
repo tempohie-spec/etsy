@@ -2885,6 +2885,15 @@ dùng chung tracking + hãng của dòng đó**. Dòng chỉ có 1 mã vẫn x�
 không phân biệt hoa/thường và khoảng trắng thừa; **không tính tên**) thì sau khi xuất hiện bảng `N địa chỉ trùng giữa các đơn khác mã`, mỗi dòng dạng
 `mã1 + mã2 — Tên — địa chỉ` (có nút Copy / Đóng). Thứ tự các bảng sau khi xuất: Payment Processing → Ghi chú → Trùng địa chỉ. Một đơn nhiều sản phẩm không bị tính là trùng với chính nó.
 
+## Earnings theo mã đơn: bỏ qua mã sai định dạng + cảnh báo Earnings bất thường (v3.34)
+
+- **Mã sai định dạng**: mã đơn Etsy chỉ gồm chữ số (vd `4273360170`). Mã có **hậu tố chữ cái** (`12345678901a`) hoặc ký tự lạ thì chắc chắn không quét được → **không quét**, điền **Earnings = 0**,
+  rồi hiện bảng `N mã đơn không đúng định dạng` liệt kê các mã đó.
+- **Earnings bất thường**: đơn Etsy thường chỉ có giá trị 0–1000$, nhưng khi có **hoàn tiền (refund)** Etsy có thể trả số **âm** hoặc **rất lớn** (hàng triệu $). Script **vẫn điền** số đó vào file,
+  nhưng nếu Earnings **< 0 hoặc > $1000** (`EARNINGS_TOI_DA`) thì gom lại và hiện bảng `N đơn có Earnings bất thường` (mã đơn — số tiền, có nút Copy) để bạn kiểm tra.
+  Áp dụng cho cả "Earnings theo mã đơn" lẫn "Quét đơn + Earnings". Đúng $1000.00 và 0 không bị coi là bất thường.
+- Thứ tự bảng khi quét đơn: Payment Processing → Ghi chú → Trùng địa chỉ → Earnings bất thường.
+
 ## Đóng bảng "Order details" sau mỗi đơn
 
 Bảng "Order details" mà Etsy hiện ra khi bấm vào mã đơn là một **overlay nổi đè lên danh
