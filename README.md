@@ -2859,6 +2859,12 @@ Trong khối Auto Tracking có ô chọn **"Sự kiện nhập ô"**: *Cả hai*
 vẫn mở khoá sau khi điền thì Etsy chỉ cần sự kiện đó và số lần vẽ lại giảm một nửa. Nếu nút không mở khoá, script **dừng an toàn, không bấm gì** và gợi ý đổi lại "Cả hai".
 Sau mỗi lô log ghi `Điền N đơn mất X giây (sự kiện nhập ô: …)` để so sánh các chế độ. Cách cũ từng đơn một luôn dùng cả hai sự kiện.
 
+**v3.32 — lỗi "quá thời gian chờ (nút Update progress (thanh chọn hàng loạt))"** (tích 27 đơn xong nhưng script không tìm được/không bấm được nút `Update progress` trên thanh công cụ): chưa xác định
+chắc nguyên nhân (thanh này đổi giao diện theo độ rộng cửa sổ / số đơn chọn), nên làm 3 việc: (1) tìm nút **rộng hơn** (`clg-chip-button`, `clg-button`, `button`, `role=button` nằm ngoài các dòng đơn, chữ bắt đầu bằng "Update progress");
+(2) chờ **tối đa 15 giây** (trước là 8) để Etsy cập nhật thanh chọn sau khi tích nhiều đơn; (3) nếu vẫn lỗi thì ghi **log chẩn đoán**
+`(Chẩn đoán: thấy N nút "Update progress", M nút bị khoá; đang tích K đơn.)` và **tự bỏ tích hết** các đơn (không để lại 27 đơn đang tích). Nếu còn lỗi, gửi HTML của thanh công cụ lúc đó + dòng chẩn đoán.
+Cũng tìm menu qua `aria-controls` nếu nút không nằm trong `clg-menu`.
+
 Trang không có ô tích chọn (hoặc đặt `HANG_LOAT = false`) thì chạy **cách cũ từng đơn một**. Có độ trễ ngẫu nhiên giữa các thao tác; bấm Dừng/Tạm dừng vẫn hoạt động.
 
 ## Nút Copy mã đơn ở trang danh sách đơn và trang tin nhắn (v3.28)
