@@ -2865,6 +2865,9 @@ chắc nguyên nhân (thanh này đổi giao diện theo độ rộng cửa sổ
 `(Chẩn đoán: thấy N nút "Update progress", M nút bị khoá; đang tích K đơn.)` và **tự bỏ tích hết** các đơn (không để lại 27 đơn đang tích). Nếu còn lỗi, gửi HTML của thanh công cụ lúc đó + dòng chẩn đoán.
 Cũng tìm menu qua `aria-controls` nếu nút không nằm trong `clg-menu`.
 
+**v3.35 sửa lỗi lệch nhầm do ký tự đặc biệt trong tên**: hộp thoại hàng loạt của Etsy hiện tên bị mã hoá 2 lần (vd `O'Brien` thành chữ `O&#39;Brien`) nên so với danh sách (`O'Brien`) báo lệch
+và dừng cả lô (`hannah o&#39;brien` ≠ `hannah o'brien`). Nay khi so sánh tên/địa chỉ script giải mã thực thể HTML (`&#39;`, `&amp;`…) và gộp các dấu nháy cong (`’` `‘`) thành `'` ở cả 2 phía.
+
 Trang không có ô tích chọn (hoặc đặt `HANG_LOAT = false`) thì chạy **cách cũ từng đơn một**. Có độ trễ ngẫu nhiên giữa các thao tác; bấm Dừng/Tạm dừng vẫn hoạt động.
 
 ## Nút Copy mã đơn ở trang danh sách đơn và trang tin nhắn (v3.28)

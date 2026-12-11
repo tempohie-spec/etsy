@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.34
+// @version      3.35
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -2669,7 +2669,14 @@
     const SO_DON_MOI_LO = 50; // lo 5 don chay muot (v3.26); tang len 50 (v3.27) - dua vao choTrangYen() de tu giam toc khi trang nang // so don toi da moi lan "Complete orders" (khong ro Etsy co gioi han khong -> chia lo nho cho an toan)
     const LOI_HANG_LOAT = 'Hop thoai hang loat khong khop';
     const laLoiHangLoat = (e) => !!e && String(e.message).indexOf(LOI_HANG_LOAT) === 0;
-    const chuanHoaChu = (v) => String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    // Etsy hien ten/dia chi trong hop thoai hang loat bi ma hoa 2 lan (vd O'Brien -> chu "O&#39;Brien"): giai ma thuc the HTML (1 lan) va gop
+    // cac dau nhay cong (’ ‘ ` ´) thanh ' truoc khi so sanh, de so voi danh sach khong bi lech.
+    const giaiMaThucThe = (v) => {
+      const t = document.createElement('textarea');
+      t.innerHTML = String(v || '');
+      return t.value;
+    };
+    const chuanHoaChu = (v) => giaiMaThucThe(v).replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
     const laySoTienTuChu = (v) => {
       const m = /\$\s?([\d,]+\.\d{2})/.exec(String(v || ''));
       return m ? m[1].replace(/,/g, '') : '';
