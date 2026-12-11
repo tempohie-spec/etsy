@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.31.1
+// @version      3.32
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -2651,12 +2651,20 @@
       for (const cb of dsDangChon) await datChonDon(cb, false);
     }
 
+    const nutBiKhoa = (b) => b.hasAttribute('disabled') || b.getAttribute('aria-disabled') === 'true' || b.classList.contains('is-disabled');
+
+    // Moi nut "Update progress" NGOAI cac dong don (thanh chon hang loat). Tim rong (clg-chip-button / clg-button / button / [role=button]) vi
+    // thanh nay doi giao dien theo do rong man hinh / so don chon; chu phai bat dau bang "Update progress".
+    function timTatCaNutUpdateProgress() {
+      return Array.from(document.querySelectorAll('clg-chip-button, clg-button, button, [role="button"]')).filter((b) => {
+        if (b.closest('.panel-body-row')) return false;
+        const chu = chuanHoaChu(b.textContent);
+        return chu.startsWith('update progress') && chu.length < 40;
+      });
+    }
+
     function timNutUpdateProgressHangLoat() {
-      return (
-        Array.from(document.querySelectorAll('clg-chip-button')).find(
-          (b) => /update progress/i.test(b.textContent) && !b.hasAttribute('disabled') && b.getAttribute('aria-disabled') !== 'true'
-        ) || null
-      );
+      return timTatCaNutUpdateProgress().find((b) => !nutBiKhoa(b)) || null;
     }
 
     function timHopThoaiHangLoat() {
@@ -2681,11 +2689,20 @@
 
     // Mo hop thoai "Complete N orders" cho cac don dang duoc tich: Update progress -> Complete order.
     async function moHopThoaiHangLoat() {
-      const nut = await waitFor(timNutUpdateProgressHangLoat, { timeout: 8000, desc: 'nut Update progress (thanh chon hang loat)' });
+      let nut;
+      try {
+        // Cho toi 15s: sau khi tich nhieu don, Etsy can thoi gian cap nhat thanh chon hang loat.
+        nut = await waitFor(timNutUpdateProgressHangLoat, { timeout: 15000, desc: 'nut Update progress (thanh chon hang loat)' });
+      } catch (e) {
+        if (laLoiDung(e)) throw e;
+        const ds = timTatCaNutUpdateProgress();
+        log(`  (Chẩn đoán: thấy ${ds.length} nút "Update progress", ${ds.filter(nutBiKhoa).length} nút bị khoá; đang tích ${document.querySelectorAll('.panel-body-row clg-checkbox[checked]').length} đơn.)`);
+        throw e;
+      }
       await nghiNgauNhien(300, 800);
       nut.click();
-      const menu = nut.closest('clg-menu');
-      const laMo = () => !!menu && menu.hasAttribute('open');
+      const menu = nut.closest('clg-menu') || (nut.getAttribute('aria-controls') ? document.getElementById(nut.getAttribute('aria-controls')) : null);
+      const laMo = () => (!!menu && menu.hasAttribute('open')) || nut.getAttribute('aria-expanded') === 'true';
       try {
         await waitFor(laMo, { timeout: 2500, interval: 100, desc: 'menu Update progress mo' });
       } catch (e) {
@@ -2694,7 +2711,10 @@
         await waitFor(laMo, { timeout: 3000, interval: 100, desc: 'menu Update progress mo' });
       }
       const muc = await waitFor(
-        () => Array.from(menu.querySelectorAll('clg-action-list-item')).find((i) => i.textContent.trim().toLowerCase() === 'complete order'),
+        () =>
+          Array.from((menu || document).querySelectorAll('clg-action-list-item')).find(
+            (i) => !i.closest('.panel-body-row') && i.textContent.trim().toLowerCase() === 'complete order'
+          ),
         { timeout: 4000, desc: 'muc Complete order trong menu' }
       );
       await nghiNgauNhien(300, 800);
@@ -2718,6 +2738,13 @@
     }
 
     // Dien + kiem tra + bam Complete orders cho 1 lo. lo = [{ orderId, tracking, carrier, tt }]
+    // Bo tich tat ca don dang chon, khong cho/khong kiem tra (dung khi dang loi/dung de khong de lai 27 don dang tich).
+    function boChonNhanh() {
+      document.querySelectorAll('.panel-body-row clg-checkbox').forEach((cb) => {
+        if (dangChonO(cb)) cb.click();
+      });
+    }
+
     async function xuLyLoHangLoat(lo) {
       await boChonTatCa();
       const daChon = [];
@@ -2880,7 +2907,10 @@
       } catch (e) {
         biDung = true;
         // Lech/khong khop: de NGUYEN hop thoai (chua bam gi) de nguoi dung xem va tu xu ly; cac loi khac thi dong hop thoai.
-        if (!laLoiHangLoat(e)) huyHopThoaiHangLoat();
+        if (!laLoiHangLoat(e)) {
+          huyHopThoaiHangLoat();
+          boChonNhanh();
+        }
         if (laLoiDung(e)) {
           log('Đã dừng.');
         } else if (laLoiGui(e)) {
