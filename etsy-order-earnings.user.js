@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.33
+// @version      3.34
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -508,6 +508,17 @@
   // Don co ghi chu (Buyer note cua khach / Private note cua minh): ghi chu duoc them vao o Personalization (xuong dong,
   // co nhan) va ma don duoc gom o day de bao sau khi xuat: [{ ma, loai: ['Private note', 'Buyer note'] }] (reset moi lan quet).
   let donCoGhiChu = [];
+
+  // Earnings BAT THUONG: don Etsy chi co gia tri 0-1000$ nhung khi co refund Etsy co the tra so AM hoac RAT LON (hang trieu $). Van dien so do vao file
+  // nhung gom ma don lai de bao cho nguoi dung kiem tra (reset moi lan lay Earnings).
+  const EARNINGS_TOI_DA = 1000;
+  let earningsBatThuong = []; // [{ ma, giaTri }]
+  function laEarningsBatThuong(giaTri) {
+    const n = Number(giaTri);
+    return String(giaTri).trim() !== '' && Number.isFinite(n) && (n < 0 || n > EARNINGS_TOI_DA);
+  }
+  // Ma don Etsy hop le chi gom chu so (vd 4273360170); ma co hau to chu cai (12345678901a) hay ky tu la thi khong lay duoc Earnings.
+  const laMaDonEtsyHopLe = (ma) => /^\d{8,}$/.test(String(ma).trim());
 
   // Nhieu don KHAC MA cung giao 1 dia chi giong het trong cung 1 lan xuat (thuong la khach dat tach don): [{ ma: [..], ten: [..], diaChi }]
   let donTrungDiaChi = [];
@@ -1342,6 +1353,7 @@
     // tranh doc nham gia tri Earnings cua don truoc con sot lai trong DOM (xem isVisible).
     let previousRaw = null;
     datLaiEarningsApi();
+    earningsBatThuong = [];
 
     for (let i = 0; i < uniqueOrderNumbers.length; i++) {
       if (cancelRequested) {
@@ -1357,6 +1369,7 @@
       try {
         const result = await layEarningsUuTienApi(orderId, previousRaw, getEarningsByClickingOrder);
         earningsByOrder.set(orderId, result.value);
+        if (laEarningsBatThuong(result.value)) earningsBatThuong.push({ ma: orderId, giaTri: result.value });
         previousRaw = result.raw;
       } catch (err) {
         console.error('[Etsy Scraper] Lỗi lấy Earnings cho đơn ' + orderId + ':', err);
@@ -1482,6 +1495,7 @@
     const dsPP = donPaymentProcessing.slice();
     const dsGhiChu = donCoGhiChu.slice();
     const dsTrung = donTrungDiaChi.slice();
+    let dsEarningsLa = [];
     if (newRows.length === 0 && dsPP.length) {
       hienThongBao(`⚠️ Không có đơn nào để xuất: cả ${dsPP.length} đơn trên trang đều đang Payment Processing.`, '#D97706');
       hienBangPaymentProcessing(dsPP);
@@ -1500,6 +1514,7 @@
       let stopped = false;
       if (withEarnings) {
         stopped = await fillEarningsForRowsByClick(newRows, (msg) => hienThongBao(msg, '#2563EB'));
+        dsEarningsLa = earningsBatThuong.slice();
       }
 
       // Xoa du lieu cu, chi giu lai du lieu vua quet duoc
@@ -1529,7 +1544,7 @@
       datNutDangChay(btnScanEarnings, false);
       datNutDangChay(btnScanOnly, false);
       setRunningState(false);
-      hienCacBangSauKhiQuet(dsPP, dsGhiChu, dsTrung);
+      hienCacBangSauKhiQuet(dsPP, dsGhiChu, dsTrung, dsEarningsLa);
     }
   }
 
@@ -1557,10 +1572,12 @@
     // TIEN cua ma don do; cac dong sau cung ma don de trong Earnings (khong tim kiem lai,
     // do ket qua se giong het lan dau).
     const daXuLyMaDon = new Set();
+    const dsSaiDinhDang = []; // ma don khong dung dinh dang Etsy -> dien 0, khong quet
     let stopped = false;
     // Gia tri "$xx.xx" tho da doc duoc o don TRUOC - xem ghi chu o fillEarningsForRowsByClick.
     let previousRaw = null;
     datLaiEarningsApi();
+    earningsBatThuong = [];
     try {
       for (let i = 0; i < ids.length; i++) {
         if (cancelRequested) {
@@ -1575,11 +1592,19 @@
         }
         daXuLyMaDon.add(id);
 
+        // Ma co hau to chu cai (vd 12345678901a) / khong dung dinh dang -> chac chan khong lay duoc: dien 0, khong quet.
+        if (!laMaDonEtsyHopLe(id)) {
+          results.push({ 'Mã đơn': id, Earnings: '0' });
+          dsSaiDinhDang.push(id);
+          continue;
+        }
+
         if (!earningsApiSanSang()) await choTabHienThi();
         hienThongBao(`⏳ (${i + 1}/${ids.length}) Đang lấy Earnings đơn #${id}${earningsApiSanSang() ? ' ⚡' : ''}...`, '#2563EB');
         try {
           const result = await layEarningsUuTienApi(id, previousRaw, getEarningsForOrderBySearch);
           results.push({ 'Mã đơn': id, Earnings: result.value });
+          if (laEarningsBatThuong(result.value)) earningsBatThuong.push({ ma: id, giaTri: result.value });
           previousRaw = result.raw;
         } catch (err) {
           console.error('[Etsy Scraper] Lỗi lấy Earnings cho đơn ' + id + ':', err);
@@ -1605,6 +1630,7 @@
       } else {
         hienThongBao(`✅ Đã lấy Earnings cho ${ids.length} mã đơn và tải file Excel! Đã copy vào clipboard, dán (Ctrl+V) thẳng vào sheet cũng được.`, '#16A34A');
       }
+      hienCacBangEarnings(earningsBatThuong.slice(), dsSaiDinhDang);
     } catch (err) {
       console.error('[Etsy Scraper] Lỗi khi lấy Earnings theo danh sách mã đơn:', err);
       hienThongBao('❌ Lỗi: ' + err.message, '#DC2626');
@@ -1747,11 +1773,39 @@
     });
   }
 
+  // Earnings am hoac > $1000 (thuong do refund): van dien vao file, bao de nguoi dung kiem tra.
+  function hienBangEarningsBatThuong(ds) {
+    return hienBangDong({
+      id: 'eos-earn-modal',
+      tieuDe: `${ds.length} đơn có Earnings bất thường`,
+      mauDau: 'linear-gradient(135deg,#F59E0B,#EF4444)',
+      goiY: `Earnings âm hoặc lớn hơn $${EARNINGS_TOI_DA} (đơn Etsy thường chỉ 0–${EARNINGS_TOI_DA}$) — hay gặp khi đơn có hoàn tiền (refund) làm Etsy tính sai. Số này VẪN được điền vào file, hãy kiểm tra lại các đơn dưới đây.`,
+      dong: ds.map((d) => `${d.ma} — ${d.giaTri}`),
+    });
+  }
+
+  // Ma don khong dung dinh dang Etsy (vd co hau to chu cai): khong quet duoc, da dien Earnings = 0.
+  function hienBangMaSaiDinhDang(ds) {
+    return hienBangDong({
+      id: 'eos-badid-modal',
+      tieuDe: `${ds.length} mã đơn không đúng định dạng`,
+      mauDau: 'linear-gradient(135deg,#6B7280,#4B5563)',
+      goiY: 'Mã đơn Etsy chỉ gồm chữ số. Các mã dưới đây (vd có hậu tố chữ cái) không lấy được Earnings nên đã điền 0.',
+      dong: ds,
+    });
+  }
+
+  async function hienCacBangEarnings(dsBatThuong, dsSaiDinhDang) {
+    if (dsBatThuong.length) await hienBangEarningsBatThuong(dsBatThuong);
+    if (dsSaiDinhDang.length) await hienBangMaSaiDinhDang(dsSaiDinhDang);
+  }
+
   // Hien lan luot cac bang sau khi xuat xong (cai nay dong roi moi hien cai kia).
-  async function hienCacBangSauKhiQuet(dsPP, dsGhiChu, dsTrung = []) {
+  async function hienCacBangSauKhiQuet(dsPP, dsGhiChu, dsTrung = [], dsEarningsLa = []) {
     if (dsPP.length) await hienBangPaymentProcessing(dsPP);
     if (dsGhiChu.length) await hienBangGhiChu(dsGhiChu);
     if (dsTrung.length) await hienBangTrungDiaChi(dsTrung);
+    if (dsEarningsLa.length) await hienBangEarningsBatThuong(dsEarningsLa);
   }
 
   function docTrangThaiPanel() {
