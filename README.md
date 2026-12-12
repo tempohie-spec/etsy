@@ -829,6 +829,12 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### Nhịp thao tác tự nhiên hơn + kiểm tra trang trước khi dán (v9.98)
+
+- Các nhịp nghỉ giữa 2 thao tác trên trang (dán tag, tạo Custom option, dán variations, kéo thumbnail...) giờ ngẫu nhiên quanh đúng mức cũ (±25%) thay vì cố định tới từng ms. Tổng thời gian không đổi.
+- API bị 429 (quá nhanh): thử lại tối đa 3 lần, nghỉ tăng dần khoảng 3s, 6s, 12s (trước: 1 lần 3s).
+- Alt+V: nếu không thấy cả ô Tiêu đề lẫn ô Tag thì dừng ngay, chưa dán gì, báo có thể Etsy đã đổi giao diện (kèm nhắc đổi Etsy sang English nếu đang để ngôn ngữ khác).
+
 ### 💲 Variations: điền giá / Copy không nhận ra tên option ở bảng giao diện mới (v9.97)
 
 **Tình huống:** sau v9.96 tạo được variation nhưng **không điền được giá**: thông báo *"Đã điền 0 giá… Không tìm thấy: Comfort Adult Tee S, …"*. Ở giao diện mới, ô `<th scope="row">` của mỗi dòng chỉ còn icon ảnh; **tên option nằm ở một `<td><span>` bên cạnh** nên script đọc ra tên rỗng, không khớp được dòng nào (nút Copy variations cũng đọc không ra option).
@@ -3688,6 +3694,15 @@ Lưu, mở lại giao diện và cho phép. Từ v2.0.1 menu tự báo hướng 
 Bấm nút "Tự fill link design (F, G)" (riêng, không chạy khi Kiểm tra/Gửi đơn): dòng nào thiếu link ở cột F hoặc G sẽ được script tự điền từ dòng gần nhất phía trên (cùng tab) có cột D (link mockup) giống hệt từng ký tự, cột H (title), cột I (color) và cột L giống nhau (H, I, L không phân biệt hoa thường). Chỉ điền ô đang trống, không ghi đè ô đã nhập. Ô tự điền được tô vàng nhạt để bạn kiểm tra lại.
 
 **v3.36 điền hàng loạt theo 3 pha**: trong hộp thoại "Complete N orders", script chọn hãng cho tất cả đơn, rồi điền tên hãng cho các đơn "Other", rồi điền tracking cho tất cả; mỗi pha chỉ chờ trang yên 1 lần ở cuối (trước đó chờ sau từng ô). Giữa các đơn trong cùng pha vẫn nghỉ ngắn để không treo tab. Thứ tự trong từng đơn không đổi, bước kiểm tra lại trước khi bấm Complete giữ nguyên. Đơn lẻ (cách cũ) không đổi. Chưa thử trên Etsy thật, chỉ kiểm tra cú pháp.
+
+**v3.37 bền hơn khi Etsy đổi giao diện + nhịp tự nhiên hơn (tốc độ như cũ)**:
+- Nhịp nghỉ ngẫu nhiên quanh đúng mức cũ: giữa các đơn khi lấy Earnings (trung bình 30ms qua API / 100ms khi bấm giao diện), giữa các ô khi điền tracking hàng loạt (trung bình 120ms), các chờ trong hộp thoại Complete order. Khi lấy Earnings qua API, cứ khoảng 40 đến 60 đơn nghỉ thêm khoảng 1 giây (cả lượt chậm hơn khoảng 5%).
+- Etsy báo 429 (gửi quá nhanh) khi lấy Earnings: nghỉ theo Etsy yêu cầu (hoặc 2s, 4s, 8s) rồi lấy lại đúng đơn đó, tối đa 3 lần, thay vì bỏ API và chuyển sang bấm giao diện cả lượt.
+- Kiểm tra giao diện trước khi chạy: Quét đơn dừng trước khi lấy Earnings/xuất file nếu thấy mã đơn mà không thấy khung đơn, hoặc không đọc được địa chỉ/sản phẩm của đơn nào. Auto Tracking kiểm tra khung đơn, ô tích, nút Update progress trước khi tải Sheet. Cả hai báo rõ nếu Etsy đang để ngôn ngữ khác tiếng Anh.
+- Khung đơn dự phòng: nếu cả trang không còn khối `.panel-body-row`, script tự tìm khối bao đúng 1 mã đơn và báo đang dùng cách dự phòng.
+- Bảng mới "đơn thiếu dữ liệu" sau khi quét: liệt kê đơn thiếu tên, địa chỉ, quốc gia, sản phẩm, số lượng, ảnh hoặc Earnings (trước đây để trống mà không báo).
+- Gom các chữ dùng để tìm nút (Complete order, Update progress, Other, Cancel, Close...) vào 1 bảng `CHU_GIAO_DIEN`; gộp hàm trùng `sleep`/`setNativeValue` của phần Tracking.
+- Đã thử trên trang giả lập (đọc đơn, khung dự phòng, kiểm tra giao diện, nhịp), chưa thử trên Etsy thật.
 
 ## Mất menu Dashboard khi project có script khác dùng `onOpen` (v2.1)
 
