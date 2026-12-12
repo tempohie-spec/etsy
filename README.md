@@ -3540,7 +3540,7 @@ Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
 | Base Cost (tiền fulfill) | Cột Y của các tab account |
 | Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
 
-- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v2.0.1) + [`etsy-money-dashboard-ui.html`](etsy-money-dashboard-ui.html) (giao diện)
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v2.1) + [`etsy-money-dashboard-ui.html`](etsy-money-dashboard-ui.html) (giao diện)
 - Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
   nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
 
@@ -3617,7 +3617,7 @@ Từ v1.4, khi không tìm thấy email nào, thông báo in ra câu tìm kiếm
 - Câu tìm kiếm mặc định đổi thành `subject:(funds "on the way")` (bỏ `from:support@etsy.com`) để lấy cả email chuyển tiếp
   `FW: Your funds of ...`. Email FW trùng khoản đã có (cùng account, tiền tệ, số tiền, cách nhau tối đa 3 ngày) tự bỏ qua.
 - Account lấy theo dòng `Your funds for your shop <Tên shop>`. Shop không có tab đơn thì Account là chính tên shop
-  (vd `YourNicknameshop`), không còn ghi `Chưa rõ`.
+  (vd `Shop C`), không còn ghi `Chưa rõ`.
 
 ## Chỉ thống kê đơn có đủ Earnings và Base Cost (v1.6)
 
@@ -3681,3 +3681,14 @@ Lưu, mở lại giao diện và cho phép. Từ v2.0.1 menu tự báo hướng 
 Bấm nút "Tự fill link design (F, G)" (riêng, không chạy khi Kiểm tra/Gửi đơn): dòng nào thiếu link ở cột F hoặc G sẽ được script tự điền từ dòng gần nhất phía trên (cùng tab) có cột D (link mockup) giống hệt từng ký tự, cột H (title), cột I (color) và cột L giống nhau (H, I, L không phân biệt hoa thường). Chỉ điền ô đang trống, không ghi đè ô đã nhập. Ô tự điền được tô vàng nhạt để bạn kiểm tra lại.
 
 **v3.36 điền hàng loạt theo 3 pha**: trong hộp thoại "Complete N orders", script chọn hãng cho tất cả đơn, rồi điền tên hãng cho các đơn "Other", rồi điền tracking cho tất cả; mỗi pha chỉ chờ trang yên 1 lần ở cuối (trước đó chờ sau từng ô). Giữa các đơn trong cùng pha vẫn nghỉ ngắn để không treo tab. Thứ tự trong từng đơn không đổi, bước kiểm tra lại trước khi bấm Complete giữ nguyên. Đơn lẻ (cách cũ) không đổi. Chưa thử trên Etsy thật, chỉ kiểm tra cú pháp.
+
+## Mất menu Dashboard khi project có script khác dùng `onOpen` (v2.1)
+
+Một project Apps Script chỉ có **1 hàm `onOpen`**. Script khác trong cùng project (vd công cụ link) cũng có `onOpen` thì
+2 bên đè nhau, một menu biến mất. Từ v2.1 file Dashboard **không còn `onOpen`**, menu chạy bằng trigger riêng:
+
+1. Dán đè code mới → Lưu.
+2. Chọn hàm `caiMenuDashboard` → **Chạy** (1 lần, cho phép nếu được hỏi). Tải lại Sheet là có cả 2 menu.
+
+Cách khác: thêm dòng `themMenuDashboard();` vào trong hàm `onOpen` sẵn có của script kia. Nếu đã dùng cách này thì không cần
+chạy `caiMenuDashboard` (chạy cả 2 sẽ hiện 2 menu Dashboard giống nhau).
