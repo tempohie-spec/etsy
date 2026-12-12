@@ -2897,6 +2897,13 @@ không phân biệt hoa/thường và khoảng trắng thừa; **không tính t�
   Áp dụng cho cả "Earnings theo mã đơn" lẫn "Quét đơn + Earnings". Đúng $1000.00 và 0 không bị coi là bất thường.
 - Thứ tự bảng khi quét đơn: Payment Processing → Ghi chú → Trùng địa chỉ → Earnings bất thường.
 
+## Tải Sheet bị "timeout": thử lại 3 lần, chờ lâu hơn (v3.37)
+
+Lỗi `✗ Tải lỗi: không tải được (timeout)` / `Không tải được Sheet nào` khi bấm Bắt đầu: Google trả file CSV của Sheet quá chậm (Sheet lớn, mạng/proxy chậm), trước đây chỉ chờ 15 giây và thử lại đúng 1 lần.
+Nay thử **tối đa 3 lần**, thời gian chờ tăng dần **30 → 45 → 60 giây**, xen kẽ **có / không gửi cookie Google** (cookie có thể làm Google chuyển hướng chậm khi trình duyệt đăng nhập nhiều tài khoản), giữa các lần log ghi
+`Tải chậm/lỗi (hết thời gian tải), thử lại lần 2/3...`. Vẫn lỗi cả 3 lần thì báo rõ "hết thời gian chờ Google sau 3 lần thử" kèm gợi ý. Lỗi 401/403 vẫn thử không cookie 1 lần; các lỗi 4xx khác (vd 404) không thử lại.
+Nếu vẫn thất bại: mở link xuất CSV của Sheet (`…/spreadsheets/d/<ID>/export?format=csv&gid=<gid>`) trong 1 tab trình duyệt xem mất bao lâu / có bị chặn (proxy, VPN, tường lửa) không.
+
 ## Đóng bảng "Order details" sau mỗi đơn
 
 Bảng "Order details" mà Etsy hiện ra khi bấm vào mã đơn là một **overlay nổi đè lên danh
