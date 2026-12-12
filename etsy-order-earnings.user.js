@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.36
+// @version      3.37
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -2276,13 +2276,13 @@
       return { sheetId: idMatch[1], gid: gidMatch ? gidMatch[1] : '0' };
     }
 
-    function gmFetchTextOnce(url, anonymous) {
+    function gmFetchTextOnce(url, anonymous, timeoutMs = 30000) {
       return new Promise((resolve, reject) => {
         GM_xmlhttpRequest({
           method: 'GET',
           url,
           anonymous: !!anonymous, // true = khong gui cookie Google (tranh 401 do dang nhap nhieu tai khoan)
-          timeout: 15000,
+          timeout: timeoutMs,
           onload: (res) => {
             if (res.status >= 200 && res.status < 300) resolve(res.responseText);
             else reject(new Error('HTTP ' + res.status));
@@ -2295,18 +2295,29 @@
 
     // One retry on a transient failure (network blip / timeout / 5xx); a 4xx
     // (e.g. 403/404) won't get better by retrying, so it fails immediately.
+    // Tai CSV cua Sheet: Sheet lon / mang cham / Google cham thi mot lan co the qua han ("timeout"), nen thu toi 3 lan, tang dan thoi gian cho
+    // (30s -> 45s -> 60s) va xen ke co / khong gui cookie Google (cookie lam Google chuyen huong cham khi dang nhap nhieu tai khoan).
+    // 401/403: thu ngay khong cookie 1 lan; cac loi 4xx khac (404...) khong thu lai vi khong khac di.
     async function gmFetchText(url) {
-      try {
-        return await gmFetchTextOnce(url, false);
-      } catch (e) {
-        // 401/403 thuong do cookie cua tai khoan Google dang dang nhap trong trinh duyet khong
-        // co quyen (dang nhap nhieu tai khoan) du Sheet da chia se "Anyone with the link" ->
-        // thu lai KHONG gui cookie (nac danh). Sheet han che thi van dung cookie o lan dau.
-        if (/^HTTP 40[13]/.test(e.message)) return gmFetchTextOnce(url, true);
-        if (/^HTTP 4/.test(e.message)) throw e;
-        await sleep(1500);
-        return gmFetchTextOnce(url, false);
+      const lan = [[false, 30000], [true, 45000], [false, 60000]];
+      let loiCuoi;
+      for (let i = 0; i < lan.length; i++) {
+        try {
+          return await gmFetchTextOnce(url, lan[i][0], lan[i][1]);
+        } catch (e) {
+          loiCuoi = e;
+          if (/^HTTP 40[13]/.test(e.message)) {
+            if (lan[i][0]) throw e; // da thu khong cookie roi van 401/403
+            return gmFetchTextOnce(url, true, 45000);
+          }
+          if (/^HTTP 4/.test(e.message)) throw e;
+          if (i < lan.length - 1) {
+            log(`  Tải chậm/lỗi (${dichLoi(e.message)}), thử lại lần ${i + 2}/${lan.length}...`);
+            await sleep(1500);
+          }
+        }
       }
+      throw loiCuoi;
     }
 
     // Minimal RFC4180-ish CSV parser: handles quoted fields with embedded
@@ -3131,7 +3142,8 @@
         text = await gmFetchText(exportUrl);
       } catch (e) {
         const loiQuyen = /^HTTP 40[13]/.test(e.message);
-        return { ok: false, error: loiQuyen ? `không có quyền đọc (${e.message}) — kiểm tra Sheet đã chia sẻ "Bất kỳ ai có đường liên kết" chưa, và phải là Google Sheets gốc (không phải file Excel .xlsx tải lên Drive)` : `không tải được (${e.message})` };
+        const hetGio = e.message === 'timeout';
+        return { ok: false, error: loiQuyen ? `không có quyền đọc (${e.message}) — kiểm tra Sheet đã chia sẻ "Bất kỳ ai có đường liên kết" chưa, và phải là Google Sheets gốc (không phải file Excel .xlsx tải lên Drive)` : hetGio ? 'hết thời gian chờ Google sau 3 lần thử (Sheet lớn hoặc mạng/proxy chậm) — thử lại sau ít phút, hoặc mở link xuất CSV của Sheet trong trình duyệt xem mất bao lâu' : `không tải được (${e.message})` };
       }
 
       if (/^\s*<(!DOCTYPE|html)/i.test(text)) {
