@@ -3695,7 +3695,7 @@ Bấm nút "Tự fill link design (F, G)" (riêng, không chạy khi Kiểm tra/
 
 **v3.36 điền hàng loạt theo 3 pha**: trong hộp thoại "Complete N orders", script chọn hãng cho tất cả đơn, rồi điền tên hãng cho các đơn "Other", rồi điền tracking cho tất cả; mỗi pha chỉ chờ trang yên 1 lần ở cuối (trước đó chờ sau từng ô). Giữa các đơn trong cùng pha vẫn nghỉ ngắn để không treo tab. Thứ tự trong từng đơn không đổi, bước kiểm tra lại trước khi bấm Complete giữ nguyên. Đơn lẻ (cách cũ) không đổi. Chưa thử trên Etsy thật, chỉ kiểm tra cú pháp.
 
-**v3.37 bền hơn khi Etsy đổi giao diện + nhịp tự nhiên hơn (tốc độ như cũ)**:
+**v3.38 bền hơn khi Etsy đổi giao diện + nhịp tự nhiên hơn (tốc độ như cũ)**:
 - Nhịp nghỉ ngẫu nhiên quanh đúng mức cũ: giữa các đơn khi lấy Earnings (trung bình 30ms qua API / 100ms khi bấm giao diện), giữa các ô khi điền tracking hàng loạt (trung bình 120ms), các chờ trong hộp thoại Complete order. Khi lấy Earnings qua API, cứ khoảng 40 đến 60 đơn nghỉ thêm khoảng 1 giây (cả lượt chậm hơn khoảng 5%).
 - Etsy báo 429 (gửi quá nhanh) khi lấy Earnings: nghỉ theo Etsy yêu cầu (hoặc 2s, 4s, 8s) rồi lấy lại đúng đơn đó, tối đa 3 lần, thay vì bỏ API và chuyển sang bấm giao diện cả lượt.
 - Kiểm tra giao diện trước khi chạy: Quét đơn dừng trước khi lấy Earnings/xuất file nếu thấy mã đơn mà không thấy khung đơn, hoặc không đọc được địa chỉ/sản phẩm của đơn nào. Auto Tracking kiểm tra khung đơn, ô tích, nút Update progress trước khi tải Sheet. Cả hai báo rõ nếu Etsy đang để ngôn ngữ khác tiếng Anh.
