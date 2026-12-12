@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.36
+// @version      3.37
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -272,6 +272,46 @@
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
+  // ====== NHIP NGAU NHIEN (v3.37) ======
+  // Nghi ngau nhien QUANH 1 muc trung binh (tbMs +- doLech): TONG thoi gian gan nhu y het nhip co dinh cu (toc do khong doi)
+  // nhung khoang cach giua cac thao tac/request khong con deu tung ms nhu may. doLech nho (0.2) cho cac cho nghi de trang
+  // "ve lai cho kip" (khong nen ngan hon nhieu), doLech 0.5 cho khoang nghi giua cac don.
+  function nhipNgauNhien(tbMs, doLech = 0.5) {
+    return Math.max(0, Math.round(tbMs * (1 - doLech + Math.random() * 2 * doLech)));
+  }
+  function sleepNhip(tbMs, doLech = 0.5) {
+    return sleep(nhipNgauNhien(tbMs, doLech));
+  }
+
+  // ====== TU KHOA GIAO DIEN ETSY (v3.37) ======
+  // Moi chu dung de tim nut/nhan tren giao dien Etsy gom vao 1 cho. Script doc giao dien TIENG ANH; neu Etsy doi chu (hoac
+  // shop de ngon ngu khac) thi chi can sua/them o day. Moi muc la danh sach chu (viet thuong) duoc chap nhan.
+  const CHU_GIAO_DIEN = {
+    completeOrder: ['complete order'],
+    updateProgress: ['update progress'],
+    other: ['other'],
+    cancel: ['cancel'],
+    close: ['close'],
+    paymentProcessing: ['payment processing'],
+    earnings: ['earnings'],
+    quantity: ['quantity'],
+  };
+  const chuGon = (v) => String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  // Chu cua phan tu khop CHINH XAC 1 trong cac chu cua khoa.
+  const khopChu = (chu, khoa) => CHU_GIAO_DIEN[khoa].includes(chuGon(chu));
+  // Chu cua phan tu CO CHUA 1 trong cac chu cua khoa.
+  const coChu = (chu, khoa) => CHU_GIAO_DIEN[khoa].some((c) => chuGon(chu).includes(c));
+
+  // Ngon ngu giao dien Etsy dang dung (thuoc tinh lang cua trang). Khac tieng Anh thi cac chu tren se khong khop.
+  function ngonNguEtsy() {
+    return String(document.documentElement.getAttribute('lang') || '').trim().toLowerCase();
+  }
+  function canhBaoNgonNgu() {
+    const ng = ngonNguEtsy();
+    if (!ng || ng.startsWith('en')) return '';
+    return `Etsy đang để ngôn ngữ "${ng}". Script đọc giao diện tiếng Anh: hãy đổi Etsy sang English (cuối trang Etsy > Language) để chạy đúng.`;
+  }
+
   // Khi nguoi dung chuyen sang tab khac, trinh duyet LAM CHAM timer (>=1s/lan, co khi dong bang
   // han) va ngung ve/animation cua trang. Neu van tinh thoi gian cho nhu binh thuong thi
   // waitFor se bao Timeout oan (hoac doc nham so tien dang dung hinh) - nen: (1) khi tab an
@@ -383,7 +423,34 @@
     // con sot lai trong DOM), khien du lieu cua nhieu don khac nhau bi gop chung vao 1 dong
     // va lap lai voi sai ma don. Neu khong tim thay ".panel-body-row" bao quanh link, BO QUA
     // link do luon (tra ve null) thay vi doan mo ho, de tranh gop nham du lieu.
-    return linkEl.closest('.panel-body-row');
+    const khung = linkEl.closest(SEL_KHUNG_DON);
+    if (khung) return khung;
+    // v3.37: chi khi CA TRANG khong con khoi ".panel-body-row" nao (Etsy doi giao dien) moi dung cach du phong ben duoi;
+    // con khoi do o noi khac tren trang thi link nay la link "mo coi" -> bo qua nhu truoc.
+    if (document.querySelector(SEL_KHUNG_DON)) return null;
+    return timKhungDonDuPhong(linkEl);
+  }
+
+  // Khoi bao 1 don hang (class Etsy dang dung). Doi o day neu Etsy doi ten class.
+  const SEL_KHUNG_DON = '.panel-body-row';
+
+  // Du phong khi trang khong con ".panel-body-row": leo len tu link ma don, lay khoi CAO NHAT van chi chua DUNG 1 ma don
+  // (dung lai ngay truoc khoi chua link cua don khac, nen khong bao gio gop 2 don) va co dia chi (span.name) hoac san pham
+  // (.flag). Moi lan dung cach nay deu duoc dem de bao "Etsy da doi giao dien" sau khi quet.
+  let soKhungDuPhong = 0;
+  function timKhungDonDuPhong(linkEl) {
+    const ma = getOrderNumber(linkEl);
+    if (!ma) return null;
+    let tot = null;
+    for (let el = linkEl.parentElement; el && el !== document.body; el = el.parentElement) {
+      const cacMa = new Set(
+        Array.from(el.querySelectorAll('a[href*="order_id="]')).map((a) => getOrderNumber(a)).filter(Boolean)
+      );
+      if (cacMa.size > 1 || (cacMa.size === 1 && !cacMa.has(ma))) break;
+      if (el.querySelector('span.name, .flag')) tot = el;
+    }
+    if (tot) soKhungDuPhong++;
+    return tot;
   }
 
   // ====== TU DONG CHUYEN CHU KHONG PHAI LATIN SANG LATIN (name/address1/address2/city/state) ======
@@ -548,7 +615,7 @@
   // Trang thai hien o nhan "Payment Processing" (span#payment-status-msg / nut popover cung ten) ngay trong khoi don.
   function dangPaymentProcessing(container) {
     return Array.from(container.querySelectorAll('[id="payment-status-msg"], span.strong, button.strong')).some(
-      (el) => el.textContent.trim().toLowerCase() === 'payment processing'
+      (el) => khopChu(el.textContent, 'paymentProcessing')
     );
   }
 
@@ -783,6 +850,8 @@
     danhSachCanKiemTraLatin = [];
     donPaymentProcessing = [];
     donCoGhiChu = [];
+    donThieuDuLieu = [];
+    soKhungDuPhong = 0;
     const dsDiaChiDon = []; // dia chi tung don (moi don 1 muc) de tim don trung dia chi
 
     const orderLinks = Array.from(
@@ -796,10 +865,13 @@
     const results = [];
     const today = getTodayDateStr();
 
+    thongKeQuet = { soLink: orderLinks.length, soDon: 0, soKhungDuPhong: 0, khongDiaChi: 0, khongSanPham: 0 };
+
     orderLinks.forEach((link) => {
       const container = findOrderContainer(link);
       if (!container || seenContainers.has(container)) return;
       seenContainers.add(container);
+      thongKeQuet.soDon++;
 
       const orderNumber = getOrderNumber(link);
       if (dangPaymentProcessing(container)) {
@@ -833,6 +905,7 @@
         diaChi: cacTruong.filter((v) => String(v || '').trim()).join(', '),
       });
       const items = extractLineItems(container);
+      ghiDonThieuDuLieu(orderNumber, addr, items);
 
       // Xac dinh phuong phap in TUNG san pham truoc, roi ep CA DON ve DTG neu co it nhat
       // 1 san pham la DTG (xem giai thich o ham apDungPhuongPhapInChungChoDon).
@@ -872,7 +945,54 @@
     });
 
     donTrungDiaChi = tinhDonTrungDiaChi(dsDiaChiDon);
+    thongKeQuet.soKhungDuPhong = soKhungDuPhong;
     return results;
+  }
+
+  // ====== KIEM TRA DU LIEU / GIAO DIEN SAU KHI QUET (v3.37) ======
+  // Moi don thieu truong quan trong duoc ghi lai de bao 1 bang rieng, thay vi im lang de trong o trong file Excel.
+  let donThieuDuLieu = []; // [{ ma, thieu: ['tên', ...] }]
+  let thongKeQuet = { soLink: 0, soDon: 0, soKhungDuPhong: 0, khongDiaChi: 0, khongSanPham: 0 };
+
+  function ghiDonThieuDuLieu(ma, addr, items) {
+    const thieu = [];
+    if (!addr.name) thieu.push('tên');
+    if (!addr.address1) thieu.push('địa chỉ');
+    if (!addr.country) thieu.push('quốc gia');
+    const coSanPham = items.some((it) => it.title || it.quantity);
+    if (!coSanPham) thieu.push('sản phẩm');
+    else {
+      if (items.some((it) => !it.quantity)) thieu.push('số lượng');
+      if (items.some((it) => !it.mockUpFront)) thieu.push('ảnh');
+    }
+    if (!addr.name && !addr.address1) thongKeQuet.khongDiaChi++;
+    if (!coSanPham) thongKeQuet.khongSanPham++;
+    if (thieu.length) donThieuDuLieu.push({ ma, thieu });
+  }
+
+  // Loi giao dien NANG (khong nen xuat file): tra ve chuoi mo ta, khong co thi ''. Chay ngay sau khi doc trang, TRUOC khi lay
+  // Earnings, de dung som thay vi mat ca luot roi moi thay file trong.
+  function loiGiaoDienSauQuet(tk) {
+    const ngonNgu = canhBaoNgonNgu();
+    if (tk.soLink > 0 && tk.soDon === 0) {
+      return `Etsy có thể đã đổi giao diện: thấy ${tk.soLink} mã đơn nhưng không thấy khung đơn hàng (${SEL_KHUNG_DON}).` + (ngonNgu ? ' ' + ngonNgu : '');
+    }
+    if (tk.soDon >= 2 && tk.khongDiaChi === tk.soDon) {
+      return `Etsy có thể đã đổi giao diện: không đọc được tên/địa chỉ của đơn nào (span.name, span.first-line).` + (ngonNgu ? ' ' + ngonNgu : '');
+    }
+    if (tk.soDon >= 2 && tk.khongSanPham === tk.soDon) {
+      return `Etsy có thể đã đổi giao diện: không đọc được sản phẩm của đơn nào (khối .flag / nhãn "Quantity").` + (ngonNgu ? ' ' + ngonNgu : '');
+    }
+    return '';
+  }
+
+  // Canh bao NHE (van xuat file): dang dung cach du phong / ngon ngu khac tieng Anh.
+  function canhBaoGiaoDienSauQuet(tk) {
+    const ds = [];
+    if (tk.soKhungDuPhong > 0) ds.push(`Không thấy khung đơn ${SEL_KHUNG_DON}, đã dùng cách dự phòng cho ${tk.soKhungDuPhong} đơn (Etsy có thể đã đổi giao diện, kiểm tra kỹ file).`);
+    const ngonNgu = canhBaoNgonNgu();
+    if (ngonNgu) ds.push(ngonNgu);
+    return ds;
   }
 
   // Thay dau "-" bang khoang trang trong title, vd "Comfort-Youth" -> "Comfort Youth"
@@ -984,10 +1104,13 @@
 
   // ====== TIEN ICH DUNG CHUNG CHO CA 2 CACH LAY EARNINGS ======
 
-  function setNativeValue(el, value) {
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-    setter.call(el, value);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+  // Dat gia tri cho input/select theo cach React nhan duoc (dung setter goc cua dung loai phan tu). v3.37: gop ban rieng cua
+  // phan Tracking vao day; phatInput = false thi khong ban su kien 'input' (phan Tracking tu ban 'change' cho o chon).
+  function setNativeValue(el, value, phatInput = true) {
+    const desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')
+      || Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+    desc.set.call(el, value);
+    if (phatInput) el.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   // Lay chuoi so tien "$xx.xx" va tra ve chi phan so (khong don vi tien te)
@@ -1105,7 +1228,7 @@
   function tatCaNutDong() {
     const out = [];
     document.querySelectorAll('span.screen-reader-only').forEach((span) => {
-      if (span.textContent.trim().toLowerCase() !== 'close') return;
+      if (!khopChu(span.textContent, 'close')) return;
       const btn = span.closest('button');
       if (btn && isVisible(btn)) out.push(btn);
     });
@@ -1215,6 +1338,22 @@
   // bi chan (429) / khong xac dinh duoc ma shop thi don do (hoac ca luot) quay lai cach bam giao dien.
   let earningsApi = { shopId: null, loi: 0, tat: false };
 
+  // Nhip giua cac don khi lay Earnings (v3.37): trung binh van 30ms (qua API) / 100ms (bam giao dien) nhu truoc nhung ngau
+  // nhien, va cu khoang 40-60 don qua API thi "tho" 1 nhip ngan (0,6-1,2s) de khong ban request lien mot mach suot ca luot.
+  // Tong thoi gian chi tang khoang 5% so voi truoc.
+  let demDonApiEarnings = 0;
+  let mocThoApiEarnings = 50;
+  async function nghiGiuaDonEarnings() {
+    if (!earningsApiSanSang()) return sleepNhip(100);
+    demDonApiEarnings++;
+    if (demDonApiEarnings >= mocThoApiEarnings) {
+      demDonApiEarnings = 0;
+      mocThoApiEarnings = 40 + Math.floor(Math.random() * 21);
+      return sleepNhip(900, 0.33);
+    }
+    return sleepNhip(30);
+  }
+
   function datLaiEarningsApi() {
     earningsApi = { shopId: null, loi: 0, tat: false };
   }
@@ -1272,8 +1411,22 @@
     };
     let res = await goi(null);
     if ((res.status === 401 || res.status === 403) && timCsrfEtsy()) res = await goi(timCsrfEtsy());
+    // v3.37: bi gioi han toc do (429) thi KHONG bo API ngay (truoc day ca luot chuyen sang bam giao dien - cham hon va
+    // con nhieu thao tac hon): nghi theo Retry-After cua Etsy (hoac 2s, 4s, 8s ngau nhien) roi goi lai CHINH don do,
+    // toi da 3 lan. Van 429 thi moi tat API cho ca luot.
+    for (let lan = 0; res.status === 429 && lan < 3; lan++) {
+      const retryAfter = Number(res.headers.get('Retry-After'));
+      const choMs = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(retryAfter * 1000, 30000)
+        : nhipNgauNhien(2000 * Math.pow(2, lan), 0.25);
+      console.warn(`[Etsy Scraper] Etsy bao gui qua nhanh (429), nghi ${Math.round(choMs / 1000)}s roi thu lai don ${orderId}`);
+      hienThongBao(`⏳ Etsy báo gửi quá nhanh, tạm nghỉ ${Math.round(choMs / 1000)} giây rồi lấy tiếp...`, '#F59E0B');
+      for (let t = 0; t < choMs && !cancelRequested; t += 250) await sleep(Math.min(250, choMs - t));
+      if (cancelRequested) break;
+      res = await goi(null);
+    }
     if (res.status === 429) {
-      earningsApi.tat = true; // bi gioi han toc do -> thoi dung API trong lan nay
+      earningsApi.tat = true; // van bi gioi han sau 3 lan nghi -> thoi dung API trong lan nay
       throw new Error('API Earnings bi gioi han toc do (429)');
     }
     if (!res.ok) throw new Error('API Earnings tra ve HTTP ' + res.status);
@@ -1377,7 +1530,7 @@
       }
       // Nghi ngan giua cac don, tranh gui request qua nhanh lien tuc, khong can lau nhu truoc
       // vi cac buoc trong getEarningsByClickingOrder da tu doi (waitFor) du roi.
-      await sleep(earningsApiSanSang() ? 30 : 100);
+      await nghiGiuaDonEarnings();
     }
 
     console.log('[Etsy Scraper] Bảng Earnings theo mã đơn:', Object.fromEntries(earningsByOrder));
@@ -1501,11 +1654,20 @@
       hienBangPaymentProcessing(dsPP);
       return;
     }
+    const loiGiaoDien = loiGiaoDienSauQuet(thongKeQuet);
+    if (loiGiaoDien) {
+      hienThongBao('⛔ ' + loiGiaoDien + ' Chưa xuất file. Báo lại để sửa script.', '#DC2626');
+      console.warn('[Etsy Scraper] Loi giao dien:', loiGiaoDien, thongKeQuet);
+      return;
+    }
     if (newRows.length === 0) {
-      hienThongBao('⚠️ Không tìm thấy đơn hàng nào trên trang hiện tại. Kiểm tra Console (F12) để xem log.', '#DC2626');
+      const ngonNgu = canhBaoNgonNgu();
+      hienThongBao('⚠️ Không tìm thấy đơn hàng nào trên trang hiện tại.' + (ngonNgu ? ' ' + ngonNgu : ' Nếu trang đang có đơn thì Etsy có thể đã đổi giao diện (không thấy link mã đơn).'), '#DC2626');
       console.log('[Etsy Scraper] Khong tim thay orderLinks. Kiem tra lai selector.');
       return;
     }
+    const dsCanhBaoGiaoDien = canhBaoGiaoDienSauQuet(thongKeQuet);
+    if (dsCanhBaoGiaoDien.length) console.warn('[Etsy Scraper] Canh bao giao dien:', dsCanhBaoGiaoDien);
 
     setRunningState(true);
     datNutDangChay(withEarnings ? btnScanEarnings : btnScanOnly, true);
@@ -1515,6 +1677,20 @@
       if (withEarnings) {
         stopped = await fillEarningsForRowsByClick(newRows, (msg) => hienThongBao(msg, '#2563EB'));
         dsEarningsLa = earningsBatThuong.slice();
+        // Don lay Earnings khong duoc (o Earnings trong) -> them vao bang "thieu du lieu".
+        if (!stopped) {
+          const daCo = new Set();
+          newRows.forEach((r) => {
+            const ma = chuanHoaMaDon(r.orderNumber);
+            if (daCo.has(ma)) return;
+            daCo.add(ma);
+            if (r.Earnings === '' || r.Earnings == null) {
+              const d = donThieuDuLieu.find((x) => x.ma === r.orderNumber);
+              if (d) d.thieu.push('Earnings');
+              else donThieuDuLieu.push({ ma: r.orderNumber, thieu: ['Earnings'] });
+            }
+          });
+        }
       }
 
       // Xoa du lieu cu, chi giu lai du lieu vua quet duoc
@@ -1544,7 +1720,7 @@
       datNutDangChay(btnScanEarnings, false);
       datNutDangChay(btnScanOnly, false);
       setRunningState(false);
-      hienCacBangSauKhiQuet(dsPP, dsGhiChu, dsTrung, dsEarningsLa);
+      hienCacBangSauKhiQuet(dsPP, dsGhiChu, dsTrung, dsEarningsLa, donThieuDuLieu.slice(), dsCanhBaoGiaoDien);
     }
   }
 
@@ -1611,7 +1787,7 @@
           results.push({ 'Mã đơn': id, Earnings: 'LỖI: ' + err.message });
         }
         // Xem ghi chu o fillEarningsForRowsByClick - cac buoc ben trong da tu doi du roi.
-        await sleep(earningsApiSanSang() ? 30 : 100);
+        await nghiGiuaDonEarnings();
       }
 
       if (results.length === 0) {
@@ -1801,7 +1977,20 @@
   }
 
   // Hien lan luot cac bang sau khi xuat xong (cai nay dong roi moi hien cai kia).
-  async function hienCacBangSauKhiQuet(dsPP, dsGhiChu, dsTrung = [], dsEarningsLa = []) {
+  // Don thieu du lieu (v3.37): "Ma don - thieu: ten, size..."; kem canh bao giao dien (neu co) o dau bang.
+  function hienBangThieuDuLieu(ds, canhBao = []) {
+    return hienBangDong({
+      id: 'eos-missing-modal',
+      tieuDe: ds.length ? `${ds.length} đơn thiếu dữ liệu` : 'Cảnh báo giao diện Etsy',
+      mauDau: 'linear-gradient(135deg,#B91C1C,#F97316)',
+      goiY: (canhBao.length ? canhBao.join(' ') + ' ' : '') +
+        (ds.length ? 'Các ô dưới đây đang để trống trong file Excel, hãy kiểm tra lại trên Etsy. Nếu rất nhiều đơn cùng thiếu 1 trường thì có thể Etsy đã đổi giao diện.' : ''),
+      dong: ds.map((d) => `${d.ma} - thiếu: ${d.thieu.join(', ')}`),
+    });
+  }
+
+  async function hienCacBangSauKhiQuet(dsPP, dsGhiChu, dsTrung = [], dsEarningsLa = [], dsThieu = [], dsCanhBao = []) {
+    if (dsThieu.length || dsCanhBao.length) await hienBangThieuDuLieu(dsThieu, dsCanhBao);
     if (dsPP.length) await hienBangPaymentProcessing(dsPP);
     if (dsGhiChu.length) await hienBangGhiChu(dsGhiChu);
     if (dsTrung.length) await hienBangTrungDiaChi(dsTrung);
@@ -1909,7 +2098,7 @@
       // 'dhl ecommerce': 'DHL',
     };
 
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    // (v3.37: dung chung sleep/sleepNhip o dau file, khong dinh nghia lai o day)
 
     // Used by the order-code-first / customer-name-fallback order matching.
     function normalizeName(s) {
@@ -1998,11 +2187,6 @@
       throw new Error('Timeout waiting for: ' + desc);
     }
 
-    function setNativeValue(el, value) {
-      const proto = Object.getPrototypeOf(el);
-      const desc = Object.getOwnPropertyDescriptor(proto, 'value');
-      desc.set.call(el, value);
-    }
 
 
     function getOrderIds() {
@@ -2067,7 +2251,7 @@
       const groups = row.querySelectorAll('[data-dropdown-container="true"]');
       for (const g of groups) {
         const tip = g.querySelector('clg-tooltip');
-        if (tip && tip.textContent.includes('Update progress')) {
+        if (tip && coChu(tip.textContent, 'updateProgress')) {
           return g.querySelector('[data-dropdown-button="true"]');
         }
       }
@@ -2081,7 +2265,7 @@
       // Scroll the row into view first — some pages skip/deprioritise click
       // handling on elements sitting outside the viewport.
       row.scrollIntoView({ block: 'center' });
-      await sleep(150);
+      await sleepNhip(150, 0.3);
 
       const container = trigger.closest('[data-dropdown-container="true"]');
       const menu = container.querySelector('[data-dropdown-target="true"]');
@@ -2093,7 +2277,7 @@
         !menu.classList.contains('is-closed');
 
       trigger.click();
-      await sleep(250);
+      await sleepNhip(250, 0.3);
 
       try {
         await waitFor(isOpen, { timeout: 8000, desc: 'dropdown open for order ' + orderId });
@@ -2104,9 +2288,7 @@
         throw e;
       }
 
-      const completeBtn = Array.from(menu.querySelectorAll('button')).find((b) =>
-        b.textContent.trim().includes('Complete order')
-      );
+      const completeBtn = Array.from(menu.querySelectorAll('button')).find((b) => coChu(b.textContent, 'completeOrder'));
       if (!completeBtn) {
         // No "Complete order" action (already shipped / cancelled / etc.) -> skip
         trigger.click(); // close the dropdown again
@@ -2136,7 +2318,7 @@
 
       const options = Array.from(select.querySelectorAll('option')).filter((o) => {
         const t = o.textContent.trim().toLowerCase();
-        return t && t !== 'other' && t !== 'select shipping carrier';
+        return t && !khopChu(t, 'other') && t !== 'select shipping carrier';
       });
 
       // Exact match wins; otherwise a substring match only counts when the
@@ -2181,30 +2363,28 @@
       await lich.choDen(lich.t1); // thao tac 1: chon DVVC
       if (matched) {
         log(`  DVVC: ${matched.textContent.trim()}`);
-        setNativeValue(select, matched.value);
+        setNativeValue(select, matched.value, false);
         select.dispatchEvent(new Event('change', { bubbles: true }));
         // Let Etsy's own React tree finish re-rendering around the select
         // before we touch anything else in the modal.
-        await sleep(500);
+        await sleepNhip(500, 0.2);
       } else {
-        const other = Array.from(select.querySelectorAll('option')).find(
-          (o) => o.textContent.trim().toLowerCase() === 'other'
-        );
+        const other = Array.from(select.querySelectorAll('option')).find((o) => khopChu(o.textContent, 'other'));
         if (!other) throw new Error('No "Other" option found in carrier select');
         log(`  DVVC: Other (${carrierRaw})`);
-        setNativeValue(select, other.value);
+        setNativeValue(select, other.value, false);
         select.dispatchEvent(new Event('change', { bubbles: true }));
         // Selecting "Other" makes the custom carrier-name field appear/enable;
         // give the app a moment to settle before we grab and fill it — doing
         // this too fast back-to-back is what tends to freeze the tab.
-        await sleep(500);
+        await sleepNhip(500, 0.2);
 
         const carrierInput = await waitFor(
           () => document.querySelector(`clg-text-input[name="carrierName-${orderId}"]`),
           { timeout: 3000, desc: 'custom carrier text input' }
         );
         await setClgTextInputValue(carrierInput, carrierRaw);
-        await sleep(300);
+        await sleepNhip(300, 0.3);
       }
 
       await lich.choDen(lich.t2); // thao tac 2: dien tracking
@@ -2214,13 +2394,13 @@
       );
       await setClgTextInputValue(trackingInput, tracking);
 
-      await sleep(500);
+      await sleepNhip(500, 0.2);
 
       // The modal's own footer button, not the dropdown menu item -> exclude
       // anything still living inside a dropdown container.
       const submitBtn = Array.from(document.querySelectorAll('button')).find(
         (b) =>
-          b.textContent.trim() === 'Complete order' &&
+          khopChu(b.textContent, 'completeOrder') &&
           !b.closest('[data-dropdown-target="true"]')
       );
       if (!submitBtn) throw new Error('Modal submit button not found');
@@ -2248,9 +2428,7 @@
     function closeModalIfOpen(orderId) {
       const select = document.querySelector(`select[name="carrierNameSelect-${orderId}"]`);
       if (!select) return;
-      const cancelBtn = Array.from(document.querySelectorAll('button')).find(
-        (b) => b.textContent.trim() === 'Cancel'
-      );
+      const cancelBtn = Array.from(document.querySelectorAll('button')).find((b) => khopChu(b.textContent, 'cancel'));
       if (cancelBtn) cancelBtn.click();
     }
 
@@ -2686,6 +2864,25 @@
       return !!document.querySelector('.panel-body-row clg-checkbox');
     }
 
+    // v3.37: kiem tra giao dien TRUOC khi tai Sheet / dien tracking. Tra ve mo ta loi (dung han), khong loi thi ''.
+    // Trang khong co don nao thi khong coi la loi (vong chay tu bao "Trang nay co 0 don").
+    function loiGiaoDienTracking() {
+      const ids = getOrderIds();
+      if (!ids.length) return '';
+      const ngonNgu = canhBaoNgonNgu();
+      const them = ngonNgu ? ' ' + ngonNgu : '';
+      const rows = ids.map(findRowByOrderId).filter(Boolean);
+      if (!rows.length) {
+        return `Etsy có thể đã đổi giao diện: thấy ${ids.length} mã đơn nhưng không thấy khung đơn hàng (.panel-body-row). Chưa điền gì.${them}`;
+      }
+      const coOTich = rows.some((r) => r.querySelector('clg-checkbox'));
+      const coNutUpdate = rows.some((r) => !!findUpdateProgressTrigger(r));
+      if (!coOTich && !coNutUpdate) {
+        return `Không thấy ô tích chọn đơn (clg-checkbox) lẫn nút "Update progress" ở đơn nào. Nếu đang ở tab đơn đã hoàn tất thì không có gì để điền; nếu không, Etsy có thể đã đổi giao diện. Chưa điền gì.${them}`;
+      }
+      return '';
+    }
+
     // Nghi ngau nhien min..max ms (giong nguoi that); bam Dung thi thoat ngay.
     async function nghiNgauNhien(min, max) {
       const tong = min + Math.floor(Math.random() * (max - min + 1));
@@ -2709,9 +2906,7 @@
     // QUAN TRONG: trong 1 dong co NHIEU menu tha xuong (menu ten nguoi mua "View user profile..." nam TRUOC menu Update progress),
     // nen phai tim nut "Complete order" trong TAT CA menu cua dong, khong chi menu dau tien.
     function hoanTatDuocTrenDong(row) {
-      const btn = Array.from(row.querySelectorAll('[data-dropdown-target="true"] button')).find((b) =>
-        b.textContent.trim().includes('Complete order')
-      );
+      const btn = Array.from(row.querySelectorAll('[data-dropdown-target="true"] button')).find((b) => coChu(b.textContent, 'completeOrder'));
       return !!btn && !btn.disabled && !btn.classList.contains('is-disabled');
     }
 
@@ -2771,7 +2966,7 @@
       return Array.from(document.querySelectorAll('clg-chip-button, clg-button, button, [role="button"]')).filter((b) => {
         if (b.closest('.panel-body-row')) return false;
         const chu = chuanHoaChu(b.textContent);
-        return chu.startsWith('update progress') && chu.length < 40;
+        return CHU_GIAO_DIEN.updateProgress.some((c) => chu.startsWith(c)) && chu.length < 40;
       });
     }
 
@@ -2790,7 +2985,7 @@
     function huyHopThoaiHangLoat() {
       const m = timHopThoaiHangLoat() || document.querySelector('.wt-overlay__modal');
       if (!m) return;
-      const huy = Array.from(m.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Cancel');
+      const huy = Array.from(m.querySelectorAll('button')).find((b) => khopChu(b.textContent, 'cancel'));
       if (huy) huy.click();
     }
 
@@ -2825,7 +3020,7 @@
       const muc = await waitFor(
         () =>
           Array.from((menu || document).querySelectorAll('clg-action-list-item')).find(
-            (i) => !i.closest('.panel-body-row') && i.textContent.trim().toLowerCase() === 'complete order'
+            (i) => !i.closest('.panel-body-row') && khopChu(i.textContent, 'completeOrder')
           ),
         { timeout: 4000, desc: 'muc Complete order trong menu' }
       );
@@ -2838,7 +3033,7 @@
     // Hop thoai cang nhieu don thi moi lan doi 1 o Etsy ve lai cang lau -> tu cho lau hon, khong de cac lenh don lai lam treo tab.
     // Toi da 4s moi lan; tab an (khong co khung hinh) thi chi nghi toi thieu.
     async function choTrangYen() {
-      await sleep(DO_TRE_NHAP_O_MS);
+      await sleepNhip(DO_TRE_NHAP_O_MS, 0.2);
       const batDau = Date.now();
       let yen = 0;
       while (yen < 2 && Date.now() - batDau < 4000 && !document.hidden) {
@@ -2898,21 +3093,21 @@
       // 1 LAN o cuoi (thay vi cho sau tung o nhu v3.35); giua cac don trong cung pha van nghi ngan de khong treo tab.
       const batDauDien = Date.now();
       const ketQuaDien = [];
-      const NGHI_GIUA_DON_MS = 120;
+      const NGHI_GIUA_DON_MS = 120; // trung binh; v3.37 nghi ngau nhien 60-180ms (sleepNhip) thay vi deu 120ms
       for (const d of daChon) {
         const sel = modal.querySelector(`select[name="carrierNameSelect-${d.orderId}"]`);
         const matched = matchCarrierOption(sel, d.carrier);
         let tenHangMong = '';
         let target = matched;
         if (!matched) {
-          target = Array.from(sel.querySelectorAll('option')).find((o) => o.textContent.trim().toLowerCase() === 'other');
+          target = Array.from(sel.querySelectorAll('option')).find((o) => khopChu(o.textContent, 'other'));
           if (!target) throw new Error(`${LOI_HANG_LOAT}: đơn ${d.orderId} — danh sách hãng không có mục Other.`);
         }
-        setNativeValue(sel, target.value);
+        setNativeValue(sel, target.value, false);
         sel.dispatchEvent(new Event('change', { bubbles: true }));
         tenHangMong = matched ? matched.textContent.trim() : 'other';
         ketQuaDien.push({ d, sel, tenHangMong });
-        await sleep(NGHI_GIUA_DON_MS);
+        await sleepNhip(NGHI_GIUA_DON_MS);
       }
       await choTrangYen(); // het pha 1
       for (const { d, tenHangMong } of ketQuaDien) {
@@ -2921,7 +3116,7 @@
           timeout: 4000, desc: 'o nhap ten hang (Other) don ' + d.orderId,
         });
         await setClgTextInputValue(oHang, d.carrier, SU_KIEN_NHAP_O_HANG_LOAT);
-        await sleep(NGHI_GIUA_DON_MS);
+        await sleepNhip(NGHI_GIUA_DON_MS);
       }
       await choTrangYen(); // het pha 2
       for (const { d } of ketQuaDien) {
@@ -2929,7 +3124,7 @@
           timeout: 4000, desc: 'o nhap tracking don ' + d.orderId,
         });
         await setClgTextInputValue(oTracking, d.tracking, SU_KIEN_NHAP_O_HANG_LOAT);
-        await sleep(NGHI_GIUA_DON_MS);
+        await sleepNhip(NGHI_GIUA_DON_MS);
       }
       await choTrangYen(); // het pha 3
       for (const { d } of ketQuaDien) log(`  Đã điền đơn ${d.orderId}.`);
@@ -3105,7 +3300,7 @@
         }
         // Only pay the full "let the page settle" pause after a real
         // open-modal/fill/submit attempt; a quick non-match skip doesn't need it.
-        await sleep(attempted ? 2000 : 150);
+        await sleepNhip(attempted ? 2000 : 150, 0.3);
       }
 
       GM_setValue(RUN_KEY, false);
@@ -3375,6 +3570,14 @@
           log('Chưa có link Sheet — dán link vào ô trên.');
           return;
         }
+        const loiGd = loiGiaoDienTracking();
+        if (loiGd) {
+          log('⛔ ' + loiGd);
+          hienThongBao('⛔ ' + loiGd, '#DC2626');
+          return;
+        }
+        const ngonNguGd = canhBaoNgonNgu();
+        if (ngonNguGd) log('⚠️ ' + ngonNguGd);
         dangKhoiDong = true;
         capNhatTrangThaiNut();
         try {
