@@ -15,3 +15,8 @@
 - Quy trình merge (người dùng đã cho phép lâu dài): sau mỗi thay đổi, commit + push lên nhánh phiên
   rồi TẠO PR và squash-merge vào `main` luôn, không cần hỏi "có merge không". Sau đó báo link file
   trên `main` và nhắc bấm "⟳ Cập nhật" ở từng shop. Panel hiển thị đầy đủ `@version` (vd `v3.9.1`).
+
+- Repo này là PUBLIC: KHÔNG ghi tên shop/account Etsy thật vào code, comment, README, commit message hay mô tả PR
+  (kể cả làm ví dụ hay placeholder). Dùng tên chung như `Shop A`, `Shop B`. Cũng không ghi token, API key, ID Google
+  Sheet/Apps Script hay email cá nhân. Tên shop thật chỉ nhập qua giao diện script (lưu trong kho riêng của
+  Violentmonkey), không viết vào file.

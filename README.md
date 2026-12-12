@@ -11,6 +11,7 @@ Userscript (Violentmonkey / Tampermonkey) cho trang Etsy.
 |---|---|
 | `Alt + G` | Lấy tiêu đề + tag + ô cá nhân hoá vào Clipboard **và** tải toàn bộ ảnh full size của listing |
 | `Alt + C` | Chỉ lấy tiêu đề + tag + ô cá nhân hoá (không tải ảnh) |
+| `Alt + X` | 🤖 **Claude Desktop viết lại tiêu đề** (trang listing nguồn): mở app Claude Desktop kèm ảnh + tiêu đề gốc; `Alt + Shift + X` = *Dùng tiêu đề đã copy* (xem mục v9.76–v9.79) |
 | `Alt + V` | Dán tiêu đề + tag, tạo ô cá nhân hoá, bấm tab **Photo & Video**, rồi **tự upload luôn ảnh** của listing nguồn (xem mục dưới) — không còn nút/phím tắt upload riêng |
 | 🎨 Copy / Dán variations, 💲 Chỉ điền giá | Chép khối Variations (tên, option, giá, Visible) sang listing mới (xem mục Variations bên dưới) |
 | 📐 Ảnh bảng size | Quản lý danh sách ảnh bảng size của riêng bạn, tự thêm vào **sau cùng** mỗi lần upload (xem mục dưới) |
@@ -21,7 +22,7 @@ qua `localStorage`. Số phiên bản hiện ngay trên card, kể cả khi thu 
 **Chỉ hiện trên 3 dạng trang** (trang khác trên etsy.com — trang chủ, giỏ hàng, tin nhắn... — script
 không làm gì cả):
 - `www.etsy.com/search` — trang tìm kiếm/lưới sản phẩm
-- `www.etsy.com/listing/...` — trang chi tiết 1 listing (nguồn cho `Alt+G`/`Alt+C`)
+- `www.etsy.com/listing/...` — trang chi tiết 1 listing (nguồn cho `Alt+G`/`Alt+X`; `Alt+C` = 💻 Claude Code)
 - `www.etsy.com/your/shops/me/listing-editor` — trang tạo/sửa listing (đích cho `Alt+V`)
 
 ## Lấy tag qua Etsy Open API (v6.1)
@@ -315,7 +316,7 @@ không đụng tới hạn mức 5 QPS / 5.000 request mỗi ngày. Chỉ tốn 
 
 ### Luồng chạy
 
-1. **Trang nguồn** — `Alt+G` *hoặc* `Alt+C` đều đóng danh sách ảnh vào **gói Clipboard**, cùng chỗ với
+1. **Trang nguồn** — `Alt+G` *hoặc* `Alt+X` (trước v9.89 là `Alt+C`) đều đóng danh sách ảnh vào **gói Clipboard**, cùng chỗ với
    tiêu đề và tag (xem mục dưới). Không cần lưu file xuống đĩa.
 2. **Trang chỉnh sửa** — `Alt+V` dán tiêu đề/tag/cá nhân hoá, bấm tab *Photos & video*, rồi
    (nếu gói Clipboard có ảnh) **tự mở luôn** bảng chọn ảnh có thumbnail (dùng `il_180x135` cho nhẹ,
@@ -828,13 +829,231 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
-### ✨ Claude API chỉ trả 1 tiêu đề + so sánh với bản gốc; sửa lỗi "xung đột" khi lưu quy tắc (v9.83)
+### 💲 Variations: điền giá / Copy không nhận ra tên option ở bảng giao diện mới (v9.97)
+
+**Tình huống:** sau v9.96 tạo được variation nhưng **không điền được giá**: thông báo *"Đã điền 0 giá… Không tìm thấy: Comfort Adult Tee S, …"*. Ở giao diện mới, ô `<th scope="row">` của mỗi dòng chỉ còn icon ảnh; **tên option nằm ở một `<td><span>` bên cạnh** nên script đọc ra tên rỗng, không khớp được dòng nào (nút Copy variations cũng đọc không ra option).
+
+**Đã sửa:** nếu `<th scope="row">` không có chữ thì lấy tên ở ô đầu tiên có chữ trong dòng (bỏ qua ô checkbox, ô giá, switch). Bảng kiểu cũ vẫn đọc như trước. Test dựng theo đúng HTML hàng bảng người dùng gửi: điền đúng giá + Visible, Copy đọc đúng tên (bản v9.96 thất bại cả ba).
+
+**Giới hạn:** thử trên trang giả lập, chưa thử Etsy thật. Etsy có thể còn đổi chỗ khác (vd ô báo lỗi giá, switch Visible); nếu vẫn thiếu thì gửi lại thông báo đỏ.
+
+### 🎨 Dán variations: nút "Add variation" mới của Etsy (menu "Create new") (v9.96)
+
+**Tình huống:** một số shop Etsy vừa đổi giao diện. Bấm **🎨 Dán** báo *"Không thấy nút 'Add variation'"*. Hai thay đổi của Etsy: (1) nút "Add variation" giờ là web component `<clg-button>` — nút thật nằm trong shadow DOM nên script không tìm/bấm được; (2) bấm vào nút không còn hiện hộp "Create your own" mà mở **menu "Recently used"** kèm mục **"Create new"** (`data-testid="create-new-variation"`).
+
+**Đã sửa:** script nhận `clg-button` và bấm vào nút thật bên trong shadow DOM; sau khi bấm "Add variation" thì chọn **"Create new"** trong menu. Nếu sau "Create new" Etsy còn hiện thêm hộp có nút "Create your own" thì bấm thêm đúng một lần. Giao diện cũ (nút "Add variation" thường + "Create your own") vẫn chạy như trước.
+
+**Giới hạn:** đã thử trên trang giả lập dựng theo HTML bạn gửi (cả giao diện mới lẫn cũ), chưa thử trên Etsy thật. Nếu shadow DOM của Etsy ở chế độ đóng (closed) thì script không chạm được nút bên trong — khi đó hãy báo lại.
+
+### 📦 Upload ảnh theo lô nhỏ, số ảnh mỗi lô tự chỉnh được (mặc định 3) (v9.95)
+
+**Tình huống (Console sau bản v9.94):** 7 ảnh nhồi một lần, cả 7 thẻ cùng quay spinner tới ~70s rồi mới xong (80.6s). Người dùng nhận xét: *tự upload tay thì nhanh hơn, nhất là khi chia lô nhỏ*. Đường UPLOAD của máy ảo/proxy chậm nên mọi ảnh trong một lô chia chung băng thông — không ảnh nào xong sớm.
+
+**Đã sửa:** script giờ đẩy ảnh **theo từng lô nhỏ, tuần tự** (đẩy lô → đợi Etsy xử lý xong → mới đẩy lô kế tiếp). Số ảnh mỗi lô **mặc định 3** và chỉnh được ở ô **"Ảnh/lô"** ngay chân hộp thoại chọn ảnh (số nguyên 1–20; nhập sai thì báo lỗi và không chạy). Giá trị được nhớ cho các lần sau. Đặt **20** để quay lại kiểu đẩy hết một lần như trước.
+
+**Giới hạn:** chưa đo thực tế trên máy ảo/proxy — lô nhỏ có nhanh hơn không còn tuỳ mạng; nếu thấy chậm hơn thì tăng/giảm ô "Ảnh/lô" để thử. Lô lỗi vẫn dừng, không tự thử lại (tránh trùng ảnh).
+
+### ⏱️ Upload ảnh chậm ở máy ảo: chờ Etsy theo tiến triển, không cắt cứng ở 90s; thông báo không còn nói "không phải do mạng" (v9.94)
+
+**Tình huống (Console sau bản v9.93):** tải ảnh về đã ổn (mở thẳng một link ảnh ở tab thường chỉ ~5s), nhưng sau `Lô 1: đã nhồi 6 ảnh` Etsy xử lý rất chậm: 6 thẻ cùng quay spinner tới giây 45, rồi spinner giảm dần 6 → 5 (giây 50) → 4 (giây 55) và đứng ở 4; tới giây 90 script báo *"Dừng ở lô 1: quá 90s Etsy chưa xử lý xong… Đã upload xong 0/6 ảnh"* và dòng *"Mạng tới Etsy ổn… không phải do mạng"*. Ảnh trong lưới sau đó vẫn lên đủ — tức script **bỏ cuộc quá sớm**, không phải ảnh hỏng.
+
+**Vì sao 90s không đủ:** 6 ảnh sau khi nén ~0,9MB/ảnh (~5,5MB). Với đường **upload** của máy ảo/proxy chậm (khác với tốc độ tải xuống), cả lô có thể mất hơn 1,5 phút. Lịch sử cũ ghi lô bình thường chỉ vài giây đến ~89s; máy ảo hiện tại nằm ngoài khoảng đó.
+
+**Sửa:**
+- **90s chỉ còn là mốc cơ bản, không phải hạn cứng.** Quá mốc này script **vẫn chờ tiếp chừng nào còn thấy tiến triển**: thêm thẻ trên lưới, thêm ảnh xem trước, số ảnh xong tăng, **spinner giảm**, hoặc số ảnh Etsy tự đếm tăng — mỗi lần như vậy được chờ thêm **75 giây** nữa. Chỉ dừng khi **không có tiến triển nào trong 75s** (và đã qua mốc cơ bản), hoặc chạm trần tổng **8 phút**. Trong tình huống trên, mỗi lần spinner giảm kéo dài thời gian chờ, nên các ảnh còn lại có thể kịp xong thay vì bị bỏ.
+- Thông báo tiến độ ghi *"(đang chờ thêm vì Etsy vẫn đang xử lý)"* khi vượt mốc; Console ghi *"Quá 90s nhưng Etsy vẫn đang xử lý thêm ảnh — tiếp tục chờ"*.
+- **Thông báo dừng chính xác hơn:** ghi số giây thực tế đã chờ và *"không thấy tiến triển thêm trong Ns"*; thay câu *"Mạng tới Etsy ổn… không phải do mạng"* bằng: *"Ping nhỏ tới Etsy ổn… nhưng ping KHÔNG đo được tốc độ upload (lô này ~5,5 MB): nếu đường lên của máy ảo/proxy chậm thì ảnh vẫn lên lâu dù ping ổn."* (ping chỉ đo độ trễ của request nhỏ nên không phát hiện được đường lên chậm).
+- Cách script vẫn **không nhồi lại / không tải bù** khi dừng giữa chừng (tránh trùng ảnh) — giữ nguyên.
+
+**Nếu vẫn chậm sau bản này:** kiểm tra **tốc độ upload** của máy ảo/proxy (speedtest trên máy ảo, hoặc tự kéo 1 ảnh ~1MB vào ô upload của Etsy và bấm giờ). Ở tab *Network* của DevTools, lúc upload hãy xem các request tới `etsy.com/api/…/images` (đang *pending* lâu, hay đỏ/failed như `ERR_TUNNEL_CONNECTION_FAILED`?) — nếu proxy làm đứt kết nối thì Etsy tự thử lại và lô chậm hơn nhiều.
+
+**Đã kiểm tra** (DOM giả lập lưới ảnh Etsy, ngưỡng rút ngắn 3s/2,5s/9s): xong trước mốc thì như cũ; quá mốc nhưng spinner vẫn giảm → chờ tiếp và xong; có tiến triển rồi đứng yên → bỏ sau đúng khoảng không tiến triển, không chờ tới trần; không có gì xảy ra → bỏ ở mốc cơ bản; thẻ xuất hiện dần; không tiến triển thật thì không bị kéo dài vô hạn; nội dung thông báo kết luận mạng; 11 kiểm tra mới + các kiểm tra cũ (tải ảnh, Claude Desktop, làm sạch tiêu đề, chọn ảnh, panel) vẫn pass. **Chưa kiểm tra** trên Etsy/proxy thật.
+
+### 🐌 Tải ảnh ở máy ảo bị "treo 12s" liên tục: đổi sang chờ theo dữ liệu, huỷ request cũ, tự giảm số ảnh tải cùng lúc (v9.93)
+
+**Triệu chứng (Console máy ảo):** hàng loạt dòng `[Etsy Auto] Lỗi/treo khi tải ảnh, thử lại lần 1/2 … GM_xmlhttpRequest không phản hồi sau 12s` cho các ảnh `il_fullxfull…` (có dòng `ERR_TUNNEL_CONNECTION_FAILED` của quảng cáo cùng lúc), upload ảnh rất chậm hoặc thiếu ảnh.
+
+**Nguyên nhân tìm thấy trong code (3 điểm):**
+1. Mỗi lần tải bị **cắt cứng sau đúng 12 giây tổng**, dù ảnh vẫn đang về đều. Ảnh full size vài MB qua mạng chậm / proxy, lại **4 ảnh tải cùng lúc chia nhau băng thông**, nên ảnh nào cũng "chưa xong sau 12s" rồi bị tải lại **từ đầu** — không bao giờ xong.
+2. Khi hết giờ, script chỉ **bỏ qua** request (request vẫn chạy ngầm tối đa 30s) rồi mở request thứ hai cho cùng ảnh → các request "ma" tiếp tục chiếm băng thông, **càng thử lại càng chậm**.
+3. Vẫn giữ 4 luồng song song dù mạng đang rõ ràng chậm.
+
+**Sửa:**
+- **Chờ theo dữ liệu, không theo tổng thời gian:** script theo dõi tiến độ tải (`onprogress`). Chỉ khi **20 giây không nhận thêm byte nào** (tính cả lúc chờ byte đầu tiên) mới coi là treo; ảnh đang về chậm nhưng đều thì **được chờ tiếp**. Có trần tổng **120 giây** để không bao giờ chờ vô hạn.
+- **Huỷ hẳn request khi hết giờ** (`abort()`) trước khi thử lại, không để chạy ngầm. Đồng hồ vẫn dùng bộ hẹn giờ riêng của script (không bị tab ẩn làm chậm). Nếu tiện ích không có `abort()` thì vẫn báo lỗi và thử lại như cũ.
+- **Tự giảm số ảnh tải cùng lúc:** mỗi lần có ảnh phải thử lại thì giảm 1 luồng (tối thiểu 1) để mỗi ảnh có nhiều băng thông hơn; thông báo vàng ghi "Mạng/proxy đang chậm… tự giảm số ảnh tải cùng lúc".
+- Áp dụng cho mọi chỗ tải ảnh qua `GM_xmlhttpRequest` (upload sang listing mới, tải ảnh về máy, ảnh đưa vào Clipboard của luồng Claude Desktop). Cách tải bằng `GM_download` giữ nguyên.
+
+**Các dòng còn lại trong ảnh Console không phải lỗi của script:** `applovin … ERR_TUNNEL_CONNECTION_FAILED / ERR_TOO_MANY_REDIRECTS`, `Third-party cookie is blocked`, `preloaded font … not used` là quảng cáo/theo dõi và font của chính trang Etsy. **Riêng `ERR_TUNNEL_CONNECTION_FAILED` cho thấy proxy của máy ảo đang đứt kết nối với một số host** — nếu proxy cũng làm chậm `i.etsystatic.com` thì bản sửa chỉ giúp "chịu được" chứ không thay được việc đổi/kiểm tra proxy (thử mở thẳng một link ảnh `il_fullxfull…` ở tab thường xem mất bao lâu, hoặc đổi proxy khác).
+
+**Đã kiểm tra** (giả lập `GM_xmlhttpRequest`, ngưỡng rút ngắn còn 1,5s/6s): tải chậm 4s nhưng còn nhận dữ liệu → không bị cắt; treo hẳn → huỷ request rồi thử lại thành công, request cũ không còn chạy khi lần sau bắt đầu; nhận dữ liệu mãi → chặn ở trần tổng; HTTP 404; tiện ích không có `abort()`; tải song song 6 ảnh có ảnh phải thử lại → ảnh 5 và 6 tự chạy từng ảnh một; 13 kiểm tra mới + các kiểm tra cũ (Claude Desktop, làm sạch tiêu đề, chọn ảnh, panel) vẫn pass. **Chưa kiểm tra** trên máy ảo/proxy thật và với Violentmonkey thật (có gọi `abort()` và phát `onprogress` với `arraybuffer` như tài liệu mô tả hay không).
+
+### 🗑️ Bỏ Claude Code (💻, helper, gói A/B); Claude Desktop = Alt+X, Chỉ lấy dữ liệu = Alt+C (v9.92)
+
+**Đã bỏ:** nút 💻 Claude Code, file `etsy-title-helper.js` (helper, cập nhật ⬆, `--tu-khoi-dong`), **gói A/B** (gói chỉ tiêu đề `TITLE_ONLY`, cờ `AB`), hộp thoại so sánh tiêu đề + giới hạn 140 ký tự của 💻, và toàn bộ phần **quy tắc tiêu đề trên repo** (nút 📚, token GitHub, cache quy tắc) vì chỉ phục vụ Claude API/Claude Code. Các mục README v9.81–v9.91 mô tả những tính năng này giờ là lịch sử. Script cũng **bỏ các quyền kết nối** không còn cần: `127.0.0.1`, `localhost`, `api.github.com`, `raw.githubusercontent.com` (bản cập nhật của Violentmonkey vẫn chạy bình thường).
+
+**Giữ lại:** 🤖 **Claude Desktop** (mở app kèm ảnh + tiêu đề gốc, dùng Project hoặc chat dùng chung) và 📥 *Dùng tiêu đề đã copy*, ⚙️ cài đặt Project/chat. Giờ ⚙️ mở **thẳng** hộp cài đặt Claude Desktop (không còn menu).
+
+**Phím tắt mới:**
+
+| Phím | Chức năng |
+|---|---|
+| `Alt + X` | 🤖 Claude Desktop viết lại tiêu đề (trước là `Alt + T`) |
+| `Alt + Shift + X` | 📥 Dùng tiêu đề đã copy từ Claude (trước là `Alt + Shift + T`) |
+| `Alt + C` | 📋 Chỉ lấy dữ liệu (không tải ảnh), như trước v9.89 |
+| `Alt + V` | Dán (trang tạo/sửa listing), như cũ |
+| `Alt + G` | Lấy dữ liệu + tải ảnh, như cũ |
+| `Alt + T`, `Alt + J`, `Alt + H` | không còn dùng |
+
+**Panel:** hàng Claude còn `🤖 Claude Desktop (Alt+X)` · `📥` · `⚙️`; các nút khác như v9.87.
+
+**Dọn dữ liệu cũ tự động:** khi nạp v9.92, script **xoá khỏi kho riêng của Violentmonkey** (nếu còn): API key Claude, GitHub token của repo quy tắc (cả token cũ v9.81), cài đặt/mã bí mật helper, cache quy tắc, thống kê API — và hiện thông báo nhắc **thu hồi (Revoke)** các khoá đó (Anthropic Console → API keys; GitHub → Settings → Developer settings). Script không thu hồi hộ được.
+
+**Dọn trên máy Windows của bạn (làm tay, nếu đã cài helper):**
+1. Nếu đã bật tự khởi động: chạy `node etsy-title-helper.js --bo-tu-khoi-dong` **bằng bản helper còn trong thư mục `etsy-title-rules`** (hoặc xoá tay tệp `etsy-title-helper-khoi-dong.cmd` trong `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`).
+2. Đóng cửa sổ helper đang chạy (Ctrl+C). Nếu còn tiến trình `node` chạy ngầm thì kết thúc trong Task Manager.
+3. Xoá file mã bí mật `%USERPROFILE%\.etsy-title-helper-token` và (tuỳ chọn) xoá thư mục `etsy-title-helper.js`, `inbox`, `outbox`, `_etsy-he-thong.txt` trong thư mục clone.
+4. Repo riêng `etsy-title-rules` (quy tắc, ví dụ tiêu đề) là dữ liệu của bạn, **giữ hay xoá tuỳ bạn**; script không còn đọc nó. Thu hồi token GitHub đã tạo cho repo đó.
+5. Claude Code (lệnh `claude`) và Node.js cài trên máy không bị ảnh hưởng, gỡ nếu không dùng nữa.
+
+**Đã kiểm tra:** 14 kiểm tra panel/phím tắt/dọn dữ liệu mới (script không còn từ khoá helper/gói A/B, bỏ quyền kết nối, khoá cũ bị xoá và không lộ trong DOM/thông báo, nhãn nút và phím Alt+X/Alt+C/Alt+V/Alt+Shift+X, Alt+T/Alt+J hết tác dụng, ⚙️ mở thẳng hộp cài đặt Desktop, không gọi mạng ra ngoài) và các kiểm tra cũ của luồng Claude Desktop (21 + 14 + 2), làm sạch tiêu đề (18), hộp chọn ảnh (17) vẫn pass. **Chưa kiểm tra** với app Claude Desktop thật sau đổi phím (giống các phiên bản trước chỉ test bằng mô phỏng).
+
+### 📏 Giới hạn 140 ký tự cho tiêu đề Claude Code: tự kiểm tra, tự rút gọn (v9.91, helper v1.3) — đã bỏ ở v9.92
+
+Lỗi gặp: Claude Code viết tiêu đề **141 ký tự**, Etsy báo "Please enter a title between 1 and 140 characters long". Nguyên nhân: mô hình hay **đếm sai** ký tự (chỉ có công cụ Read, không chạy code để đếm).
+
+- **Helper v1.3 tự đếm bằng code** (tính cả dấu phẩy và khoảng trắng), không tin số Claude tự báo. Quá 140 thì **nhờ Claude rút gọn tối đa 2 lần** bằng một prompt riêng (chỉ chữ, không gửi ảnh nên nhanh): đưa tiêu đề quá dài + tiêu đề gốc + quy tắc, yêu cầu còn **≤ 130 ký tự**, bỏ từ ít quan trọng trước (như *Inspired*, *Cute*), không chỉ cắt đuôi. Vẫn quá dài sau 2 lần thì **bỏ bớt từng cụm cuối** (cách nhau dấu phẩy) cho tới khi ≤ 140 và báo rõ.
+- **Prompt chính** thêm dòng giới hạn cứng 140 ký tự, nhắm 120–130 để có dư địa, và **không còn bắt Claude ghi số ký tự/số từ** trong `ly_do` (số đó có thể sai; hộp thoại tự đếm).
+- **Hộp thoại so sánh:** bộ đếm đổi thành `n/140 ký tự · m từ`; quá 140 thì **chữ đỏ** + "QUÁ DÀI, Etsy sẽ từ chối". Bấm *Dùng…* với tiêu đề > 140 (kể cả do bạn sửa tay) thì **hỏi xác nhận**. Có dòng ghi chú khi helper đã tự rút gọn (*"↻ Claude viết 141 ký tự, đã tự nhờ rút gọn 1 lần → 127 ký tự"*) hoặc phải tự cắt (*"⚠️ … TỰ CẮT cụm cuối — kiểm tra lại nội dung"*). Tiêu đề rút gọn tốn thêm 1 lần gọi (khoảng 6–10 giây, token tính cộng dồn).
+- **Chế độ `--tuong-tac`** (phiên `claude` mở sẵn) không tự rút gọn được; lệnh `/title` đã nhắc giới hạn cứng, và hộp thoại báo đỏ nếu vẫn dài.
+- Script cần helper **≥ 1.3** (hộp ⚙️ → Claude Code → ⬆ Cập nhật helper).
+- **Đã kiểm tra:** `claude` thật rút tiêu đề 141 ký tự trong báo lỗi của bạn xuống **127 ký tự** (3/3 lần, giữ `Comfort Colors` ở cuối, bỏ *Inspired*/*Cute*, ~6 giây); 16 kiểm tra helper (đếm, rút gọn 1 lần, cắt cụm, token cộng dồn, chế độ tương tác) và 8 kiểm tra e2e hộp thoại (màu đỏ, xác nhận, ghi chú). **Chưa chạy** lại toàn bộ bộ kiểm tra cũ sau thay đổi này (bị ngắt giữa chừng).
+
+### 🔒 Không ghi tên shop thật vào repo (v9.90)
+
+Repo này **public**, nên từ v9.90 không còn tên shop thật trong code, comment hay README: các ví dụ dùng tên chung (`Shop A`, `Shop B`, `VM1 – Shop A`, `Shop <tên shop>`). Chỉ đổi chữ ví dụ/chú thích (ô gợi ý của hộp 🏷️ Đánh dấu, README, 1 comment trong `etsy-money-dashboard.gs`), **không đổi chức năng**. Quy ước này đã ghi vào `CLAUDE.md` để mọi phiên làm việc theo. Lưu ý: tên shop đã có trong **lịch sử** git cũ (commit/PR trước v9.90) — không xoá được nếu không viết lại lịch sử.
+
+### ⌨️ Đổi phím tắt: 💻 Claude Code = Alt+C, Chỉ lấy dữ liệu = Alt+X (v9.89) — thay bằng bảng phím ở mục v9.92
+
+| Phím | Trước (v9.88) | Từ v9.89 |
+|---|---|---|
+| `Alt + C` | Chỉ lấy dữ liệu (không tải ảnh) | **💻 Claude Code viết lại tiêu đề** (trang listing nguồn; gói A/B như mục v9.88) |
+| `Alt + X` | — | **Chỉ lấy dữ liệu** (không tải ảnh) |
+| `Alt + V` | Dán (máy ảo); ở trang nguồn cũng chạy 💻 | **Chỉ dán** ở mọi trang (không còn chạy 💻) |
+| `Alt + J` | không còn dùng | không còn dùng |
+
+- `Alt+G` (lấy dữ liệu + tải ảnh), `Alt+T` / `Alt+Shift+T` (Claude Desktop) giữ nguyên.
+- Panel đổi theo: `💻 Claude Code (Alt+C)`, `📋 Chỉ lấy dữ liệu (Alt+X)`, `📝 Dán dữ liệu + upload ảnh (Alt+V)`; các thông báo/tooltip nhắc "Alt+C" cho việc lấy dữ liệu (nhãn 📋, cảnh báo thiếu ảnh) đã đổi thành Alt+X.
+- Các mục README cũ ghi "Alt+C" cho *chỉ lấy dữ liệu* hoặc "Alt+V/Alt+J" cho 💻 là lịch sử của từng phiên bản; bảng ở đầu file là bản hiện hành.
+- **Đã kiểm tra:** 30 kiểm tra e2e gói A/B chạy lại với phím mới (gồm Alt+X cho ra gói thường không có cờ AB và không gọi Claude; Alt+V ở trang nguồn chỉ dán, không chạy 💻; Alt+J hết tác dụng; nhãn nút khớp phím) và các kiểm tra cũ vẫn pass.
+
+### 📦 Gói A/B: dán dữ liệu sang máy ảo ngay, tiêu đề Claude đến sau; phím tắt 💻 đổi Alt+J → Alt+V (v9.88) — đã bỏ ở v9.92
+
+Mục tiêu: trong lúc Claude Code (💻) nghĩ tiêu đề (~12 giây), máy ảo đã dán xong mọi thứ khác (tag, ô cá nhân hoá, ảnh), rồi chỉ phải điền thêm ô Title khi tiêu đề tới.
+
+**Cách dùng (trang listing nguồn = máy chính; trang tạo/sửa listing = máy ảo):**
+1. Máy chính, trang listing nguồn: bấm **Alt+C** (hoặc nút 💻; v9.88 là Alt+V). Script **lập tức** đưa **GÓI A** vào Clipboard (giống `Alt+X`: tiêu đề **gốc** + tag + ô cá nhân hoá + ảnh) và đồng thời gửi ảnh + tiêu đề cho Claude Code.
+2. Máy ảo: bấm **Alt+V** → hộp thoại chọn ảnh → *Bắt đầu dán + upload*. Việc này chạy trong lúc Claude đang viết.
+3. Máy chính: Claude xong thì hiện hộp thoại **1 đề xuất + bản gốc** (có dòng nhắc *"bấm Dùng… sẽ thay Clipboard bằng gói B — hãy dán gói A sang máy ảo trước"*). Chọn / sửa rồi *Dùng tiêu đề đã chọn* → **GÓI B** (chỉ tiêu đề Claude) vào Clipboard.
+4. Máy ảo: bấm **Alt+V** lần nữa → script **chỉ điền ô Title** (không động tới tag, ảnh, cá nhân hoá) rồi báo số ký tự/từ; Clipboard giữ lại chính tiêu đề đó (Ctrl+V dán được).
+- Chọn **Bản gốc** thì **không có gói B** (gói A đã chứa tiêu đề gốc). **Huỷ** hoặc **Claude lỗi / helper tắt** thì gói A vẫn trong Clipboard, dán bình thường bằng Alt+V.
+
+**Phím tắt (đổi ở v9.89, xem mục v9.89):** 💻 Claude Code là **Alt+C** (v9.88 từng là Alt+V, trước đó Alt+J — hai phím cũ không còn chạy 💻); *Chỉ lấy dữ liệu* nhường phím cũ, đổi sang **Alt+X**; **Alt+V** quay về chỉ là **dán** (máy ảo, trang tạo/sửa listing).
+
+**Chi tiết kỹ thuật và các lớp bảo vệ:**
+- Định dạng Clipboard: gói A = gói thường + `|||AB|||1` ngay sau mã nguồn (báo máy ảo **không ghi đè Clipboard bằng tiêu đề** sau khi dán, nếu không gói B vừa vào sẽ mất); gói B = `tiêu đề|||TITLE_ONLY|||1|||SRC|||<id>|||TAGS|||`.
+- **Gói B chỉ được dán khi gói A đã dán xong phần chữ** (hộp thoại, tiêu đề, tag, ô cá nhân hoá) — chưa xong thì báo "vẫn đang được dán chữ, bấm Alt+V lần nữa" và giữ nguyên Clipboard; **không đợi** bước upload ảnh (lâu nhất). Nhờ vậy gói A không ghi đè tiêu đề gốc lên tiêu đề Claude.
+- **Chống dán nhầm:** gói B mang mã listing nguồn; nếu tab này đang soạn từ listing khác, hoặc chưa dán gói A nào, script **hỏi xác nhận** trước khi điền. Không thấy ô Title thì báo rõ và không mất Clipboard.
+- **Tương thích bản cũ:** máy ảo còn chạy script cũ (≤ v9.87) gặp gói B sẽ **từ chối dán** ("Clipboard tạo bởi bản script MỚI HƠN") thay vì xoá tag; gặp gói A thì vẫn dán bình thường (chỉ mất mã nguồn như `ORIG`). Vẫn nên **cập nhật script ở cả máy chính và máy ảo**.
+- Hạn chế: Clipboard chỉ chứa một thứ nên **gói B thay gói A** — phải dán gói A sang máy ảo **trước** khi bấm *Dùng…* (hộp thoại có nhắc), và mỗi listing thêm 1 lần bấm Alt+V ở máy ảo. Lợi ích chỉ đáng kể nếu bước dán + upload ảnh ở máy ảo lâu hơn thời gian Claude nghĩ.
+
+**Đã kiểm tra** (helper thật + `claude` giả, hai trang dùng chung 1 Clipboard giả lập máy ảo): 30 kiểm tra gói A/B — gói A vào Clipboard ngay (khi Claude còn nghĩ), hộp thoại, gói B đúng định dạng, gói B bị hoãn khi gói A còn đang dán chữ, A không ghi đè gói B, B điền đúng ô Title, hỏi xác nhận khi sai listing/tab chưa dán, không có ô Title, Bản gốc / Huỷ / Claude lỗi / helper tắt vẫn còn gói A, Alt+J hết tác dụng, và máy ảo chạy **script v9.86 thật** (từ chối gói B, vẫn dán gói A). **Chưa kiểm tra:** Clipboard chia sẻ giữa máy thật và máy ảo thật (độ trễ đồng bộ), upload ảnh thật chạy song song với việc điền tiêu đề, và Etsy editor thật.
+
+### 🧹 Panel gọn hơn: gom nút cài đặt và các nút nhỏ (v9.87) — hàng Claude đã đổi ở v9.92 (💻 và menu ⚙️ đã bỏ)
+
+Panel giảm từ **16 xuống 14 nút** trên trang listing (và từ 19 xuống 17 trên trang tạo/sửa listing), không bỏ chức năng nào:
+
+- **3 nút cài đặt ⚙️ / 🔌 / 📚 → 1 nút ⚙️** cạnh 💻: bấm mở menu nhỏ gồm *Claude Code* (cổng, mã bí mật, kiểm tra kết nối, ⬆ cập nhật helper — trước là 🔌), *Claude Desktop* (Project / chat dùng chung — trước là ⚙️ cạnh 🤖) và *Quy tắc tiêu đề* (đẩy từ Project lên repo — trước là 📚). Các mục trong README cũ nhắc "bấm 🔌" / "nút 📚" giờ hiểu là: bấm ⚙️ rồi chọn mục tương ứng.
+- **Hai nút Claude xếp 2 hàng cân nhau:** `💻 Claude Code (Alt+V, trước v9.88 là Alt+J)` + ⚙️; `🤖 Claude Desktop (Alt+T)` + 📥 (*Dùng tiêu đề đã copy*, vẫn là **Alt+Shift+T**; rê chuột vào 📥 và ⚙️ để xem mô tả). Nút 🤖 không còn cao 3 dòng.
+- **Variations (chỉ trang tạo/sửa listing):** 3 nút dọc → **1 hàng 3 nút** `🎨 Copy` · `🎨 Dán` · `💲 Giá` (khi đang dán, nút giữa đổi thành `⏹ Dừng`; rê chuột để xem mô tả đầy đủ).
+- **Bảng size:** `🔎 Link size` và `📐 Bảng size (n)` chung 1 hàng.
+- **Trạng thái:** khoá API Etsy + số request hôm nay (`🔑 ⚡ 13/5.000`; chưa có khoá thì ghi `chưa có`) và công tắc thống kê (`📊 BẬT/TẮT`) chung 1 hàng; `🏷️ Đánh dấu` giữ 1 hàng riêng vì nhãn máy dài.
+- Phím tắt không đổi (Alt+G, C, V, T, Shift+T, J). Id các nút giữ nguyên, chỉ 3 mục cài đặt nằm trong menu ⚙️ nên chỉ tồn tại khi menu mở.
+- **Đã kiểm tra:** 17 kiểm tra panel mới (số nút, menu ⚙️ mở đúng 3 hộp thoại, nhãn ngắn, hàng Variations trên trang editor, không lỗi JS) + chụp ảnh panel; các kiểm tra cũ (Desktop, quy tắc, helper, e2e 💻) đã chỉnh theo menu và vẫn pass.
+
+### ⬆ Helper tự cập nhật bằng nút trong 🔌 + `--tu-khoi-dong` cho Windows (v9.86, helper v1.2) — đã bỏ ở v9.92
+
+Trước đây mỗi lần helper có bản mới bạn phải tải lại file bằng `Invoke-WebRequest`, dừng và chạy lại. Giờ làm trong 1 cú bấm; userscript **không** tải file hay chạy lệnh được, nên việc do **chính helper** làm, script chỉ ra lệnh qua `127.0.0.1`.
+
+- **Nút ⬆ Cập nhật helper (hộp 🔌):** script gửi `POST /cap-nhat` (kèm mã bí mật). Helper tải `etsy-title-helper.js` từ **đúng 1 địa chỉ** (`raw.githubusercontent.com/tempohie-spec/etsy/main/…`, có `?t=` chống cache), rồi kiểm tra: đúng là file helper (có tiêu đề + `'use strict'` + số phiên bản), nhỏ hơn 400KB, phiên bản **lớn hơn** bản đang chạy (không bao giờ hạ cấp), và `node --check` báo cú pháp hợp lệ. Qua hết mới ghi đè, **giữ bản cũ ở `etsy-title-helper.js.bak`**, đẩy nốt ví dụ chưa push, rồi thoát để chạy lại. Chỉ cập nhật khi **bạn bấm nút**, không chạy ngầm; không cập nhật khi helper đang xử lý yêu cầu viết tiêu đề.
+- **Lớp giám sát (tự chạy lại trong cùng cửa sổ):** lệnh `node etsy-title-helper.js` giờ khởi động 1 tiến trình giám sát nhỏ, rồi chạy helper thật làm tiến trình con trong cùng cửa sổ PowerShell. Sau khi cập nhật, helper thoát với mã 75 và giám sát chạy lại **file mới**; mã bí mật, cổng, tùy chọn giữ nguyên nên không phải nhập lại gì. Nếu bản mới **chết ngay khi khởi động** (trong 20 giây, mã lỗi khác 0/2/3), giám sát **khôi phục `.bak` và chạy lại bản cũ**, và hộp 🔌 báo "chạy lại nhưng vẫn là vX (đã tự khôi phục)". Ctrl+C vẫn dừng hẳn; cổng đang bị dùng hoặc tham số sai thì dừng luôn, không lặp vô hạn.
+- **Hộp 🔌 báo phiên bản:** script biết phiên bản helper nó cần (v1.2). Helper cũ hơn thì *Kiểm tra kết nối* cảnh báo và gợi ý bấm ⬆; helper không chạy qua lớp giám sát (chạy kiểu cũ) thì báo cần chạy lại bằng `node etsy-title-helper.js`.
+- **Lần đầu vẫn phải tải tay MỘT lần:** helper v1.1 đang chạy chưa có `/cap-nhat`. Bấm ⬆ trên helper cũ sẽ hiện đúng 2 lệnh cần chạy (Ctrl+C ở cửa sổ helper, rồi `Invoke-WebRequest … -OutFile etsy-title-helper.js` và `node etsy-title-helper.js`). Từ v1.2 trở đi chỉ cần bấm ⬆.
+- **`--tu-khoi-dong` (Windows):** chạy `node etsy-title-helper.js --tu-khoi-dong` **một lần** (kèm các tùy chọn bạn muốn giữ như `--thu-muc`, `--cong`, `--model`, `--effort`, `--tuong-tac`, `--khong-git`). Helper tạo `etsy-title-helper-khoi-dong.cmd` trong thư mục Startup của bạn (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`), rồi thoát. Từ lần đăng nhập Windows sau, helper tự chạy trong **1 cửa sổ thu nhỏ trên taskbar** (mở ra để xem log, đóng là dừng). Không dùng Task Scheduler/quyền Administrator. Gỡ bằng `node etsy-title-helper.js --bo-tu-khoi-dong` (hoặc xoá tệp trên). Đường dẫn Node/thư mục được ghi cố định vào tệp: sau khi cài lại Node.js sang chỗ khác hoặc đổi tùy chọn, chạy lại `--tu-khoi-dong`. Mã bí mật **không** ghi vào tệp khởi động (helper đọc `~/.etsy-title-helper-token`; `--token` kèm theo bị bỏ qua). Đường dẫn có `"`, `%` hoặc kết thúc bằng `\` bị từ chối (cmd hiểu sai). Chỉ Windows; Mac/Linux báo "chưa hỗ trợ". Nếu đang chạy helper bằng tay mà cũng bật tự khởi động, lần đăng nhập sau chỉ cần đóng bản chạy tay (hai bản cùng cổng sẽ báo "cổng đang được dùng").
+
+**An toàn — đánh đổi cần biết:** helper chạy với **toàn quyền tài khoản Windows của bạn** (userscript thì chỉ trong trình duyệt). Vì cập nhật tải code từ repo `etsy` rồi chạy, **ai sửa được `main` của repo `etsy` (ví dụ lộ GitHub token có quyền ghi) cũng chạy được code trên máy bạn khi bạn bấm ⬆**. Việc kiểm tra (đúng file, phiên bản tăng, `node --check`) chỉ chặn file hỏng, không chống được file độc hại. Vì vậy cập nhật **chỉ chạy khi bạn bấm**, chỉ tải từ 1 địa chỉ cố định, và các token GitHub dùng cho repo `etsy` nên giữ chặt (token cho nút 📚 vốn chỉ có quyền repo `etsy-title-rules`, không đụng repo này).
+
+**Đã kiểm tra** (helper thật, `claude` giả): giám sát chạy 2 tiến trình, `/cap-nhat` (sai token, tải OK 1.2→9.9 rồi helper tự chạy lại cùng cổng, giữ `.bak`, gọi lại không ghi đè, trang HTML/404/lỗi cú pháp/thiếu số phiên bản/file >400KB đều bị từ chối và **file không đổi**, không hạ cấp, bản chết lúc khởi động được **khôi phục**, không giám sát → 409, đang viết tiêu đề → hoãn), Ctrl+C dừng sạch, cổng bận không lặp vô hạn; `--tu-khoi-dong` (nội dung tệp `.cmd`, từ chối đường dẫn xấu, gỡ, báo "chỉ Windows" trên Linux); 14 kiểm tra e2e hộp 🔌 ↔ helper (gồm **helper v1.1 đã phát hành thật** → hướng dẫn tải tay) và các kiểm tra cũ vẫn pass. **Chưa kiểm tra trên Windows thật:** `rename` ghi đè file, `start /min` trong tệp `.cmd`, thư mục Startup thật, Ctrl+C với 2 tiến trình, và việc cập nhật khi Windows Defender/antivirus can thiệp.
+
+### 🧹 Bỏ tính năng viết lại tiêu đề bằng API; helper mặc định Sonnet + `--effort low` (v9.85, helper v1.1) — phần helper sau đó cũng bỏ ở v9.92
+
+- **Bỏ ✨ Claude API (Alt+H) và nút 🔑:** gỡ toàn bộ code gọi `api.anthropic.com` (bảng giá/tỷ giá/tổng chi, key, tool use), bỏ `@connect api.anthropic.com`. Còn lại 3 cách: 🤖 **Alt+T** (Claude Desktop, Project), 💻 **Alt+J** (Claude Code trên terminal), 📚 (đẩy quy tắc từ Project vào repo). Nút 📚 giờ nằm cùng hàng với 💻 và 🔌. Hộp thoại so sánh với bản gốc vẫn dùng cho 💻.
+- **API key cũ được dọn:** khi nạp v9.85, nếu kho của script còn API key / cài đặt / thống kê của ✨ thì bị **xoá**, và hiện thông báo nhắc bạn vào Anthropic Console → API keys → **thu hồi (Revoke)** key đó nếu không dùng ở nơi khác (script không thu hồi hộ được).
+- **Helper v1.1:** thêm `--effort <low|medium|high|xhigh|max|mac-dinh>` (mặc định **`low`**: Claude suy nghĩ ít hơn nên nhanh hơn và ít token ra hơn; `mac-dinh` = không truyền cờ, dùng mức mặc định của Claude Code), và `--model` mặc định đổi từ `haiku` sang **`sonnet`**. Giá trị chỉ nhận đúng danh sách trên (vì đi vào dòng lệnh). `/ping` và hộp 🔌 hiện thêm model + effort đang dùng.
+- **Số liệu đo thật (`claude` 2.1.334/2.1.335, cùng ảnh và tiêu đề, mỗi chế độ 2 lần):**
+
+  | Chế độ | Token vào | Token ra | Thời gian |
+  |---|---|---|---|
+  | Haiku, effort mặc định (`medium`) | 9.700–15.100 | 2.990–4.200 | 18–22 s |
+  | Haiku, `--effort low` | ~9.700 | 1.770–2.060 | 13–14 s |
+  | **Sonnet, `--effort low` (mặc định mới)** | ~9.650 | 1.110–1.270 | ~12 s |
+
+  Mẫu rất nhỏ nên chỉ để tham khảo. **Chưa so sánh chất lượng tiêu đề** giữa các mức/model, và Sonnet có thể tốn hạn mức gói Pro nhiều hơn Haiku cho cùng số token. Nếu thấy tiêu đề hay vượt 140 ký tự, thử `--effort medium`; muốn tiết kiệm hạn mức, thử `--model haiku`.
+- **Chế độ `--tuong-tac`:** phiên `claude` mở tay nên cờ của helper không áp dụng — mở bằng `claude --model sonnet --effort low` (hoặc model/mức bạn muốn).
+- **Đã kiểm tra:** `claude -p` thật với Sonnet + `--effort low` qua helper; 48 kiểm tra tự động cho helper (thêm `--effort`/`--model`), 27 e2e script ↔ helper, 10 kiểm tra việc gỡ API (key cũ bị xoá + thông báo, Alt+H không còn tác dụng, 💻 và 📚 vẫn chạy), các kiểm tra 📚 (lưu quy tắc, xung đột 409) và Desktop vẫn pass. Chưa kiểm tra trên Windows thật phiên bản mới.
+
+### 💻 Claude Code trên terminal viết lại tiêu đề: nút 💻 (Alt+J, từ v9.88 là Alt+V) + `etsy-title-helper.js` (v9.84) — đã bỏ ở v9.92
+
+Cách thứ 3 để viết lại tiêu đề, **dùng gói Pro (không tính tiền API)** và **có "học" từ lựa chọn của bạn**
+(thay cho Project, vì API / `claude -p` không dùng được Project). Script không tự gọi được terminal, nên có thêm
+1 chương trình nhỏ [`etsy-title-helper.js`](etsy-title-helper.js) chạy trên **máy chính**:
+
+```
+Etsy (nút 💻 / Alt+V)  →  helper (127.0.0.1)  →  claude -p (Sonnet, effort low, chỉ được đọc file)  →  1 tiêu đề
+        ↑                                                                                   │
+        └──────────── hộp thoại so sánh với bản gốc  ←──────────────────────────────────────┘
+```
+
+**Cài đặt (Windows):**
+1. Cài **Node.js** (bản LTS, nodejs.org) và **Claude Code** (xem hướng dẫn cài chính thức của Anthropic). Mở PowerShell gõ `claude` và đăng nhập 1 lần bằng tài khoản Pro.
+2. Clone repo riêng **`etsy-title-rules`** về máy (có `title-rules.md`), tải [`etsy-title-helper.js`](https://raw.githubusercontent.com/tempohie-spec/etsy/main/etsy-title-helper.js) (chuột phải → *Lưu liên kết*) bỏ vào thư mục đó.
+3. Mở PowerShell tại thư mục đó, chạy `node etsy-title-helper.js`. Helper in ra **mã bí mật**; giữ cửa sổ này mở (Ctrl+C để dừng). Từ v1.2: muốn helper tự chạy khi mở máy thì chạy thêm `node etsy-title-helper.js --tu-khoi-dong` một lần, và cập nhật helper bằng nút **⬆** trong 🔌 (xem mục v9.86).
+4. Trên Etsy bấm **🔌** → dán mã bí mật vào ô Token → **Lưu** → **🔎 Kiểm tra kết nối** (phải hiện ✅ kèm phiên bản Claude Code). Lần đầu Violentmonkey có thể hỏi cho phép kết nối `127.0.0.1` — chọn cho phép.
+5. Ở trang listing nguồn bấm **💻 Claude Code viết lại tiêu đề** hoặc **Alt+V** (Alt+J trước v9.88) → đợi 10–30 giây → hộp thoại **1 đề xuất + bản gốc** (giống ✨ Alt+H) → *Dùng tiêu đề đã chọn*.
+
+**Học từ lựa chọn của bạn (`title-examples.md`):** hộp thoại có ô *"Lưu lựa chọn này vào kho ví dụ"* (mặc định bật). Khi bấm *Dùng…*, helper ghi 1 khối `ORIGINAL / CLAUDE / FINAL` vào `title-examples.md` trong thư mục của nó, **tự commit** và **đẩy lên repo** `etsy-title-rules` (gom lại 60 giây sau lần chốt cuối, và đẩy nốt khi bấm Ctrl+C; có `git pull --rebase` trước nếu máy khác đã đẩy). Mỗi lần viết sau, helper nạp **30 ví dụ gần nhất** (tối đa 6.000 ký tự) cùng `title-rules.md` vào prompt. Bỏ tích = không lưu lần đó. File là Markdown thường — mở ra xoá/sửa tay khối nào chọn nhầm. Đây là **học theo ngữ cảnh**, không phải train mô hình: ví dụ nhiều thì chỉ 30 cái gần nhất được dùng, và Claude có thể bắt chước máy móc nếu ví dụ lệch.
+
+**Chế độ phiên `claude` mở sẵn (tuỳ chọn):** chạy `node etsy-title-helper.js --tuong-tac`. Helper ghi gói vào `inbox/` (kèm ảnh) và chờ; trong **phiên `claude` mở ở cùng thư mục** gõ **`/title`** (helper tự tạo lệnh này), Claude đọc gói, viết tiêu đề, ghi vào `outbox/` và hộp thoại trên Etsy tự hiện. Phiên nhớ cả buổi làm việc nên chat chỉnh sửa qua lại được, nhưng mỗi listing phải gõ `/title` (chờ tối đa 10 phút).
+
+**Tuỳ chọn dòng lệnh:** `--thu-muc <đường dẫn>` (thư mục chứa `title-rules.md`, mặc định thư mục hiện tại) · `--cong <số>` (mặc định 8765, phải khớp ô *Cổng* trong 🔌) · `--model <tên>` (mặc định `sonnet` từ v9.85, trước đó `haiku`; có thể `haiku`, `opus`) · `--effort <mức>` (mặc định `low` từ v9.85; `medium`/`high`/`xhigh`/`max`, hoặc `mac-dinh` = không truyền cờ) · `--thoi-gian <giây>` · `--khong-git` · `--giu-api-key` · `--giup`.
+
+**Chi phí / tốc độ (đo thật với `claude` 2.1.334, lúc v9.84 mặc định còn là Haiku; số liệu bản mới xem mục v9.85):** lệnh dùng `--model haiku --tools Read --system-prompt-file …` nên mỗi lần chỉ ~6–10 nghìn token (mặc định của Claude Code là ~70 nghìn token cho 1 câu hỏi nhỏ) và khoảng 10–15 giây. Vẫn **trừ vào hạn mức gói Pro**; chưa biết hạn mức này cho phép bao nhiêu lần gọi liên tục mỗi ngày. Helper **bỏ biến `ANTHROPIC_API_KEY`** khi gọi `claude` (nếu máy có biến này, `claude -p` sẽ tính tiền API thay vì dùng gói Pro; thêm `--giu-api-key` nếu muốn giữ).
+
+**Bảo mật:**
+- Helper chỉ lắng nghe **127.0.0.1**, mỗi yêu cầu phải kèm **mã bí mật** (so sánh hằng thời gian) và đúng `Host` (chống DNS rebinding); không cấp quyền CORS cho trang web. Mã bí mật lưu ở `~/.etsy-title-helper-token` (helper) và kho riêng của Violentmonkey (script), ô nhập kiểu mật khẩu, chỉ hiện 4 ký tự cuối.
+- Claude chỉ được dùng công cụ **Read**; `Bash`, `Edit`, `Write`, `WebFetch`, `WebSearch` bị chặn. Tiêu đề và ảnh lấy từ Etsy chỉ là **dữ liệu** (đã dặn trong system prompt). Tiêu đề đi qua **stdin**, không qua dòng lệnh (không chèn lệnh được); `--model` chỉ nhận ký tự an toàn.
+- Thư mục tạm `inbox/`, `outbox/` và file hệ thống được thêm vào `.git/info/exclude` (chỉ trên máy bạn, không sửa `.gitignore` của repo).
+- Helper chạy từng yêu cầu **lần lượt**, quá hạn thì dừng hẳn tiến trình `claude`.
+
+**Đã kiểm tra:** `claude -p` thật (2.1.334, Haiku 5.5) đọc được ảnh và trả JSON qua đúng bộ cờ trên; 43 kiểm tra tự động cho helper (xác thực, Host lạ, dữ liệu sai, ký tự đặc biệt trong tiêu đề, hàng đợi, hết giờ, chế độ tương tác, ghi ví dụ, commit + pull --rebase + push với repo từ xa) và 27 kiểm tra e2e script ↔ helper bằng `claude` giả. **Chưa kiểm tra:** chạy trên **Windows thật** (cách tìm `claude.exe`/`claude.cmd` qua shell, `taskkill` khi hết giờ, `Ctrl+C` đẩy git), phiên `claude` tương tác với lệnh `/title` thật, và hạn mức gói Pro khi gọi nhiều lần. Nếu lỗi, hộp 🔌 → *Kiểm tra kết nối* và cửa sổ helper hiện thông báo cụ thể.
+
+### ✨ Claude API chỉ trả 1 tiêu đề + so sánh với bản gốc; sửa lỗi "xung đột" khi lưu quy tắc (v9.83) — phần Claude API đã bỏ ở v9.85
 
 - **1 phương án + bản gốc:** ✨ Claude API giờ chỉ trả **đúng 1 tiêu đề** (tool use 1 trường `tieu_de`). System prompt dặn bỏ qua mọi chỉ dẫn "nhiều phương án" / định dạng trả lời / học từ chỉnh sửa / luồng việc nằm trong quy tắc (vốn viết cho chat), nên file `title-rules.md` có thể giữ nguyên câu chữ dùng cho Project. Hộp thoại hiện **2 ô tích chọn**: **Claude đề xuất** (mặc định, kèm 1 dòng lý do) và **Bản gốc**, mỗi ô có số ký tự/số từ để so sánh (không cảnh báo, không chặn) và sửa tay được. Chọn **Bản gốc** thì lấy dữ liệu như Alt+C thường (thông báo "dùng tiêu đề gốc"), không gắn tiêu đề gốc kèm.
 - **Lỗi "File vừa bị đổi ở nơi khác (xung đột)" khi bấm 💾 Lưu vào repo lần thứ 2:** lần lưu đầu **đã thành công** (có commit trong repo), nhưng API GitHub cache các lệnh GET khoảng 60 giây nên lần bấm sau lấy nhầm mã `sha` cũ của file → GitHub báo 409. Giờ GET kèm tham số chống cache, và nếu vẫn gặp xung đột thì tự lấy lại `sha` mới nhất rồi ghi lại 1 lần. Lệnh đọc quy tắc qua API cũng chống cache nên "Tải quy tắc hiện tại" luôn ra bản mới nhất.
 - Chat Claude Desktop (🤖 Alt+T) giữ nguyên cách cũ (3 phương án).
 
-### 🔐 Quy tắc tiêu đề chuyển sang repo riêng `etsy-title-rules` (v9.82)
+### 🔐 Quy tắc tiêu đề chuyển sang repo riêng `etsy-title-rules` (v9.82) — đã bỏ ở v9.92
 
 **Vì sao:** repo `etsy` chứa chính file script (`@updateURL` trỏ vào `main`). GitHub token có quyền ghi repo đó sửa được **cả code chạy trên mọi máy** (các máy tự cập nhật). Token của repo quy tắc thì chỉ sửa được 1 file văn bản.
 
@@ -849,7 +1068,7 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 3. Ở máy chính: 📚 → dán token → (quy tắc sẽ tự điền từ vị trí cũ) → **💾 Lưu vào repo**.
 4. ✅ `title-rules.md` đã được chép sang repo `etsy-title-rules` và **đã xoá khỏi repo `etsy`** (nội dung ban đầu giống bản có sẵn trong script), nên bước 3 chỉ cần khi bạn muốn sửa quy tắc bằng nút 📚; chỉ đọc quy tắc từ repo private thì cần token ở máy chính.
 
-### 📚 Quy tắc tiêu đề lấy từ file `title-rules.md` trong repo + nút cập nhật (v9.81)
+### 📚 Quy tắc tiêu đề lấy từ file `title-rules.md` trong repo + nút cập nhật (v9.81) — đã bỏ ở v9.92
 
 - **Nguồn quy tắc chính thức** là file [`title-rules.md`](title-rules.md) trên nhánh `main`. Mỗi lần bấm ✨ Claude API (Alt+H),
   script tải file này (cache 5 phút; lỗi mạng thì dùng bản đã lưu; chưa từng tải được thì dùng bản có sẵn trong script) và
@@ -865,7 +1084,7 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - File chỉ nên chứa **phần quy tắc** (không cần câu mở đầu "You write Etsy listing titles"); các dòng bắt đầu bằng `Reply with,` bị bỏ
   khi gọi API vì API trả kết quả qua công cụ riêng.
 
-### ✨ Gọi Claude API (Haiku) từ script: 1 nút, có tính token và tiền (v9.80)
+### ✨ Gọi Claude API (Haiku) từ script: 1 nút, có tính token và tiền (v9.80) — đã bỏ ở v9.85
 
 Ở **máy chính**, trang listing nguồn, bấm **✨ Claude API viết lại tiêu đề** (hoặc **Alt+H**): script gửi **ảnh sản phẩm đầu tiên + tiêu đề gốc** tới Claude API (mặc định `claude-haiku-5-5`), nhận **2–3 phương án** (có ⭐ đề xuất + 1 dòng lý do tiếng Việt), bạn chọn/sửa tay rồi bấm **Dùng tiêu đề đã chọn** → script chạy như Alt+C với tiêu đề đó (tiêu đề gốc đi kèm, dán ở máy ảo như phần v9.76).
 
@@ -1049,7 +1268,7 @@ Nguyên nhân nhãn chậm dù Sheet đã có dữ liệu: chu kỳ đọc Sheet
 ### Sửa lỗi: thẻ trùng listing không có nhãn (v9.58)
 
 Triệu chứng: một số listing (vd đơn 4493811737) **không hiện nhãn "đã đăng ở shop nào" trên thumbnail** dù trang listing của chính nó vẫn
-ghi đủ "Đã đăng ở LitbyArt, GDShopzDesigns" (tức dữ liệu có, chỉ nhãn trên lưới thiếu). Nguyên nhân: `timCacTheListing()` chỉ lấy **thẻ đầu
+ghi đủ "Đã đăng ở Shop A, Shop B" (tức dữ liệu có, chỉ nhãn trên lưới thiếu). Nguyên nhân: `timCacTheListing()` chỉ lấy **thẻ đầu
 tiên của mỗi mã listing trên cả trang**. Etsy hay hiện cùng 1 listing ở nhiều chỗ (shop: hàng "Featured/Popular items" rồi lại "All items";
 kết quả tìm kiếm: quảng cáo + kết quả thường) nên thẻ đầu nhận nhãn, các thẻ trùng phía sau không.
 
@@ -1214,7 +1433,7 @@ ngay dưới tiêu đề trang listing. Rê chuột lên nhãn để xem đầy 
   đăng lại listing nào. Bản script cũ gặp dấu này sẽ chặn dán và nhắc cập nhật (cơ chế có sẵn) — **mọi máy cần lên 9.47**.
 - "Đã đăng" bắt cả lần bấm "Publish" của bạn lẫn của script (Bấm hộ Publish); 1 lần dán chỉ tính 1 lần đăng; dán xong quá 12
   giờ mới Publish thì không tính.
-- **Nhãn máy tự đặt** cho từng máy ảo (vd "VM1 – LitbyArt") trong nút **🏷️ Đánh dấu** trên panel.
+- **Nhãn máy tự đặt** cho từng máy ảo (vd "VM1 – Shop A") trong nút **🏷️ Đánh dấu** trên panel.
 
 **Đồng bộ giữa các máy (Google Sheet)** — kho của script là riêng từng trình duyệt, máy ảo không ghi thẳng được vào máy chính,
 nên mọi sự kiện được gửi lên 1 Google Sheet chung (Apps Script web app do bạn tạo) và mỗi máy đọc về mỗi 60s (khi tab đang hiện):
@@ -1229,8 +1448,8 @@ nhiều tab mở cùng lúc chỉ 1 tab đồng bộ mỗi 20s. Kho giữ tối 
 và `script.googleusercontent.com` (Violentmonkey có thể hỏi quyền lần đầu).
 
 Đã thử: mã Apps Script chạy trên Google Sheet giả lập (từ chối sai mã bí mật, bỏ sự kiện sai, đọc tiếp theo con trỏ); Chromium với 2
-"máy" tách biệt — máy chính xem 3s → 👁, Alt+C → 📋 + gói có mã nguồn; máy ảo Alt+V → bấm Publish → ✅ "VM1 – LitbyArt" lên Sheet;
-máy chính mở trang tìm kiếm → nhãn "✅ VM1 – LitbyArt 👁📋" đúng góc trên-trái ảnh, thẻ nạp thêm khi cuộn cũng tự có nhãn.
+"máy" tách biệt — máy chính xem 3s → 👁, Alt+C → 📋 + gói có mã nguồn; máy ảo Alt+V → bấm Publish → ✅ "VM1 – Shop A" lên Sheet;
+máy chính mở trang tìm kiếm → nhãn "✅ VM1 – Shop A 👁📋" đúng góc trên-trái ảnh, thẻ nạp thêm khi cuộn cũng tự có nhãn.
 
 ### Nhồi tối đa 20 ảnh một lần (v9.46)
 
@@ -2463,6 +2682,7 @@ và Sheet phải là Google Sheets gốc (không phải file `.xlsx` tải lên 
 - v3.9.5 (chỉ đổi màu): Gildan thêm `Pepper/Dark Heather` → `Dark Heather`.
 - v3.13.1 (chỉ đổi màu): Bella Canvas Adult thêm `Chambray/Light Blue` → `Light Blue`.
 - v3.21.1 (chỉ đổi màu): Gildan thêm `Forest` → `Forest Green` (áp dụng cả màu đơn không có `/`; các bí danh Gildan khác đều là tổ hợp nên không đổi).
+- v3.31.1 (chỉ đổi màu): Toddler `Violet` → `Lavender` áp dụng cả khi là **màu đơn** (không có `/`); trước đó chỉ đổi được khi `Violet` là 1 mảnh trong màu ghép. Với Toddler chỉ riêng `Violet` được quy đổi màu đơn, các màu đơn khác (`Blue`, `Dark Heather`…) giữ nguyên.
 
 ## Tự báo có bản mới, kể cả bản nhỏ (v3.10)
 
@@ -2594,6 +2814,88 @@ Private note: Chill Ash Saltwater
 - **Thông báo**: sau khi xuất hiện bảng `N đơn có ghi chú` với từng dòng dạng `Mã đơn - Private note, Buyer note` (có nút 📋 Copy danh
   sách / Đóng). Nếu có cả đơn Payment Processing thì bảng Payment Processing hiện trước, đóng xong mới hiện bảng ghi chú.
 - Lưu ý: vì ghi chú nằm chung trong cột Personalization nên các script/quy trình đọc cột này (vd gửi đơn lên Merchize/ZooTop) cũng sẽ thấy ghi chú.
+
+## Auto Tracking chế độ HÀNG LOẠT: tích chọn nhiều đơn → Complete order → điền chung (v3.22)
+
+Thay vì mở modal "Complete order" cho từng đơn, nút **Bắt đầu** giờ làm theo luồng của bạn khi trang có ô tích chọn đơn:
+1. Quét hết đơn trên trang, tra tracking + hãng từ Sheet (như cũ). Chỉ giữ đơn **đã có tracking và hãng**; bỏ qua đơn không có
+   trên Sheet, chưa có tracking, Payment Processing, hoặc nút Complete order bị khoá.
+2. Chia **lô, mỗi lô tối đa 10 đơn** (hằng số `SO_DON_MOI_LO`; chưa rõ Etsy có giới hạn số đơn mỗi lần không nên chia nhỏ cho an toàn).
+3. Mỗi lô: bỏ tích mọi đơn đang chọn → **tích** các đơn của lô (`clg-checkbox name=<mãĐơn>`) → bấm **Update progress** trên thanh công cụ
+   → **Complete order** → hộp thoại **"Complete N orders"**.
+4. Ghép từng dòng của hộp thoại theo **mã đơn** (nằm trong `name="carrierNameSelect-<mãĐơn>"` / `trackingCode-<mãĐơn>`), **đối chiếu thêm tên người mua,
+   thành phố/bang, số tiền** với dòng trên danh sách. Điền hãng (so khớp theo **tên hãng trong danh sách của từng tài khoản** — danh sách này khác nhau
+   giữa các shop; không có thì chọn `Other` và nhập tên hãng vào ô riêng) rồi tracking. Giữ nguyên Ship date / Note to buyer.
+5. Đọc lại từng ô, chỉ khi **mọi dòng khớp và nút `Complete orders` đã mở khoá** mới tự bấm. **Chỉ cần 1 dòng lệch** (đơn khác lô, sai tên/thành phố/số tiền,
+   điền chưa đúng, nút vẫn khoá): **không bấm**, để nguyên hộp thoại và báo đỏ để bạn tự xem. (Etsy gửi email báo giao hàng cho khách khi bấm nên rất khó thu hồi.)
+6. Bấm xong mà hộp thoại không đóng (nút quay mãi) → dừng cả lượt như cũ, bấm F5 rồi Bắt đầu lại.
+
+**v3.23 sửa lỗi**: chạy thật báo hàng loạt `Đơn không có nút Complete order → bỏ qua` cho mọi đơn dù có tracking. Nguyên nhân: mỗi dòng đơn có
+NHIỀU menu thả xuống, menu tên người mua ("View user profile…") nằm TRƯỚC menu Update progress, mà code chỉ xét menu đầu tiên nên không thấy nút
+`Complete order`. Nay tìm nút này trong tất cả menu của dòng.
+
+**v3.24 sửa lỗi**: đơn **nước ngoài** bị coi là lệch (vd hộp thoại ghi `Guelph, Canada` còn danh sách có bang `ON`) nên script dừng cả lô. Hộp thoại hiện
+`Thành phố, Bang` với đơn Mỹ nhưng `Thành phố, Nước` với đơn nước ngoài. Nay đối chiếu địa chỉ bằng **dòng tóm tắt dưới tên người nhận** (đúng chữ hộp thoại hiện),
+hoặc ít nhất khớp tên thành phố, không còn bắt buộc khớp bang. Vẫn đối chiếu mã đơn, tên người mua và số tiền.
+
+**v3.27 — lô 50 đơn**: `SO_DON_MOI_LO = 50` (lô 5 đơn đã chạy mượt). Hộp thoại càng nhiều đơn thì mỗi lần đổi 1 ô Etsy vẽ lại càng lâu, nên sau mỗi lần nhập ô script nghỉ tối thiểu 0,4 giây
+**rồi đợi trang "yên"** (khung hình đến nhanh < 50ms, 2 lần liên tiếp; tối đa 4 giây) — tự giảm tốc khi trang nặng thay vì dồn lệnh gây treo tab. Lô 50 đơn mất khoảng 1–2 phút ở bước điền.
+Nếu vẫn treo thì giảm `SO_DON_MOI_LO` (vd 20).
+
+**v3.26 — hoàn tác v3.25**: bỏ độ trễ khi nhập ô làm **treo tab** ("Page Unresponsive") ở bước chọn hãng/nhập tracking, vì mỗi lần đổi 1 ô Etsy vẽ lại cả hộp
+thoại (nhiều đơn) nên nhập liên tiếp không nghỉ là quá tải. Nay nghỉ **0,4 giây** (`DO_TRE_NHAP_O_MS`) sau mỗi lần chọn hãng / nhập tên hãng / nhập tracking, và **mỗi lô còn tối đa 5 đơn**
+(`SO_DON_MOI_LO`, trước là 10) để mỗi lần vẽ lại nhẹ hơn. Muốn nhanh hơn thì tăng dần `SO_DON_MOI_LO` hoặc giảm `DO_TRE_NHAP_O_MS`, thử từng bước.
+
+**v3.25**: bỏ độ trễ giữa các thao tác **nhập ô** (chọn hãng, nhập tên hãng, nhập tracking) trong hộp thoại hàng loạt — điền liền tay. Vẫn còn nghỉ ngắn khi tích chọn đơn, mở menu, và trước lúc đọc lại/bấm Complete orders.
+
+**v3.31 — bỏ ô chọn "Sự kiện nhập ô"**: đã chốt dùng *Chỉ input* (chạy được trên Etsy thật), nên **bỏ hẳn ô chọn** và chế độ thử trên panel cho gọn. Hộp thoại hàng loạt luôn chỉ bắn
+sự kiện `input` khi nhập tracking/tên hãng (hằng số `SU_KIEN_NHAP_O_HANG_LOAT`). Log vẫn ghi `Điền N đơn mất X giây.` Cách cũ từng đơn một vẫn bắn cả `input` và `change`.
+
+**v3.30 — mặc định "Chỉ input"**: đã chạy thử trên Etsy thật, chế độ *Chỉ input* điền và hoàn tất đơn bình thường (log `Điền 2 đơn mất 2 giây (sự kiện nhập ô: input)`), nên đặt làm
+mặc định (shop nào chưa tự chọn sẽ dùng *Chỉ input*). Ô chọn vẫn còn để đổi sang *Cả hai* hoặc *Chỉ change* nếu cần.
+
+**v3.29 — thử giảm số lần Etsy phải vẽ lại**: mỗi lần nhập tracking/tên hãng script bắn 2 sự kiện (`input` rồi `change`), mỗi sự kiện có thể làm Etsy vẽ lại cả hộp thoại.
+Trong khối Auto Tracking có ô chọn **"Sự kiện nhập ô"**: *Cả hai* (mặc định, như cũ) / *Chỉ input* / *Chỉ change*. Chọn thử chế độ 1 sự kiện trên **lô nhỏ**: nếu nút `Complete orders`
+vẫn mở khoá sau khi điền thì Etsy chỉ cần sự kiện đó và số lần vẽ lại giảm một nửa. Nếu nút không mở khoá, script **dừng an toàn, không bấm gì** và gợi ý đổi lại "Cả hai".
+Sau mỗi lô log ghi `Điền N đơn mất X giây (sự kiện nhập ô: …)` để so sánh các chế độ. Cách cũ từng đơn một luôn dùng cả hai sự kiện.
+
+**v3.32 — lỗi "quá thời gian chờ (nút Update progress (thanh chọn hàng loạt))"** (tích 27 đơn xong nhưng script không tìm được/không bấm được nút `Update progress` trên thanh công cụ): chưa xác định
+chắc nguyên nhân (thanh này đổi giao diện theo độ rộng cửa sổ / số đơn chọn), nên làm 3 việc: (1) tìm nút **rộng hơn** (`clg-chip-button`, `clg-button`, `button`, `role=button` nằm ngoài các dòng đơn, chữ bắt đầu bằng "Update progress");
+(2) chờ **tối đa 15 giây** (trước là 8) để Etsy cập nhật thanh chọn sau khi tích nhiều đơn; (3) nếu vẫn lỗi thì ghi **log chẩn đoán**
+`(Chẩn đoán: thấy N nút "Update progress", M nút bị khoá; đang tích K đơn.)` và **tự bỏ tích hết** các đơn (không để lại 27 đơn đang tích). Nếu còn lỗi, gửi HTML của thanh công cụ lúc đó + dòng chẩn đoán.
+Cũng tìm menu qua `aria-controls` nếu nút không nằm trong `clg-menu`.
+
+**v3.35 sửa lỗi lệch nhầm do ký tự đặc biệt trong tên**: hộp thoại hàng loạt của Etsy hiện tên bị mã hoá 2 lần (vd `O'Brien` thành chữ `O&#39;Brien`) nên so với danh sách (`O'Brien`) báo lệch
+và dừng cả lô (`hannah o&#39;brien` ≠ `hannah o'brien`). Nay khi so sánh tên/địa chỉ script giải mã thực thể HTML (`&#39;`, `&amp;`…) và gộp các dấu nháy cong (`’` `‘`) thành `'` ở cả 2 phía.
+
+Trang không có ô tích chọn (hoặc đặt `HANG_LOAT = false`) thì chạy **cách cũ từng đơn một**. Có độ trễ ngẫu nhiên giữa các thao tác; bấm Dừng/Tạm dừng vẫn hoạt động.
+
+## Nút Copy mã đơn ở trang danh sách đơn và trang tin nhắn (v3.28)
+
+- **Trang đơn hàng** (`/your/orders…`): mỗi đơn có nút nhỏ **Copy** ngay sau giá tiền (`#4270944623 $40.98 [Copy]`, đúng chỗ khoanh đỏ).
+- **Trang tin nhắn** (`/messages/…`, script thêm `@match https://www.etsy.com/messages*`): nút **Copy** nằm ngay trước mã đơn ở cột thông tin đơn bên phải
+  (`[Copy] #4271044190 ↗`). Chỉ gắn vào khung thông tin đơn (cùng hàng với tiêu đề "Ordered <ngày>"), không gắn vào link mã đơn nằm trong nội dung tin nhắn.
+  Trang tin nhắn chỉ có nút Copy, **không hiện panel Order Scraper**.
+- Bấm = copy **chỉ phần số** của mã đơn (không có dấu `#`), nút đổi thành **✓ Copied** 2 giây rồi trở lại "Copy" (giống nút copy tiêu đề). Tự thêm cho đơn/cuộc trò chuyện mới khi trang đổi.
+
+## Sheet gộp nhiều đơn của cùng khách + báo trùng địa chỉ khi xuất đơn (v3.33)
+
+**Auto Tracking — ô ORDER CODE gộp nhiều mã đơn**: khách đặt tách đơn cùng địa chỉ, trên Sheet gộp thành 1 dòng, ví dụ `4273360170, 4268523697` (thứ tự bất kỳ,
+ngăn cách dấu phẩy/xuống dòng/khoảng trắng). Script tách thành từng mã (mỗi mã ≥ 8 chữ số, có thể kèm 1 chữ cái hậu tố như `12345678901a`) và **mỗi đơn đều
+dùng chung tracking + hãng của dòng đó**. Dòng chỉ có 1 mã vẫn xử lý như cũ. Chế độ hàng loạt: cả 2 đơn nằm trong cùng lô và cùng điền 1 tracking.
+
+**Xuất đơn — cảnh báo trùng địa chỉ**: nếu trong **cùng 1 lần xuất** có từ 2 đơn **khác mã** mà địa chỉ giao giống hệt nhau (địa chỉ 1, 2, thành phố, bang, mã bưu điện, quốc gia;
+không phân biệt hoa/thường và khoảng trắng thừa; **không tính tên**) thì sau khi xuất hiện bảng `N địa chỉ trùng giữa các đơn khác mã`, mỗi dòng dạng
+`mã1 + mã2 — Tên — địa chỉ` (có nút Copy / Đóng). Thứ tự các bảng sau khi xuất: Payment Processing → Ghi chú → Trùng địa chỉ. Một đơn nhiều sản phẩm không bị tính là trùng với chính nó.
+
+## Earnings theo mã đơn: bỏ qua mã sai định dạng + cảnh báo Earnings bất thường (v3.34)
+
+- **Mã sai định dạng**: mã đơn Etsy chỉ gồm chữ số (vd `4273360170`). Mã có **hậu tố chữ cái** (`12345678901a`) hoặc ký tự lạ thì chắc chắn không quét được → **không quét**, điền **Earnings = 0**,
+  rồi hiện bảng `N mã đơn không đúng định dạng` liệt kê các mã đó.
+- **Earnings bất thường**: đơn Etsy thường chỉ có giá trị 0–1000$, nhưng khi có **hoàn tiền (refund)** Etsy có thể trả số **âm** hoặc **rất lớn** (hàng triệu $). Script **vẫn điền** số đó vào file,
+  nhưng nếu Earnings **< 0 hoặc > $1000** (`EARNINGS_TOI_DA`) thì gom lại và hiện bảng `N đơn có Earnings bất thường` (mã đơn — số tiền, có nút Copy) để bạn kiểm tra.
+  Áp dụng cho cả "Earnings theo mã đơn" lẫn "Quét đơn + Earnings". Đúng $1000.00 và 0 không bị coi là bất thường.
+- Thứ tự bảng khi quét đơn: Payment Processing → Ghi chú → Trùng địa chỉ → Earnings bất thường.
 
 ## Đóng bảng "Order details" sau mỗi đơn
 
@@ -2859,6 +3161,15 @@ dòng đó để script tra lại.
 - **`/fullupdate`** chạy giống `/update` nhưng báo đầy đủ: phân loại đơn theo Date Fulfill từng tab, thời gian từng bước, và một tin riêng liệt kê các đơn đang chờ tra tracking kèm trạng thái trên Merchize (`order_progress_status`, `tracking_status`; đơn tách thì liệt kê từng đơn mã + chữ cái; không thấy trong 100 đơn mới nhất thì ghi rõ). Link `/run?key=...&full=1` cũng cho bản đầy đủ.
 - **Đơn bị huỷ ở nhà cung cấp này rồi fulfill ở nhà cung cấp kia** (đều có base cost nên bị ghi đè qua lại): nhà cung cấp hiện tại do cột AC quyết định. AC = `Merchize` thì Worker không lấy tracking/cost từ sheet ZooTop; AC = `ZooTop` thì Worker không lấy tracking/cost từ Merchize (cả lịch chạy lẫn webhook). Dòng ZooTop có cột B (trạng thái) chứa cancel/huỷ cũng bị bỏ qua. Khi đổi nhà cung cấp, nhớ đổi AC cho đúng.
 
+## Xóa shop từ xa và đổi tên tab mà không mất cấu hình
+
+- **`/xoashop <số hoặc tên>`** (số theo danh sách `/shops`, vd `/xoashop 2` hoặc `/xoashop Sheet6`): bot hỏi lại, gõ lại kèm `ok` ở cuối (vd `/xoashop Sheet6 ok`) mới xóa. Xóa khỏi Worker mục shop đó (kể cả mục khai báo trong biến `STORES` trên Cloudflare, vì KV ghi đè bằng giá trị rỗng), kèm token và webhook key của nó. Muốn dùng lại phải cài lại ở panel Merchize.
+- **Đổi tên tab (userscript v1.81):** đổi tên tab trong Google Sheets như bình thường, rồi mở tab đó, panel Merchize hiện nút **"Tab vừa đổi tên? Chuyển cấu hình từ tên cũ"** (chỉ hiện khi tab chưa có store mà máy còn cấu hình của tab khác). Bấm nút, chọn tên cũ (script gợi ý các tab có cấu hình nhưng không còn trong file), xác nhận: script chuyển store, token, sheet ZooTop sang tên mới, đồng thời Worker đổi tên mục tương ứng và giữ nguyên token, webhook key, sheet ZooTop (Worker nhớ tên cũ để webhook vẫn khớp đơn). Không phải nhập lại Base URL, token hay key. Nếu bạn dùng nhiều máy, mỗi máy bấm nút này một lần ở tab đã đổi tên (hoặc lưu lại store cho tab đó).
+
+## Lệnh /shops: xem các shop Worker đang theo dõi nằm ở file / tab nào
+
+Nhắn `/shops` cho bot: liệt kê từng shop (tên trong tin cập nhật là tên tab ở Sheet) kèm tên file Sheet, tên tab thật và link mở thẳng tab đó (`...#gid=...`). Dòng nào ghi "không thấy tab này trong file" là tab đã bị xóa hoặc đổi tên; "service account chưa được chia sẻ file này" là Worker chưa có quyền đọc file đó. Muốn bỏ một shop: mở đúng tab đó (link trong tin), bấm "Bỏ store của tab này" trong panel Merchize. Cũng xem được bằng `GET /config?key=<key>` (trường `spreadsheetId` và `sheet` của từng shop).
+
 ## Lệnh /update trên Telegram
 
 Bot trả lời ngay "Đang cập nhật, kết quả sẽ gửi khi xong..." rồi mới chạy. Lệnh chạy trong thời gian Cloudflare cho phép sau khi trả lời (khoảng 30 giây), nên Worker giới hạn 20 giây: quá hạn thì dừng tra thêm, ghi Sheet và gửi tin tóm tắt kèm dòng "Dừng sớm ...", nhắn /update lần nữa để chạy tiếp (các đơn chưa tra được xoay vòng tiếp nối). Lệnh `statistic-issues` của các store được gọi song song để chạy nhanh hơn. Lịch tự động (cron) và link /run không bị giới hạn này. Để nhanh hơn: các sheet ZooTop được đọc cùng lúc và chỉ đọc các cột cần dùng (C:D, AB:AC, AF), các thông báo chờ trong KV đọc song song. Tin /update còn có mục "Phân loại đơn theo Date Fulfill" cho từng tab: số đơn trong 10 ngày, đã có tracking, chờ tra, ZooTop, AC trống/chỉ định, lỗi, đánh dấu Cũ (AC = "Cũ", không có ngày), thiếu ngày (có trạng thái khác nhưng không đọc được Date Fulfill nên bị bỏ qua, kèm vài mã đơn mẫu), quá 10 ngày; dùng để biết vì sao đơn không được tra tracking. Tin /update có dòng "Thời gian (giây)" cho biết từng bước mất bao lâu (đọc Sheet, thông báo chờ, ZooTop, Request update, tra tracking Merchize, ghi Sheet).
@@ -2988,6 +3299,7 @@ Chạy 24/7, **không cần mở Sheet**:
 
 Tìm dòng trong các tab khai báo ở biến `STORES` theo mã đơn Etsy (cột C) và Account (cột B, nếu
 thông báo có gửi). Ticket tìm theo mã RX ở cột AD.
+Tin Telegram của webhook (ticket, địa chỉ lỗi...) có thêm dòng `Shop: <tên tab>`: lấy theo secret key riêng của shop, nếu không có thì tìm theo mã RX/mã đơn trong các tab.
 
 | Nguồn | Ghi vào |
 |---|---|
@@ -3189,6 +3501,35 @@ Giữ chuột vào thanh tiêu đề rồi kéo để đưa panel ra chỗ khác
 Ẩn/Hiện; kéo xong không bị ẩn/hiện nhầm (ngưỡng 5px). Vị trí được nhớ qua `GM_setValue`, và panel
 luôn được giữ trong màn hình khi thu nhỏ cửa sổ.
 
+## v2.1: quét qua API của Etsy (nhanh, chính xác hơn)
+
+Trang sao kê tự gọi 2 API nội bộ; script gọi lại y hệt từ chính trang Etsy (tự mang cookie đăng
+nhập, không cần nhập khoá gì):
+
+- `/api/v3/ajax/bespoke/shop/{id}/payments/monthly-statement-data?month&year&summary=true&statements=false`
+  trả trang đầu và tổng số dòng của tháng (`number_of_ledger_entries`).
+- `/api/v3/ajax/shop/{id}/payments/ledger-entries?limit&max_sequence&offset&month_range=true&month&year`
+  trả các trang tiếp theo.
+
+Shop id tự lấy từ request mà trang đã gọi. Deposit nhận diện bằng `parent_category = "deposit"`
+(hoặc `type_raw` bắt đầu bằng `DISBURSE`) thay vì dò chữ trên bảng; số tiền vẫn tách từ chữ
+("₪14,259.99 sent to your bank account") vì `netMoney` của dòng deposit là `null`; đơn vị tiền lấy
+từ `currencyCode`. Cột "Trang" là trang tương ứng trên web (30 dòng/trang).
+
+Kiểm tra đủ dữ liệu: số dòng tải được phải bằng tổng Etsy báo (trừ khi đã đi qua ngày bắt đầu).
+Không đủ, hoặc API lỗi, hoặc không tìm thấy shop id thì script tự chuyển sang cách quét bảng như cũ.
+
+## v2.2: chỉ quét qua API, bỏ cách quét bảng
+
+Bỏ hẳn cách quét bảng trên trang (bấm phân trang, cuộn, chuyển tháng bằng tải lại trang); script
+chỉ còn lấy dữ liệu qua API (xem v2.1), file gọn từ ~1050 xuống ~580 dòng. Quét nhiều tháng không
+còn tải lại trang: mọi tháng được lấy ngay tại trang đang mở.
+
+Không còn phương án dự phòng, nên khi có vấn đề script báo thẳng trên panel:
+- Không tìm thấy shop id hoặc API lỗi: hiện "Lỗi: ..." và dừng.
+- Số dòng tải được ít hơn tổng Etsy báo: vẫn hiện kết quả, kèm "CẢNH BÁO: kết quả có thể thiếu"
+  và tháng bị thiếu.
+
 # Dashboard tiền Etsy (Google Apps Script)
 
 Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
@@ -3256,7 +3597,7 @@ và không còn báo lỗi `requireScopes` khi manifest chưa có quyền này.
 - Đọc được số tiền VND (`₫9,608,870 VND`, `9.608.870 VND`). Tab `Funds` thêm cột H Số tiền gốc, I Tiền tệ, J Tỉ giá;
   cột C (USD) = H / J. Tỉ giá lấy từ ô B5 tab `Cài đặt Dashboard` (mặc định `GOOGLEFINANCE("CURRENCY:USDVND")`, tỉ giá
   hiện tại, gõ số cố định cũng được). Sửa cột J của từng dòng nếu muốn đúng tỉ giá ngày nhận.
-- Tự nhận account theo dòng `Shop OlavenStore` trong email (tab có tên chứa `OlavenStore`), không cần điền từ khoá.
+- Tự nhận account theo dòng `Shop <tên shop>` trong email (tab có tên chứa tên shop đó), không cần điền từ khoá.
 - Đổi câu tìm kiếm hoặc ngày bắt đầu thì lần làm mới sau quét lại Gmail từ đầu.
 
 ## Không tìm thấy email Funds (v1.4)
@@ -3286,7 +3627,7 @@ Funds không đổi (vẫn tính mọi khoản).
 
 ## Tiền tệ theo email Funds + thống kê nhà cung cấp fulfill (v1.7)
 
-- **Tiền tệ theo account:** mỗi account dùng loại tiền của email Funds (vd OlavenStore nhận VND, NewdesignPuertoRico nhận USD).
+- **Tiền tệ theo account:** mỗi account dùng loại tiền của email Funds (vd Shop A nhận VND, Shop B nhận USD).
   Funds hiện đúng số tiền trong email; Earnings, Base Cost (USD) quy ra VND theo tỉ giá ô B5 tab `Cài đặt Dashboard`.
   Muốn ép loại tiền thì điền `USD`/`VND` ở cột E (Tiền tệ hiển thị) của tab `Cài đặt Dashboard`.
 - Dashboard thêm ô **Đơn vị tiền** (I4): `Theo account` (mặc định: theo account đang chọn, chọn Tất cả thì USD), `USD`, `VND`.
@@ -3334,3 +3675,9 @@ Cài đặt (1 lần): trong Apps Script bấm **+ → HTML**, đặt tên đún
 Lỗi `Các quyền được chỉ định không đủ để gọi Ui.showModalDialog ... script.container.ui` (v2.0.1): project có
 `appsscript.json` tự khai báo `oauthScopes`, cần thêm `"https://www.googleapis.com/auth/script.container.ui"` vào danh sách đó,
 Lưu, mở lại giao diện và cho phép. Từ v2.0.1 menu tự báo hướng dẫn này thay vì hiện lỗi.
+
+### Tự điền link design (F, G)
+
+Bấm nút "Tự fill link design (F, G)" (riêng, không chạy khi Kiểm tra/Gửi đơn): dòng nào thiếu link ở cột F hoặc G sẽ được script tự điền từ dòng gần nhất phía trên (cùng tab) có cột D (link mockup) giống hệt từng ký tự, cột H (title), cột I (color) và cột L giống nhau (H, I, L không phân biệt hoa thường). Chỉ điền ô đang trống, không ghi đè ô đã nhập. Ô tự điền được tô vàng nhạt để bạn kiểm tra lại.
+
+**v3.36 điền hàng loạt theo 3 pha**: trong hộp thoại "Complete N orders", script chọn hãng cho tất cả đơn, rồi điền tên hãng cho các đơn "Other", rồi điền tracking cho tất cả; mỗi pha chỉ chờ trang yên 1 lần ở cuối (trước đó chờ sau từng ô). Giữa các đơn trong cùng pha vẫn nghỉ ngắn để không treo tab. Thứ tự trong từng đơn không đổi, bước kiểm tra lại trước khi bấm Complete giữ nguyên. Đơn lẻ (cách cũ) không đổi. Chưa thử trên Etsy thật, chỉ kiểm tra cú pháp.

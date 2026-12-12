@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.80
+// @version      1.86
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -23,7 +23,7 @@
   'use strict';
 
   // ====== CAU HINH ======
-  const SCRIPT_VERSION = '1.80';
+  const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.86'; // lay tu @version cua script dang chay
   // Link ban moi nhat tren GitHub (nhanh main). Nhanh bi xoa / doi ten thi sua link nay va 2 dong
   // @updateURL / @downloadURL o dau file.
   const LINK_CAP_NHAT = 'https://raw.githubusercontent.com/tempohie-spec/etsy/main/merchize-order-sender.user.js';
@@ -50,6 +50,7 @@
     color: 8,          // I
     size: 9,           // J
     quantity: 10,      // K
+    cotL: 11,          // L (dung de khop khi tu dien link design)
     name: 13,          // N
     address1: 14,      // O
     address2: 15,      // P
@@ -300,6 +301,50 @@
   }
   function canDongBo(title) {
     return !!docWorker() && !!layStore(title) && docDaDongBo()[getSpreadsheetId() + '|' + title] !== chuKyTab(title);
+  }
+
+  // Doi ten tab: chuyen cau hinh cuc bo (store, sheet ZooTop, don loi Buoc 1, trang thai da dong bo) tu ten tab cu sang ten tab moi.
+  function chuyenCauHinhCucBo(cu, moi) {
+    const st = docCacStore();
+    if (st[cu]) { st[moi] = st[cu]; delete st[cu]; GM_setValue('mz_stores', JSON.stringify(st)); }
+    const zoo = docCacSheetZooTop();
+    if (zoo[cu]) { zoo[moi] = zoo[cu]; delete zoo[cu]; GM_setValue('mz_zootop_targets', JSON.stringify(zoo)); }
+    const loi = docDonLoiBuoc1();
+    if (loi[cu]) { loi[moi] = loi[cu]; delete loi[cu]; GM_setValue('mz_loi_buoc1', JSON.stringify(loi)); }
+    const dds = docDaDongBo();
+    delete dds[getSpreadsheetId() + '|' + cu];
+    GM_setValue('mz_synced', JSON.stringify(dds));
+  }
+
+  // Tab vua doi ten: chon ten tab cu (cau hinh cuc bo khong con tab nao trong file) roi chuyen store + ZooTop sang ten moi,
+  // Worker doi ten muc tuong ung (giu token, webhook key, sheet ZooTop). Khong phai nhap lai Base URL / token / key.
+  async function doiTenCauHinhTab(tenMoi) {
+    if (layStore(tenMoi)) return `Tab "${tenMoi}" đã có store Merchize, không cần chuyển cấu hình.`;
+    const { spreadsheetId } = await layTrangTinhDangMo();
+    const meta = await sheetsApiFetch(`${spreadsheetId}?fields=sheets.properties.title`, { method: 'GET' });
+    const tonTai = new Set((meta.sheets || []).map((x) => x.properties.title));
+    const ungVien = Object.keys(docCacStore()).filter((k) => !tonTai.has(k));
+    if (!ungVien.length) return 'Không thấy cấu hình nào của tab đã đổi tên: mọi tab đã cài store đều còn trong file này. Nếu tab cũ ở file khác, hãy lưu store mới cho tab này.';
+    let tenCu = ungVien[0];
+    if (ungVien.length > 1) {
+      const so = parseInt(W.prompt(`Tab "${tenMoi}" trước đây tên là gì?\n${ungVien.map((k, i) => `${i + 1}. ${k}`).join('\n')}\nNhập số:`, '1'), 10);
+      if (!so || so < 1 || so > ungVien.length) return 'Đã hủy.';
+      tenCu = ungVien[so - 1];
+    }
+    if (!W.confirm(`Chuyển toàn bộ cấu hình (store, token, sheet ZooTop) từ tab "${tenCu}" sang tab "${tenMoi}"?`)) return 'Đã hủy.';
+    const dong = [];
+    if (docWorker()) {
+      try {
+        const kq = await goiWorker('POST', '/config', { spreadsheetId, sheet: tenMoi, doiTen: { tuSheet: tenCu } });
+        dong.push(`Worker: đã đổi tên mục thành "${kq.khoa}" (giữ nguyên token, webhook key, sheet ZooTop).`);
+      } catch (e) {
+        if (!/chưa có tab/.test(e.message)) throw e;
+        dong.push('Worker chưa có mục của tab cũ, sẽ tự đồng bộ tab mới lên Worker sau.');
+      }
+    }
+    chuyenCauHinhCucBo(tenCu, tenMoi);
+    if (docWorker() && !dong.some((d) => /chưa có mục/.test(d))) danhDauDaDongBo(tenMoi);
+    return [`Đã chuyển cấu hình từ tab "${tenCu}" sang tab "${tenMoi}".`, ...dong].join('\n');
   }
 
   // So sanh "1.53" voi "1.9": theo tung so.
@@ -569,7 +614,7 @@
     props.forEach((p) => { tenTabTheoGid[p.sheetId] = p.title; });
     const active = props.find((p) => p.sheetId === gid) || props[0];
     if (!active) throw new Error('Không tìm thấy trang tính đang mở.');
-    return { spreadsheetId, title: active.title };
+    return { spreadsheetId, title: active.title, sheetId: active.sheetId };
   }
 
   // soDongCuoi: chi doc tieu de + N dong cuoi (theo cot orderNumber). Ket qua van danh so theo dong that:
@@ -1490,6 +1535,65 @@
     GM_setValue('mz_loi_buoc1', JSON.stringify(all));
   }
 
+  // ============ TU DIEN LINK DESIGN (F, G) ============
+  // Dong con thieu F/G: tim dong GAN NHAT phia tren (cung tab) co D (mockup) giong het, cung H (title), I (color) va L,
+  // lay F/G cua dong do vao cac o con trong. O tu dien duoc to mau de nguoi dung kiem tra lai.
+  const MAU_TU_DIEN = { red: 1, green: 0.95, blue: 0.6 };
+  async function tuDienLinkDesign(spreadsheetId, title, sheetId, rows) {
+    const can = [];
+    rows.forEach((r, i) => {
+      if (i === 0 || !r || !cell(r, COL.orderNumber) || !cell(r, COL.mockUpFront)) return;
+      const st = cell(r, COL.status);
+      if (st && !st.startsWith(STATUS_ERROR_PREFIX.trim())) return;
+      if (laLink(cell(r, COL.designFront)) && laLink(cell(r, COL.designBack))) return;
+      can.push(i);
+    });
+    if (!can.length) return { soO: 0, soDong: 0 };
+    // Doc toan bo C:I de tim lich su (ke ca dong cu hon cac dong dang quet).
+    const d = await sheetsApiFetch(`${spreadsheetId}/values/${encodeURIComponent(`'${title}'!C:L`)}?valueRenderOption=FORMATTED_VALUE`, { method: 'GET' });
+    const ls = d.values || [];
+    const g = (i, c) => str(((ls[i] || [])[c - 2]));
+    const khoa = (i) => [g(i, COL.mockUpFront), g(i, COL.title).toLowerCase(), g(i, COL.color).toLowerCase(), g(i, COL.cotL).toLowerCase()].join('\u0001');
+    const gv = [], mau = [];
+    let soDong = 0;
+    can.forEach((i) => {
+      const k = khoa(i);
+      if (!g(i, COL.mockUpFront)) return;
+      let nguon = -1;
+      for (let j = i - 1; j >= 1; j--) {
+        if (khoa(j) === k && (laLink(g(j, COL.designFront)) || laLink(g(j, COL.designBack)))) { nguon = j; break; }
+      }
+      if (nguon < 0) return;
+      let co = false;
+      [COL.designFront, COL.designBack].forEach((c) => {
+        const cur = cell(rows[i], c);
+        const moi = g(nguon, c);
+        if (cur || !laLink(moi)) return;
+        rows[i][c] = moi;
+        for (let x = 0; x < c; x++) if (rows[i][x] === undefined) rows[i][x] = '';
+        const col = c === COL.designFront ? 'F' : 'G';
+        gv.push({ range: `'${title}'!${col}${i + 1}`, values: [[moi]] });
+        mau.push({ repeatCell: { range: { sheetId, startRowIndex: i, endRowIndex: i + 1, startColumnIndex: c, endColumnIndex: c + 1 }, cell: { userEnteredFormat: { backgroundColor: MAU_TU_DIEN } }, fields: 'userEnteredFormat.backgroundColor' } });
+        co = true;
+      });
+      if (co) soDong++;
+    });
+    if (!gv.length) return { soO: 0, soDong: 0 };
+    await sheetsApiFetch(`${spreadsheetId}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: gv }) });
+    await sheetsApiFetch(`${spreadsheetId}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: mau }) });
+    return { soO: gv.length, soDong };
+  }
+
+  async function nutTuFillDesign(statusEl) {
+    log(statusEl, '⏳ Đang đọc trang tính...');
+    const { spreadsheetId, title, sheetId } = await layTrangTinhDangMo();
+    const rows = await docTrangTinh(spreadsheetId, title, SO_DONG_CUOI);
+    const td = await tuDienLinkDesign(spreadsheetId, title, sheetId, rows);
+    return td.soO
+      ? `Tab "${title}": đã tự điền ${td.soO} ô link design ở ${td.soDong} dòng (tô vàng nhạt, nên kiểm tra lại).`
+      : `Tab "${title}": không có ô design nào cần/ có thể tự điền (dòng thiếu link phải có dòng phía trên khớp D, H, I, L).`;
+  }
+
   // ============ 3 CHUC NANG CHINH ============
   // cheDo: 'buoc1' = don chua chi dinh di ZooTop (neu tab co sheet ZooTop), don loi duoc luu lai;
   //        'buoc2' = gui lai cac don loi da luu o buoc 1, uu tien ZooTop roi Merchize, con loi thi bo qua.
@@ -1515,9 +1619,9 @@
     // Don da co dong duoc gui/danh dau truoc do (don nhieu dong, cac dong con lai de trong): bo qua, khong bao loi.
     const gomDonTatCa = gomDon(rows).filter((d) => cheDo !== 'buoc2' || donCho.has(d.orderNumber));
     const boQuaDaGui = gomDonTatCa.filter((d) => d.daGuiTruoc).map((d) => d.orderNumber);
-    const ghiChuBoQua = boQuaDaGui.length
+    const ghiChuBoQua = [boQuaDaGui.length
       ? `Bỏ qua ${boQuaDaGui.length} đơn đã có dòng được gửi/đánh dấu trước đó (không báo lỗi): ${boQuaDaGui.slice(0, 10).join(', ')}${boQuaDaGui.length > 10 ? ' ...' : ''}`
-      : '';
+      : ''].filter(Boolean).join('\n');
     const tatCa = gomDonTatCa.filter((d) => !d.daGuiTruoc).map(apDungKieuInCoDinh).map((d0) => {
       const skuTay = d0.rows.map(({ r }) => cell(r, COL.merchizeSku));
       let d = d0;
@@ -1919,6 +2023,8 @@
     [xemCatalogBtn, xemCatalogBox, taiCatalogBtn].forEach((x) => catalogBox.appendChild(x));
     const checkBtn = nut('2. Kiểm tra (điền SKU, chưa gửi)', '#8e24aa');
     const sendBtn = nut('3. Gửi đơn - Bước 1 (ZooTop)', '#4CAF50');
+    const fillBtn = nut('Tự fill link design (F, G)', '#00897b');
+    fillBtn.title = 'Điền F, G cho dòng thiếu link từ dòng gần nhất khớp D, H, I, L';
     const buoc2Btn = nut('4. Bước 2: gửi lại đơn lỗi', '#ef6c00');
     buoc2Btn.style.display = 'none'; // chi hien sau Buoc 1 khi tab co don loi da luu
     sendBtn.title = 'Bước 1: đơn chưa chỉ định đi ZooTop, đơn lỗi được lưu lại';
@@ -1926,12 +2032,14 @@
     const hangGui = el('div', 'display:flex;gap:6px;');
     [sendBtn, buoc2Btn].forEach((x) => { x.style.flex = '1'; x.style.minWidth = '0'; hangGui.appendChild(x); });
     const workerBtn = nut('Cài Worker (link + key, 1 lần)', '#455a64');
+    const doiTenBtn = nut('Tab vừa đổi tên? Chuyển cấu hình từ tên cũ', '#6d4c41');
+    doiTenBtn.style.display = 'none';
     const capNhatBtn = nut(`Cập nhật script (đang dùng v${SCRIPT_VERSION})`, '#5d4037');
 
 
     const statusEl = el('pre', 'white-space:pre-wrap;margin-top:8px;max-height:280px;overflow:auto;font-size:12px;color:#333;');
 
-    [storeInfo, storeBox, zooInfo, zooBox, catalogInfo, catalogBtn, catalogBox, checkBtn, hangGui, capNhatBtn, workerBtn, statusEl]
+    [storeInfo, storeBox, doiTenBtn, zooInfo, zooBox, catalogInfo, catalogBtn, catalogBox, checkBtn, fillBtn, hangGui, capNhatBtn, workerBtn, statusEl]
       .forEach((x) => panel.appendChild(x));
     document.body.appendChild(btn);
 
@@ -2023,7 +2131,7 @@
       }
     });
 
-    const tatCaNut = [saveTokenBtn, boStoreBtn, zooBtn, catalogBtn, taiCatalogBtn, checkBtn, sendBtn, buoc2Btn, capNhatBtn, workerBtn];
+    const tatCaNut = [saveTokenBtn, boStoreBtn, doiTenBtn, zooBtn, catalogBtn, taiCatalogBtn, checkBtn, fillBtn, sendBtn, buoc2Btn, capNhatBtn, workerBtn];
     async function chay(task, nutChay) {
       tatCaNut.forEach((b) => { b.disabled = true; });
       if (nutChay) nutChay.classList.add('mz-busy');
@@ -2052,6 +2160,8 @@
       storeInfo.style.color = st ? '#2e7d32' : '#c62828';
       storeBox.style.display = !st || moSuaStore ? 'block' : 'none';
       boStoreBtn.style.display = st ? 'block' : 'none';
+      // Tab chua co store nhung may nay con cau hinh cua cac tab khac: co the tab vua doi ten.
+      doiTenBtn.style.display = !st && Object.keys(docCacStore()).length ? 'block' : 'none';
       const zoo = docCacSheetZooTop()[title];
       zooInfo.textContent = zoo ? `✅ ZooTop: ${zoo.fileTitle || zoo.sheetTitle}` : 'Tab này chưa dùng ZooTop (bấm để chọn sheet fulfill)';
       zooInfo.style.color = zoo ? '#2e7d32' : '#777';
@@ -2170,10 +2280,18 @@
       hienStore(title);
       return [`Đã bỏ store khỏi tab "${title}".`, ...dong].join('\n');
     })));
+    doiTenBtn.addEventListener('click', () => chay(khongTuDongBo(async () => {
+      const title = tabDaHien || (await layTrangTinhDangMo()).title;
+      const kq = await doiTenCauHinhTab(title);
+      moSuaStore = false;
+      hienStore(title);
+      return kq;
+    }), doiTenBtn));
     catalogBtn.addEventListener('click', () => {
       catalogBox.style.display = catalogBox.style.display === 'none' ? 'block' : 'none';
     });
     taiCatalogBtn.addEventListener('click', () => chay(() => capNhatCatalog(statusEl), taiCatalogBtn));
+    fillBtn.addEventListener('click', () => chay(() => nutTuFillDesign(statusEl), fillBtn));
     checkBtn.addEventListener('click', () => chay(() => kiemTraHoacGui(statusEl, false), checkBtn));
     sendBtn.addEventListener('click', () => chay(() => kiemTraHoacGui(statusEl, true, 'buoc1'), sendBtn));
     buoc2Btn.addEventListener('click', () => chay(() => kiemTraHoacGui(statusEl, true, 'buoc2'), buoc2Btn));
