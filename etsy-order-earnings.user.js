@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.35
+// @version      3.36
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -2894,41 +2894,45 @@
         }
       }
 
-      // 2) Dien hang van chuyen + tracking cho tung don.
+      // 2) Dien theo 3 PHA (v3.36): chon hang cho tat ca don -> dien ten hang (Other) -> dien tracking. Moi pha chi cho trang "yen"
+      // 1 LAN o cuoi (thay vi cho sau tung o nhu v3.35); giua cac don trong cung pha van nghi ngan de khong treo tab.
       const batDauDien = Date.now();
       const ketQuaDien = [];
+      const NGHI_GIUA_DON_MS = 120;
       for (const d of daChon) {
         const sel = modal.querySelector(`select[name="carrierNameSelect-${d.orderId}"]`);
         const matched = matchCarrierOption(sel, d.carrier);
         let tenHangMong = '';
-        // CHO TRANG "THO" sau moi lan doi gia tri: moi o nhap/chon lam React ve lai CA hop thoai (nhieu don) -> bam lien nhieu o
-        // khong nghi lam TREO TAB ("Page Unresponsive" khi bo do tre o v3.25). Xem them ghi chu o fillAndSubmit (cach cu).
-        if (matched) {
-          setNativeValue(sel, matched.value);
-          sel.dispatchEvent(new Event('change', { bubbles: true }));
-          tenHangMong = matched.textContent.trim();
-          await choTrangYen();
-        } else {
-          const other = Array.from(sel.querySelectorAll('option')).find((o) => o.textContent.trim().toLowerCase() === 'other');
-          if (!other) throw new Error(`${LOI_HANG_LOAT}: đơn ${d.orderId} — danh sách hãng không có mục Other.`);
-          setNativeValue(sel, other.value);
-          sel.dispatchEvent(new Event('change', { bubbles: true }));
-          await choTrangYen();
-          const oHang = await waitFor(() => modal.querySelector(`clg-text-input[name="carrierName-${d.orderId}"]`), {
-            timeout: 4000, desc: 'o nhap ten hang (Other) don ' + d.orderId,
-          });
-          await setClgTextInputValue(oHang, d.carrier, SU_KIEN_NHAP_O_HANG_LOAT);
-          tenHangMong = 'other';
-          await choTrangYen();
+        let target = matched;
+        if (!matched) {
+          target = Array.from(sel.querySelectorAll('option')).find((o) => o.textContent.trim().toLowerCase() === 'other');
+          if (!target) throw new Error(`${LOI_HANG_LOAT}: đơn ${d.orderId} — danh sách hãng không có mục Other.`);
         }
+        setNativeValue(sel, target.value);
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        tenHangMong = matched ? matched.textContent.trim() : 'other';
+        ketQuaDien.push({ d, sel, tenHangMong });
+        await sleep(NGHI_GIUA_DON_MS);
+      }
+      await choTrangYen(); // het pha 1
+      for (const { d, tenHangMong } of ketQuaDien) {
+        if (tenHangMong !== 'other') continue;
+        const oHang = await waitFor(() => modal.querySelector(`clg-text-input[name="carrierName-${d.orderId}"]`), {
+          timeout: 4000, desc: 'o nhap ten hang (Other) don ' + d.orderId,
+        });
+        await setClgTextInputValue(oHang, d.carrier, SU_KIEN_NHAP_O_HANG_LOAT);
+        await sleep(NGHI_GIUA_DON_MS);
+      }
+      await choTrangYen(); // het pha 2
+      for (const { d } of ketQuaDien) {
         const oTracking = await waitFor(() => modal.querySelector(`clg-text-input[name="trackingCode-${d.orderId}"]`), {
           timeout: 4000, desc: 'o nhap tracking don ' + d.orderId,
         });
         await setClgTextInputValue(oTracking, d.tracking, SU_KIEN_NHAP_O_HANG_LOAT);
-        await choTrangYen();
-        ketQuaDien.push({ d, sel, tenHangMong });
-        log(`  Đã điền đơn ${d.orderId}.`);
+        await sleep(NGHI_GIUA_DON_MS);
       }
+      await choTrangYen(); // het pha 3
+      for (const { d } of ketQuaDien) log(`  Đã điền đơn ${d.orderId}.`);
 
       log(`  Điền ${ketQuaDien.length} đơn mất ${Math.round((Date.now() - batDauDien) / 1000)} giây.`);
 
