@@ -3,7 +3,7 @@
 // @name:vi      Etsy Auto - Listing Tool
 // @name:en      Etsy Auto - Listing Tool
 // @namespace    etsy-auto-local
-// @version      10.3
+// @version      10.4
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -25,7 +25,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '10.3';
+  const PHIEN_BAN = '10.4';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -4029,9 +4029,58 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     }
 
     const duLieu = await taiAnhCoUploadUuTien2000(url, baoDangThuLai, truocKhiThuLai);
-    const duoi = laySoDuoiFile(url);
+    // v10.4: KHONG tin duoi trong URL. Truoc v10.0 anh goc thuong > 1MB nen LUON duoc ve lai thanh JPEG
+    // (nenAnhChoEtsy); tu v10.0 anh 2000px nhe hon nen bytes CDN duoc gui THANG len Etsy. Doc "chu ky"
+    // dau file de biet dinh dang that; khong phai JPEG/PNG/GIF thi ve lai thanh JPEG truoc khi upload.
+    const dinhDang = dinhDangAnhTuByte(duLieu);
+    const duoi = DUOI_THEO_DINH_DANG[dinhDang] || laySoDuoiFile(url);
     const file = new File([duLieu], `${lamSachTenFile(ten)}.${duoi}`, { type: laMimeTheoDuoi(duoi) });
+    console.log(`[Etsy Auto] Ảnh tải về: ${(duLieu.byteLength / 1024).toFixed(0)} KB, định dạng thật: ${dinhDang}`);
+    if (!DINH_DANG_GUI_THANG.has(dinhDang)) return await veLaiThanhJpeg(file, dinhDang);
     return await nenAnhChoEtsy(file);
+  }
+
+  // v10.4: nhan dien dinh dang anh qua vai byte dau file
+  const DUOI_THEO_DINH_DANG = { jpeg: 'jpg', png: 'png', gif: 'gif', webp: 'webp' };
+  const DINH_DANG_GUI_THANG = new Set(['jpeg', 'png', 'gif']);
+  function dinhDangAnhTuByte(duLieu) {
+    try {
+      const b = new Uint8Array(duLieu, 0, Math.min(32, duLieu.byteLength));
+      const chu = (dau, dai) => String.fromCharCode(...b.slice(dau, dau + dai));
+      if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpeg';
+      if (b[0] === 0x89 && chu(1, 3) === 'PNG') return 'png';
+      if (chu(0, 4) === 'GIF8') return 'gif';
+      if (chu(0, 4) === 'RIFF' && chu(8, 4) === 'WEBP') return 'webp';
+      if (chu(4, 4) === 'ftyp') {
+        const nhan = chu(8, 4);
+        if (/^avi[fs]$/.test(nhan)) return 'avif';
+        if (/^(heic|heix|hevc|mif1|msf1)$/.test(nhan)) return 'heic';
+      }
+      if (/^\s*</.test(chu(0, 16))) return 'html (không phải ảnh)';
+    } catch (e) {}
+    return 'không rõ';
+  }
+
+  async function veLaiThanhJpeg(file, dinhDang) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const tiLe = Math.min(1, CANH_NGAN_TOI_DA_UPLOAD / Math.min(bmp.width, bmp.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bmp.width * tiLe);
+      canvas.height = Math.round(bmp.height * tiLe);
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      const blob = await canvasThanhBlob(canvas, 0.9);
+      if (!blob) throw new Error('canvas.toBlob trả về rỗng');
+      const ten = file.name.replace(/\.[a-z0-9]+$/i, '') + '.jpg';
+      console.log(`[Etsy Auto] Vẽ lại ${dinhDang} → JPEG: ${(file.size / 1024).toFixed(0)} KB → ${(blob.size / 1024).toFixed(0)} KB (${canvas.width}×${canvas.height})`);
+      return await nenAnhChoEtsy(new File([blob], ten, { type: 'image/jpeg' }));
+    } catch (loi) {
+      console.warn(`[Etsy Auto] Không vẽ lại được ảnh ${dinhDang} thành JPEG, gửi nguyên file:`, loi && loi.message);
+      return file;
+    }
   }
 
   function canvasThanhBlob(canvas, chatLuong) {
