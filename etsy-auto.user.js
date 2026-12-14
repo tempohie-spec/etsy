@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Auto - Lay Tieu De, Tag, Ca Nhan Hoa & Tai Anh Full Size (quet tu data-carousel-pagination-list, tai rieng le, khong nen zip, dung Clipboard he thong)
 // @namespace    etsy-auto-local
-// @version      10.0
+// @version      10.1
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -22,7 +22,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '10.0';
+  const PHIEN_BAN = '10.1';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -750,6 +750,8 @@
   // Dong ho dung HEN_GIO (khong bi tab an lam cham) nhu cac cho khac, khong dung chung timeout cua GM_xmlhttpRequest
   // vi no co the khong bao gio goi lai khi ket noi treo truoc luc bat dau.
   const THOI_GIAN_DUNG_DU_LIEU_TAI_ANH = 20000;
+  // v10.1: cho BYTE DAU TIEN lau hon (mo ket noi qua proxy cham, CDN tao co anh lan dau...); da bat dau nhan ma dung 20s moi cat.
+  const THOI_GIAN_CHO_BYTE_DAU_TAI_ANH = 40000;
   // v9.99: 120s -> 300s. Mang/proxy cham (1 anh full size ~40s khi tai MOT MINH, 4 anh cung luc ~160s/anh) thi 120s cat
   // ngang ca 4 anh du van dang nhan du lieu deu -> khong anh nao xong. Treo that da co THOI_GIAN_DUNG_DU_LIEU_TAI_ANH bat.
   const TONG_THOI_GIAN_TOI_DA_TAI_ANH = 300000;
@@ -780,15 +782,19 @@
         }
         ketThuc(reject, new Error(thongDiep));
       };
+      // v10.1: dem so byte da nhan de log phan biet "chua nhan byte nao" (ket noi khong mo duoc) voi "dang tai thi dung".
+      let daNhan = 0;
+      const moTaDaNhan = () => (daNhan > 0 ? `đã nhận ${Math.round(daNhan / 1024)} KB rồi dừng` : 'chưa nhận byte nào');
       const datHenDung = () => {
         HEN_GIO.clearTimeout(henDung);
+        const ms = daNhan > 0 ? THOI_GIAN_DUNG_DU_LIEU_TAI_ANH : THOI_GIAN_CHO_BYTE_DAU_TAI_ANH;
         henDung = HEN_GIO.setTimeout(
-          () => huyVaBao(`GM_xmlhttpRequest không phản hồi sau ${THOI_GIAN_DUNG_DU_LIEU_TAI_ANH / 1000}s (không nhận thêm dữ liệu): ${url}`),
-          THOI_GIAN_DUNG_DU_LIEU_TAI_ANH
+          () => huyVaBao(`GM_xmlhttpRequest không phản hồi sau ${ms / 1000}s (không nhận thêm dữ liệu, ${moTaDaNhan()}): ${url}`),
+          ms
         );
       };
       henTong = HEN_GIO.setTimeout(
-        () => huyVaBao(`GM_xmlhttpRequest không phản hồi sau ${TONG_THOI_GIAN_TOI_DA_TAI_ANH / 1000}s (quá tổng thời gian tối đa): ${url}`),
+        () => huyVaBao(`GM_xmlhttpRequest không phản hồi sau ${TONG_THOI_GIAN_TOI_DA_TAI_ANH / 1000}s (quá tổng thời gian tối đa, ${moTaDaNhan()}): ${url}`),
         TONG_THOI_GIAN_TOI_DA_TAI_ANH
       );
       datHenDung();
@@ -797,8 +803,14 @@
         url,
         responseType: 'arraybuffer',
         timeout: TONG_THOI_GIAN_TOI_DA_TAI_ANH,
-        onprogress: () => {
-          if (!daXong) datHenDung(); // con nhan du lieu -> chua treo
+        onprogress: (e) => {
+          if (daXong) return;
+          const loaded = e && Number(e.loaded);
+          if (Number.isFinite(loaded) && loaded > 0) {
+            if (loaded <= daNhan) return; // khong co byte moi -> khong tinh la con chay
+            daNhan = loaded;
+          }
+          datHenDung(); // con nhan du lieu -> chua treo
         },
         onload: (res) => {
           if (res.status >= 200 && res.status < 300) {
@@ -3969,19 +3981,36 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
   // ---- Tai anh ve thanh File de nhoi vao o upload ----
 
   // v10.0: anh de UPLOAD tai ban rong 2000px (il_2000xN) thay vi ban goc il_fullxfull (vai MB): 2000px la co Etsy khuyen dung
-  // va la co script van nen xuong truoc khi upload (CANH_NGAN_TOI_DA_UPLOAD), nen tai ban goc chi ton bang thong (nguoi dung do
-  // tren may ao: ban 2000 hien nhanh hon ro). Etsy bao loi cho ban 2000 (ma HTTP khac 2xx) thi tai lai ban goc.
+  // va la co script van nen xuong truoc khi upload (CANH_NGAN_TOI_DA_UPLOAD), nen tai ban goc chi ton bang thong.
+  // v10.1 (theo log that: cung 1 anh ban 2000 treo 3 lan lien, "khong nhan them du lieu"):
+  //   - ban 2000 TREO / loi mang -> chuyen sang ban 1000px (il_1000xN) ngay, khong thu lai ban 2000 nua;
+  //   - Etsy bao MA LOI (ban 2000 hoac 1000 khong co) -> tai ban goc.
   // Tai anh xuong may (Alt+G) van lay ban goc.
   const CO_ANH_UPLOAD = 'il_2000xN';
+  const CO_ANH_UPLOAD_KHI_TREO = 'il_1000xN';
+  const laLoiMaHttp = (loi) => /Lỗi tải ảnh \(mã \d+\)/.test(String(loi && loi.message));
   async function taiAnhCoUploadUuTien2000(url, baoDangThuLai, truocKhiThuLai) {
     const url2000 = url.replace('il_fullxfull', CO_ANH_UPLOAD);
     if (url2000 === url) return taiMotAnhVoiRetry(url, 2, baoDangThuLai, truocKhiThuLai);
-    try {
-      return await taiMotAnhVoiRetry(url2000, 2, baoDangThuLai, truocKhiThuLai);
-    } catch (loi) {
-      if (!/Lỗi tải ảnh \(mã \d+\)/.test(loi.message)) throw loi; // mang cham/treo: tai ban goc con lau hon, khong thu
-      console.warn(`[Etsy Auto] Ảnh ${CO_ANH_UPLOAD} lỗi (${loi.message}), tải bản gốc:`, url);
+    const taiBanGoc = (lyDo) => {
+      console.warn(`[Etsy Auto] ${lyDo}, tải bản gốc:`, url);
       return taiMotAnhVoiRetry(url, 2, baoDangThuLai, truocKhiThuLai);
+    };
+    try {
+      return await taiMotAnhVoiRetry(url2000, 0, baoDangThuLai, truocKhiThuLai); // 1 lan: treo thi doi sang ban 1000 luon
+    } catch (loi) {
+      if (laLoiMaHttp(loi)) return taiBanGoc(`Ảnh ${CO_ANH_UPLOAD} lỗi (${loi.message})`);
+      const url1000 = url.replace('il_fullxfull', CO_ANH_UPLOAD_KHI_TREO);
+      console.warn(`[Etsy Auto] Ảnh ${CO_ANH_UPLOAD} treo/lỗi mạng (${loi.message}), chuyển sang bản ${CO_ANH_UPLOAD_KHI_TREO}:`, url1000);
+      // Coi nhu 1 lan "thu lai": giam so luong tai cung luc + xep hang lai (xem taiCacAnhSongSong) roi moi tai ban 1000.
+      if (typeof baoDangThuLai === 'function') baoDangThuLai(1, 3);
+      if (typeof truocKhiThuLai === 'function') await truocKhiThuLai();
+      try {
+        return await taiMotAnhVoiRetry(url1000, 2, baoDangThuLai, truocKhiThuLai);
+      } catch (loi2) {
+        if (laLoiMaHttp(loi2)) return taiBanGoc(`Ảnh ${CO_ANH_UPLOAD_KHI_TREO} lỗi (${loi2.message})`);
+        throw loi2;
+      }
     }
   }
 
