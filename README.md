@@ -829,6 +829,14 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### Lấy bằng Alt+G thì Alt+V không upload ảnh sản phẩm (v10.5)
+
+Alt+G đã tải ảnh về máy, nên khi dán (Alt+V) script bỏ qua ảnh sản phẩm để bạn tự upload từ máy. Ảnh bảng size trong thư viện (nút 📐) vẫn được upload như cũ (không tự Publish, không chỉnh thumbnail). Lấy bằng Alt+C thì vẫn tự upload ảnh như trước.
+
+- Gói dữ liệu từ Alt+G có thêm dấu "m" ở mỗi ảnh. Bản cũ chỉ đọc 2 trường đầu nên vẫn dán được như trước. Cần cập nhật cả máy lấy dữ liệu lẫn máy dán.
+- Ảnh bảng size lên trước, ảnh bạn tự upload sẽ nằm sau nó trên lưới.
+- Đã thử trên mô phỏng: gói Alt+G có dấu, gói Alt+C không có, bản cũ đọc gói mới vẫn đúng cờ bảng size. Chưa thử trên Etsy thật.
+
 ### Nhận đúng định dạng ảnh thật trước khi upload (v10.4)
 
 Theo log thật ở v10.2/10.3: yêu cầu upload ảnh lên Etsy (`/listings/images`) treo khoảng 78s rồi Etsy trả mã 500, kể cả khi chỉ 1 ảnh/lô. Trước v10.0 ảnh gốc thường trên 1 MB nên luôn được vẽ lại thành JPEG trước khi upload; từ v10.0 ảnh 2000px nhẹ hơn nên dữ liệu tải từ CDN được gửi thẳng, và script đặt định dạng theo đuôi `.jpg` trong URL chứ không kiểm tra.

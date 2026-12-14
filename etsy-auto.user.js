@@ -3,7 +3,7 @@
 // @name:vi      Etsy Auto - Listing Tool
 // @name:en      Etsy Auto - Listing Tool
 // @namespace    etsy-auto-local
-// @version      10.4
+// @version      10.5
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -25,7 +25,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '10.4';
+  const PHIEN_BAN = '10.5';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -405,7 +405,9 @@
 
   // Gop tieu de + tag + ca nhan hoa (CO THE NHIEU truong) + danh sach anh thanh 1 chuoi duy nhat
   // de luu vao clipboard. "dsPerso" la mang { nhan, huongDan, loai, cacLuaChon }.
-  function taoGoiDuLieu(tieuDe, tagText, dsPerso, danhSachAnh, idNguon, tieuDeGoc) {
+  // v10.5: daTaiXuongMay = goi tao bang Alt+G (anh da tai ve may) -> them truong thu 3 "m" vao moi anh. Ban cu chi doc 2 truong
+  // dau nen van dan duoc nhu truoc; ban moi thay "m" thi KHONG upload anh san pham (nguoi dung tu upload tu may), chi anh bang size.
+  function taoGoiDuLieu(tieuDe, tagText, dsPerso, danhSachAnh, idNguon, tieuDeGoc, daTaiXuongMay = false) {
     const coId = /^\d+$/.test(String(idNguon || ''));
     const phanNguon = coId ? `${NGAN_CACH_NGUON}${idNguon}${tieuDeGoc && tieuDeGoc !== tieuDe ? NGAN_CACH_GOC + tieuDeGoc : ''}` : '';
     let goi = `${tieuDe || ''}${phanNguon}${NGAN_CACH}${tagText || ''}`;
@@ -416,7 +418,7 @@
       // Chi gui URL + co "nghi la bang size" (1/0), KHONG gui nguyen chu alt:
       // alt cua Etsy co the dai ca doan, ma ben nhan chi can biet co bo tick san hay khong.
       const cum = danhSachAnh
-        .map((a) => `${a.url}${NGAN_CACH_TRONG_ANH}${laBangSizeCuaAnh(a) ? '1' : '0'}`)
+        .map((a) => `${a.url}${NGAN_CACH_TRONG_ANH}${laBangSizeCuaAnh(a) ? '1' : '0'}${daTaiXuongMay ? NGAN_CACH_TRONG_ANH + 'm' : ''}`)
         .join(NGAN_CACH_GIUA_ANH);
       goi += `${NGAN_CACH_ANH}${cum}`;
     }
@@ -456,8 +458,8 @@
       danhSachAnh = phanAnh
         .split(NGAN_CACH_GIUA_ANH)
         .map((muc) => {
-          const [url, co] = muc.split(NGAN_CACH_TRONG_ANH);
-          return { url: (url || '').trim(), bang: co === '1' };
+          const [url, co, may] = muc.split(NGAN_CACH_TRONG_ANH);
+          return { url: (url || '').trim(), bang: co === '1', taiMay: may === 'm' };
         })
         // Bo moi thu khong phai link anh Etsy — khong dua chuoi la vao luong upload
         .filter((a) => RE_LINK_ANH_ETSY.test(a.url));
@@ -513,6 +515,7 @@
       danhSachAnh,
       idNguon,
       tieuDeGoc: phanTieuDeGoc === null ? '' : catBoDauLa(phanTieuDeGoc, 'tiêu đề gốc').trim(),
+      daTaiXuongMay: danhSachAnh.some((a) => a.taiMay),
       dauLa: false,
     };
     ketQua.dauLa = coDauLa;
@@ -1539,7 +1542,7 @@
     }
 
     const ok = await ghiClipboard(
-      taoGoiDuLieu(tieuDe, tagText, dsPerso, ketQuaAnh.danhSach, layListingId(), khacGoc ? tieuDeGoc : '')
+      taoGoiDuLieu(tieuDe, tagText, dsPerso, ketQuaAnh.danhSach, layListingId(), khacGoc ? tieuDeGoc : '', coTaiAnh)
     );
     if (!ok) {
       hienThongBao('❌ Không ghi được vào Clipboard', '#DC2626');
@@ -2599,7 +2602,12 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
 
   // epHoi = true (Alt+Shift+V): luon hien hop thoai Custom options du da tat "Luon hoi"
   async function danTieuDeVaTag(epHoi = false) {
-    let { tieuDe, tagText, dsPerso, danhSachAnh, idNguon, dauLa, tieuDeGoc: tieuDeGocTrongGoi } = tachDuLieu(await docClipboard());
+    let { tieuDe, tagText, dsPerso, danhSachAnh, idNguon, dauLa, tieuDeGoc: tieuDeGocTrongGoi, daTaiXuongMay } = tachDuLieu(await docClipboard());
+    // v10.5: du lieu lay bang Alt+G (anh da tai ve may) -> bo qua anh san pham, nguoi dung tu upload tu may; anh bang size van dan.
+    if (daTaiXuongMay && danhSachAnh.length) {
+      console.log(`[Etsy Auto] Dữ liệu lấy bằng Alt+G (ảnh đã tải về máy): bỏ qua ${danhSachAnh.length} ảnh sản phẩm, chỉ dán ảnh bảng size`);
+      danhSachAnh = [];
+    }
     // v9.76: goi co "tieu de goc" di kem nghia la tieu de trong goi do CLAUDE viet lai o may chinh.
     // Tieu de GOC cua listing nguon (v9.73) luon la "Ten san pham" ghi len Sheet va la o "Ban goc" trong hop thoai.
     const tuClaude = !!tieuDeGocTrongGoi && tieuDeGocTrongGoi !== tieuDe;
@@ -2791,6 +2799,15 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       } catch (loi) {
         console.error('[Etsy Auto] Lỗi khi upload ảnh:', loi);
         hienThongBao('❌ Lỗi khi upload ảnh: ' + loi.message, '#DC2626');
+      }
+    } else if (daTaiXuongMay && docThuVienBangSize().length) {
+      // v10.5: Alt+G -> chi upload anh bang size (thu vien 📐), khong Publish, khong chinh thumbnail
+      await choNhip(500);
+      try {
+        await tuUploadAnh({ cacAnh: [], hanhDong: 'khong', thumbnail: null, chiBangSize: true, tieuDe });
+      } catch (loi) {
+        console.error('[Etsy Auto] Lỗi khi upload ảnh bảng size:', loi);
+        hienThongBao('❌ Lỗi khi upload ảnh bảng size: ' + loi.message, '#DC2626');
       }
     }
   }
@@ -4894,7 +4911,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
 
   // luaChonSan (tuy chon): ket qua da chon trong hop thoai chung luc dan (cacAnh, hanhDong, thumbnail).
   async function tuUploadAnh(luaChonSan = null) {
-    const goi = await layAnhNguonMoiNoi();
+    const goi = luaChonSan && luaChonSan.chiBangSize ? { tieuDe: luaChonSan.tieuDe || '', anh: [] } : await layAnhNguonMoiNoi();
     if (!goi) {
       hienThongBao(
         `⚠️ Chưa có ảnh nào. Hãy sang trang listing nguồn bấm Alt+G (hoặc Alt+C) bằng bản ${PHIEN_BAN}, ` +
