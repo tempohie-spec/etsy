@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Auto - Lay Tieu De, Tag, Ca Nhan Hoa & Tai Anh Full Size (quet tu data-carousel-pagination-list, tai rieng le, khong nen zip, dung Clipboard he thong)
 // @namespace    etsy-auto-local
-// @version      9.99
+// @version      10.0
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -22,7 +22,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '9.99';
+  const PHIEN_BAN = '10.0';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -831,6 +831,8 @@
         return await taiMotAnh(url); // tu canh gio (khong nhan them du lieu) va tu huy request khi het gio — xem taiMotAnh()
       } catch (loi) {
         loiCuoi = loi;
+        // v10.0: Etsy tra loi 4xx (vd 404 anh khong co co do) thi thu lai cung vo ich -> bao loi ngay (429 van thu lai).
+        if (/Lỗi tải ảnh \(mã 4(?!29)\d\d\)/.test(loi.message)) throw loi;
         if (lan < soLanThuLai) {
           // Doi CANG LUC CANG LAU giua cac lan thu (800ms, 2000ms, ...) thay vi co dinh 800ms —
           // neu nguyen nhan treo la bi chan ngam do goi qua nhieu request lien tiep toi cung 1
@@ -3966,6 +3968,23 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
 
   // ---- Tai anh ve thanh File de nhoi vao o upload ----
 
+  // v10.0: anh de UPLOAD tai ban rong 2000px (il_2000xN) thay vi ban goc il_fullxfull (vai MB): 2000px la co Etsy khuyen dung
+  // va la co script van nen xuong truoc khi upload (CANH_NGAN_TOI_DA_UPLOAD), nen tai ban goc chi ton bang thong (nguoi dung do
+  // tren may ao: ban 2000 hien nhanh hon ro). Etsy bao loi cho ban 2000 (ma HTTP khac 2xx) thi tai lai ban goc.
+  // Tai anh xuong may (Alt+G) van lay ban goc.
+  const CO_ANH_UPLOAD = 'il_2000xN';
+  async function taiAnhCoUploadUuTien2000(url, baoDangThuLai, truocKhiThuLai) {
+    const url2000 = url.replace('il_fullxfull', CO_ANH_UPLOAD);
+    if (url2000 === url) return taiMotAnhVoiRetry(url, 2, baoDangThuLai, truocKhiThuLai);
+    try {
+      return await taiMotAnhVoiRetry(url2000, 2, baoDangThuLai, truocKhiThuLai);
+    } catch (loi) {
+      if (!/Lỗi tải ảnh \(mã \d+\)/.test(loi.message)) throw loi; // mang cham/treo: tai ban goc con lau hon, khong thu
+      console.warn(`[Etsy Auto] Ảnh ${CO_ANH_UPLOAD} lỗi (${loi.message}), tải bản gốc:`, url);
+      return taiMotAnhVoiRetry(url, 2, baoDangThuLai, truocKhiThuLai);
+    }
+  }
+
   async function taiAnhThanhFile(url, ten, baoDangThuLai, truocKhiThuLai) {
     // Anh bang size tu may tinh: data: URL, doc thang tai cho khong qua GM_xmlhttpRequest/retry
     // (khong phai request mang, khong bao gio "treo" hay can @connect).
@@ -3977,7 +3996,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       return await nenAnhChoEtsy(file);
     }
 
-    const duLieu = await taiMotAnhVoiRetry(url, 2, baoDangThuLai, truocKhiThuLai);
+    const duLieu = await taiAnhCoUploadUuTien2000(url, baoDangThuLai, truocKhiThuLai);
     const duoi = laySoDuoiFile(url);
     const file = new File([duLieu], `${lamSachTenFile(ten)}.${duoi}`, { type: laMimeTheoDuoi(duoi) });
     return await nenAnhChoEtsy(file);
