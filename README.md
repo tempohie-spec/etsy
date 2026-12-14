@@ -829,6 +829,12 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### Mạng/proxy chậm: ảnh tải dở bị cắt, thử lại vẫn tải 4 ảnh cùng lúc (v9.99)
+
+**Tình huống:** máy ảo mạng chậm, mở 1 ảnh full size trong tab thường mất khoảng 40 giây; Alt+V không tải được ảnh. Script tải 4 ảnh cùng lúc nên mỗi ảnh mất khoảng 160 giây, bị cắt ở trần 120 giây dù vẫn đang nhận dữ liệu. Khi thử lại, cơ chế "tự giảm số ảnh tải cùng lúc" chỉ chặn ảnh MỚI, còn ảnh đang thử lại vẫn chạy đủ 4 cùng lúc nên lại hết giờ.
+
+**Đã sửa:** ảnh thử lại cũng xếp hàng theo số luồng đã giảm (mạng chậm thì thử lại lần lượt từng ảnh); trần tổng thời gian tải 1 ảnh nâng từ 120 lên 300 giây (ảnh treo thật vẫn bị cắt sau 20 giây không nhận thêm dữ liệu như trước). Thử trên mạng giả lập chậm (băng thông dùng chung, thời gian thu nhỏ 20 lần): bản v9.98 chỉ lấy được 4/8 ảnh, bản v9.99 lấy đủ 8/8. Chưa thử trên máy ảo thật. Tải ảnh xuống máy (Alt+G) vốn tải lần lượt từng ảnh nên chỉ được lợi từ trần 300 giây.
+
 ### Nhịp thao tác tự nhiên hơn + kiểm tra trang trước khi dán (v9.98)
 
 - Các nhịp nghỉ giữa 2 thao tác trên trang (dán tag, tạo Custom option, dán variations, kéo thumbnail...) giờ ngẫu nhiên quanh đúng mức cũ (±25%) thay vì cố định tới từng ms. Tổng thời gian không đổi.
