@@ -3,7 +3,7 @@
 // @name:vi      Etsy Auto - Listing Tool
 // @name:en      Etsy Auto - Listing Tool
 // @namespace    etsy-auto-local
-// @version      10.1.1
+// @version      10.2
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -11,6 +11,7 @@
 // @grant        GM_download
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        unsafeWindow
 // @connect      i.etsystatic.com
 // @connect      openapi.etsy.com
 // @connect      script.google.com
@@ -24,7 +25,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '10.1.1';
+  const PHIEN_BAN = '10.2';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -4429,6 +4430,166 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     return [...muc.querySelectorAll(SELECTOR_SPINNER)].filter(dangHienThi).length;
   }
 
+  // ---- v10.2: NHAT KY YEU CAU UPLOAD ANH CUA ETSY ----
+  // Anh xem truoc tren luoi do trinh duyet tu tao tu file; vong xoay la luc Etsy dang GUI anh len may chu.
+  // De biet ket o dau (chua gui, gui cham, loi mang, Etsy tra ma loi), script "nghe len" cac yeu cau
+  // XHR/fetch cua chinh trang Etsy co than du lieu lon (>= 20 KB = gan nhu chac chan la anh) va ghi lai:
+  // dia chi (bo phan ?query), so KB, so KB da gui (XHR cung trang), ma tra ve, loi, thoi gian.
+  // Chi DOC, khong sua yeu cau nao. Neu khong cai duoc (trinh duyet chan) thi im lang bo qua.
+  const NGUONG_BYTE_YEU_CAU_UPLOAD = 20 * 1024;
+  const NHAT_KY_UPLOAD = [];
+  const theoDoiUpload = { daCai: false, soYeuCauThay: 0, mocCai: 0 };
+  const kb = (b) => Math.round((b || 0) / 1024);
+
+  function kichThuocThanYeuCau(than) {
+    if (!than) return 0;
+    if (typeof than === 'string') return than.length;
+    if (typeof than.size === 'number') return than.size; // Blob/File
+    if (typeof than.byteLength === 'number') return than.byteLength; // ArrayBuffer/TypedArray
+    if (typeof than.entries === 'function' && typeof than.append === 'function') {
+      let n = 0;
+      for (const [, v] of than.entries()) n += v && typeof v.size === 'number' ? v.size : String(v).length;
+      return n; // FormData
+    }
+    return 0;
+  }
+
+  function rutGonUrlUpload(u) {
+    try {
+      const x = new URL(u, location.href);
+      return (x.host === location.host ? '' : x.host) + x.pathname.slice(0, 90);
+    } catch (e) {
+      return String(u).split('?')[0].slice(0, 90);
+    }
+  }
+
+  function moTaYeuCauUpload(r) {
+    const giay = (((r.ketThuc || Date.now()) - r.batDau) / 1000).toFixed(1);
+    const gui = r.tong ? `, đã gửi ${kb(r.daGui)}/${kb(r.tong)} KB` : '';
+    const kq = r.loi ? `LỖI: ${r.loi}` : r.ketThuc ? `xong, mã ${r.ma}` : 'đang chạy';
+    return `${r.kieu} ${r.phuongThuc} ${r.url} (${kb(r.byte)} KB${gui}) ${kq} sau ${giay}s`;
+  }
+
+  function taoBanGhiUpload(kieu, phuongThuc, url, byte) {
+    const r = { kieu, phuongThuc, url: rutGonUrlUpload(url), byte, batDau: Date.now(), daGui: 0, tong: 0, ketThuc: 0, ma: null, loi: '' };
+    NHAT_KY_UPLOAD.push(r);
+    if (NHAT_KY_UPLOAD.length > 200) NHAT_KY_UPLOAD.shift();
+    console.log(`[Etsy Auto] Upload bắt đầu: ${r.kieu} ${r.phuongThuc} ${r.url} (${kb(byte)} KB)`);
+    return r;
+  }
+
+  function ketThucBanGhiUpload(r, ma, loi) {
+    if (r.ketThuc) return;
+    r.ketThuc = Date.now();
+    r.ma = ma;
+    if (loi) r.loi = loi;
+    else if (ma != null && (ma < 200 || ma >= 300)) r.loi = `mã ${ma}`;
+    (r.loi ? console.warn : console.log)(`[Etsy Auto] Upload ${r.loi ? 'LỖI' : 'xong'}: ${moTaYeuCauUpload(r)}`);
+  }
+
+  function caiTheoDoiUpload() {
+    if (theoDoiUpload.daCai) return;
+    let w = window;
+    try {
+      if (typeof unsafeWindow !== 'undefined' && unsafeWindow) w = unsafeWindow;
+    } catch (e) {}
+    try {
+      if (w.__eaTheoDoiUpload) return;
+      w.__eaTheoDoiUpload = true;
+      const P = w.XMLHttpRequest && w.XMLHttpRequest.prototype;
+      if (P) {
+        const open0 = P.open;
+        const send0 = P.send;
+        P.open = function (phuongThuc, url) {
+          try { this.__eaYeuCau = { phuongThuc: String(phuongThuc || 'GET').toUpperCase(), url: String(url) }; } catch (e) {}
+          return open0.apply(this, arguments);
+        };
+        P.send = function (than) {
+          try {
+            theoDoiUpload.soYeuCauThay++;
+            const byte = kichThuocThanYeuCau(than);
+            const tt = this.__eaYeuCau;
+            if (tt && byte >= NGUONG_BYTE_YEU_CAU_UPLOAD) {
+              const r = taoBanGhiUpload('XHR', tt.phuongThuc, tt.url, byte);
+              // Chi nghe tien do GUI voi yeu cau CUNG TRANG: gan listener vao xhr.upload cua yeu cau
+              // khac trang se bat trinh duyet gui them yeu cau preflight (CORS) -> co the lam hong upload.
+              let cungTrang = false;
+              try { cungTrang = new URL(tt.url, location.href).origin === location.origin; } catch (e) {}
+              if (cungTrang && this.upload) {
+                this.upload.addEventListener('progress', (e) => { r.daGui = e.loaded; r.tong = e.total || r.byte; });
+              }
+              this.addEventListener('error', () => ketThucBanGhiUpload(r, null, 'lỗi mạng (không gửi/nhận được)'));
+              this.addEventListener('timeout', () => ketThucBanGhiUpload(r, null, 'hết thời gian chờ'));
+              this.addEventListener('abort', () => ketThucBanGhiUpload(r, null, 'bị huỷ'));
+              this.addEventListener('loadend', () => ketThucBanGhiUpload(r, this.status));
+            }
+          } catch (e) {}
+          return send0.apply(this, arguments);
+        };
+      }
+      const fetch0 = w.fetch;
+      if (typeof fetch0 === 'function') {
+        w.fetch = function (input, init) {
+          let r = null;
+          try {
+            theoDoiUpload.soYeuCauThay++;
+            const byte = kichThuocThanYeuCau(init && init.body);
+            if (byte >= NGUONG_BYTE_YEU_CAU_UPLOAD) {
+              const url = typeof input === 'string' ? input : (input && input.url) || String(input);
+              const phuongThuc = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+              r = taoBanGhiUpload('fetch', phuongThuc, url, byte);
+            }
+          } catch (e) {}
+          const p = fetch0.apply(this, arguments);
+          if (r) {
+            p.then(
+              (res) => ketThucBanGhiUpload(r, res.status),
+              (e) => ketThucBanGhiUpload(r, null, (e && e.name === 'AbortError') ? 'bị huỷ' : `lỗi mạng (${(e && e.message) || 'không rõ'})`)
+            );
+          }
+          return p;
+        };
+      }
+      theoDoiUpload.daCai = true;
+      theoDoiUpload.mocCai = Date.now();
+    } catch (e) {
+      console.warn('[Etsy Auto] Không bật được nhật ký upload:', e && e.message);
+    }
+  }
+
+  // Tom tat cac yeu cau upload bat dau tu moc (ms). Neu Performance API thay trang co gui XHR/fetch ma
+  // script khong bat duoc cai nao -> script dang chay o vung tach biet, khong nghe duoc (noi ro, khong doan).
+  function tomTatUpload(tuMoc) {
+    if (!theoDoiUpload.daCai) return 'Nhật ký upload: không bật được';
+    const ds = NHAT_KY_UPLOAD.filter((r) => r.batDau >= tuMoc);
+    if (!ds.length) {
+      let soTrangGui = 0;
+      try {
+        soTrangGui = performance.getEntriesByType('resource').filter(
+          (e) => (e.initiatorType === 'xmlhttprequest' || e.initiatorType === 'fetch') && performance.timeOrigin + e.startTime >= theoDoiUpload.mocCai
+        ).length;
+      } catch (e) {}
+      if (!theoDoiUpload.soYeuCauThay && soTrangGui) {
+        return 'Nhật ký upload: không nghe được yêu cầu của trang (script chạy ở chế độ tách biệt), xem tab Network';
+      }
+      return 'Upload: CHƯA thấy yêu cầu gửi ảnh nào lên Etsy';
+    }
+    const dang = ds.filter((r) => !r.ketThuc);
+    const xong = ds.filter((r) => r.ketThuc && !r.loi);
+    const loi = ds.filter((r) => r.loi);
+    const phan = [`Upload: ${ds.length} yêu cầu`];
+    if (dang.length) {
+      const coTienDo = dang.filter((r) => r.tong);
+      const tienDo = coTienDo.length
+        ? `, đã gửi ${kb(coTienDo.reduce((a, r) => a + r.daGui, 0))}/${kb(coTienDo.reduce((a, r) => a + r.tong, 0))} KB`
+        : '';
+      phan.push(`${dang.length} đang chạy (lâu nhất ${Math.round((Date.now() - Math.min(...dang.map((r) => r.batDau))) / 1000)}s${tienDo})`);
+    }
+    if (xong.length) phan.push(`${xong.length} xong`);
+    if (loi.length) phan.push(`${loi.length} lỗi (${[...new Set(loi.map((r) => r.loi))].join('; ')})`);
+    return phan.join(', ');
+  }
+
   // soAnhTrangTruoc (tuy chon): so anh Etsy tu bao (soAnhTheoTrang) do NGAY TRUOC khi nhoi lo nay.
   // baoTienDo (tuy chon): goi MOI GIAY voi { giay, soXong } de cap nhat thong bao hien lien tuc.
   function thoiHanChoLo(soAnh) {
@@ -4524,7 +4685,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
           `[Etsy Auto] ... đã chờ ${giayDaTroi}s cho ${soAnhThem} ảnh: ${cacThe.length} thẻ đang có trên lưới, ` +
             `${theMoi.length}/${soAnhThem} thẻ mới xuất hiện, ${soDaCoAnh}/${soAnhThem} có ảnh xem trước, ` +
             `${soConSpinner} thẻ còn spinner | Etsy đếm ${soAnhTrang ?? '?'} ảnh (trước lô: ${soAnhTrangTruoc ?? '?'}), ` +
-            `${soSpinnerMuc ?? '?'} spinner trong mục ảnh`
+            `${soSpinnerMuc ?? '?'} spinner trong mục ảnh | ${tomTatUpload(moc)}`
         );
       }
 
@@ -4532,8 +4693,10 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     }
     const giayTong = Math.round((Date.now() - moc) / 1000);
     const giayTuTienTrien = Math.round((Date.now() - tienTrienCuoi) / 1000);
-    console.warn(`[Etsy Auto] Hết ${giayTong}s vẫn chưa xử lý xong ${soAnhThem} ảnh (không thấy tiến triển thêm trong ${giayTuTienTrien}s)`);
-    return { ok: false, lyDo: 'het_gio', giay: giayTong, giayTuTienTrien };
+    const tomTat = tomTatUpload(moc);
+    console.warn(`[Etsy Auto] Hết ${giayTong}s vẫn chưa xử lý xong ${soAnhThem} ảnh (không thấy tiến triển thêm trong ${giayTuTienTrien}s) | ${tomTat}`);
+    NHAT_KY_UPLOAD.filter((r) => r.batDau >= moc).forEach((r) => console.warn('[Etsy Auto]   ' + moTaYeuCauUpload(r)));
+    return { ok: false, lyDo: 'het_gio', giay: giayTong, giayTuTienTrien, tomTatUpload: tomTat };
   }
 
   // ---- Sap xep len dau: KHONG kha thi tu userscript, xem ghi chu duoi day ----
@@ -4863,6 +5026,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         `⛔ Dừng ở lô ${dungGiuaChung.soLo}: ${lyDoChu}. Đã upload xong ${soAnhDaXuLyXong}/${cacFile.length} ảnh, ` +
           `${cacFile.length - soAnhDaXuLyXong} ảnh còn lại chưa upload — bạn tự thêm phần còn lại.\n` +
           ketLuanMang(theoDoiMang.tomTat(), dungGiuaChung.tongByteLo) +
+          (dungGiuaChung.tomTatUpload ? `\n📤 ${dungGiuaChung.tomTatUpload}` : '') +
           '\n(Bấm vào thông báo để ẩn)',
         '#DC2626',
         0
@@ -7594,6 +7758,7 @@ function doGet(e) {
   donDuLieuTinhNangDaBo(); // v9.92: xoa khoa/cai dat cua Claude API, Claude Code, quy tac tren repo (neu con)
 
   if (trangDuocHoTro()) {
+    if (location.pathname.includes('/your/shops/me/listing-editor')) caiTheoDoiUpload(); // v10.2
     taoGiaoDien();
 
     console.log(

@@ -829,6 +829,16 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### Nhật ký yêu cầu upload ảnh lên Etsy (v10.2)
+
+Theo log thật: lô 1 có đủ ảnh xem trước nhưng vòng xoay chạy 90s không xong, mà không biết kẹt ở đâu. Ảnh xem trước do trình duyệt tự tạo từ file, vòng xoay là lúc Etsy đang gửi ảnh lên máy chủ.
+
+- Trên trang tạo/sửa listing, script ghi lại các yêu cầu XHR/fetch của chính trang Etsy có dữ liệu gửi đi từ 20 KB trở lên (gần như chắc chắn là ảnh): địa chỉ (bỏ phần `?...`), số KB, số KB đã gửi (với yêu cầu cùng trang), mã trả về, lỗi mạng/hết giờ/bị huỷ, thời gian. Chỉ đọc, không sửa yêu cầu nào. Cần thêm quyền `@grant unsafeWindow`.
+- Console in một dòng khi mỗi yêu cầu bắt đầu và khi xong hoặc lỗi. Dòng "... đã chờ Xs" mỗi 5s có thêm tóm tắt, ví dụ "Upload: 3 yêu cầu, 3 đang chạy (lâu nhất 40s, đã gửi 900/1300 KB)" hoặc "CHƯA thấy yêu cầu gửi ảnh nào lên Etsy".
+- Khi dừng vì hết giờ: Console liệt kê từng yêu cầu, thông báo đỏ có thêm dòng tóm tắt upload.
+- Nếu script không nghe được yêu cầu của trang (Violentmonkey chạy script ở chế độ tách biệt) thì ghi rõ "không nghe được", không báo nhầm là chưa có yêu cầu nào.
+- Đã thử trên mô phỏng: yêu cầu treo hiện "đang chạy", yêu cầu xong hiện mã 200, yêu cầu lỗi hiện "mã 500", yêu cầu nhỏ bị bỏ qua, phần `?token=...` bị bỏ khỏi log. Chưa thử trên Etsy thật.
+
 ### Tên hiển thị ngắn gọn "Etsy Auto - Listing Tool" (v10.1.1)
 
 Chỉ đổi tên hiển thị, không đổi chức năng. Thêm `@name:vi` và `@name:en` = "Etsy Auto - Listing Tool" nên Violentmonkey hiển thị tên ngắn (trình duyệt tiếng Việt hoặc tiếng Anh). Dòng `@name` gốc giữ nguyên, vì Violentmonkey nhận diện script theo `@name` + `@namespace`: đổi dòng này thì bấm "Cập nhật" sẽ cài thành một script MỚI chạy song song và không mang theo dữ liệu đã lưu (link Sheet, thư viện ảnh bảng size...).
