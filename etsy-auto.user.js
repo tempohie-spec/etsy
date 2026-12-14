@@ -3,7 +3,7 @@
 // @name:vi      Etsy Auto - Listing Tool
 // @name:en      Etsy Auto - Listing Tool
 // @namespace    etsy-auto-local
-// @version      10.2
+// @version      10.3
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -25,7 +25,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '10.2';
+  const PHIEN_BAN = '10.3';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -5404,6 +5404,31 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       return !!xong;
     }
 
+    // v10.3: Etsy BAT SAN switch "Link photos to this variation" trong hop thoai Custom variation -> tat di.
+    // Neu Etsy hoi lai "Turn off photo linking?" thi bam nut xac nhan (khong phai Cancel).
+    async function tatLienKetAnhVariation(oTen, v, loi) {
+      const modal = oTen.closest('.wt-overlay__modal') || vungHopThoai();
+      const sw = [...modal.querySelectorAll('[data-clg-id="WtSwitch"] input[type="checkbox"], input.wt-switch[type="checkbox"]')].find(
+        (o) => /link photos/.test(chuan(o.closest('.wt-switch__wrapper')?.textContent || nhanCuaO(o)))
+      );
+      if (!sw) return; // Etsy khong hien switch nay (vd variation khong ho tro anh) -> bo qua
+      if (!sw.checked) return;
+      sw.click();
+      const daTat = await doi(() => {
+        if (!sw.checked) return true;
+        const hoi = [...document.querySelectorAll('[role="alertdialog"], [role="dialog"]')].find(
+          (d) => dangHienThi(d) && /turn off photo linking/.test(chuan(d.getAttribute('aria-label') || d.textContent))
+        );
+        if (hoi) {
+          const nut = cacNutHienThi(hoi).find((b) => !/^(cancel|keep|close)/.test(chuan(b.textContent || b.getAttribute('aria-label'))));
+          if (nut) bam(nut);
+        }
+        return null;
+      }, 3000);
+      if (!daTat) loi.push(`Không tắt được "Link photos to this variation" (${v.ten}), hãy tắt tay`);
+      await choNhip(150);
+    }
+
     async function taoMotVariation(v, laDauTien, loi) {
       // Variation thu 2 tro di: bam "Add a variation" o man hinh tong
       if (!laDauTien) {
@@ -5453,6 +5478,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       setNativeValue(oTen, v.ten);
       roiKhoiO(oTen);
       await choNhip(150);
+      await tatLienKetAnhVariation(oTen, v, loi);
 
       let soLoi = 0;
       for (let i = 0; i < v.luaChon.length; i++) {
