@@ -829,6 +829,12 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### Dán variations: tắt "Link photos to this variation" (v10.3)
+
+Etsy bật sẵn công tắc "Link photos to this variation" trong hộp thoại Custom variation. Khi dán variations, sau khi điền Name script tắt công tắc này đi rồi mới thêm option. Nếu Etsy hỏi lại "Turn off photo linking?" thì script bấm nút xác nhận. Không tắt được thì báo trong danh sách lỗi để bạn tắt tay, các bước còn lại vẫn chạy.
+
+- Đã thử trên mô phỏng: tắt thẳng, và tắt có hộp thoại xác nhận. Chưa thử trên Etsy thật.
+
 ### Nhật ký yêu cầu upload ảnh lên Etsy (v10.2)
 
 Theo log thật: lô 1 có đủ ảnh xem trước nhưng vòng xoay chạy 90s không xong, mà không biết kẹt ở đâu. Ảnh xem trước do trình duyệt tự tạo từ file, vòng xoay là lúc Etsy đang gửi ảnh lên máy chủ.
