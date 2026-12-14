@@ -829,6 +829,15 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### Ảnh 2000px bị treo thì chuyển sang bản 1000px, log rõ số byte đã nhận (v10.1)
+
+Theo log thật ở v10.0: có ảnh bản 2000px treo 3 lần liền ("không nhận thêm dữ liệu sau 20s") rồi bị bỏ, vì bản gốc chỉ được dùng khi Etsy báo mã lỗi.
+
+- Bản 2000px chỉ thử 1 lần. Nếu treo hoặc lỗi mạng, chuyển ngay sang bản 1000px (`il_1000xN`, có thử lại như thường). Nếu Etsy báo mã lỗi (bản 2000 hoặc 1000 không có), tải bản gốc.
+- Chờ byte đầu tiên tối đa 40s (mở kết nối chậm, CDN tạo cỡ ảnh lần đầu); đã bắt đầu nhận mà dừng 20s mới coi là treo.
+- Thông báo treo ghi rõ "chưa nhận byte nào" hay "đã nhận X KB rồi dừng", để phân biệt kết nối không mở được với tải giữa chừng bị đứng.
+- Đã thử trên mô phỏng: bình thường chỉ tải bản 2000; 2000 lỗi 404 thì tải bản gốc; 2000 treo (0 byte hoặc dừng giữa chừng) thì tải bản 1000; 2000 treo và 1000 lỗi 404 thì tải bản gốc; byte đầu đến chậm nhưng dưới ngưỡng thì vẫn tải bình thường. Chưa thử trên Etsy thật, và chưa xác nhận Etsy có phục vụ cỡ `il_1000xN` (nếu không có thì vẫn tự về bản gốc).
+
 ### Dán ảnh (Alt+V) tải bản 2000px thay vì bản gốc (v10.0)
 
 - Ảnh để upload giờ tải bản `il_2000xN` (rộng 2000px, cỡ Etsy khuyên dùng) thay vì bản gốc `il_fullxfull` nặng vài MB. Script vốn nén ảnh xuống cỡ này trước khi upload, nên tải bản gốc chỉ tốn băng thông. Người dùng đã thử trên máy ảo: bản 2000 hiện nhanh hơn rõ và đúng rộng 2000px.
