@@ -829,6 +829,14 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### Nhận đúng định dạng ảnh thật trước khi upload (v10.4)
+
+Theo log thật ở v10.2/10.3: yêu cầu upload ảnh lên Etsy (`/listings/images`) treo khoảng 78s rồi Etsy trả mã 500, kể cả khi chỉ 1 ảnh/lô. Trước v10.0 ảnh gốc thường trên 1 MB nên luôn được vẽ lại thành JPEG trước khi upload; từ v10.0 ảnh 2000px nhẹ hơn nên dữ liệu tải từ CDN được gửi thẳng, và script đặt định dạng theo đuôi `.jpg` trong URL chứ không kiểm tra.
+
+- Đọc vài byte đầu file để biết định dạng thật (JPEG, PNG, GIF, WebP, AVIF, HEIC, hoặc không phải ảnh) và ghi ra Console: "Ảnh tải về: X KB, định dạng thật: ...".
+- JPEG/PNG/GIF gửi như cũ. Định dạng khác (WebP, AVIF...) thì vẽ lại thành JPEG (chất lượng 0.9) rồi mới upload.
+- Đã thử trên mô phỏng với ảnh JPEG, WebP, PNG thật: WebP được vẽ lại thành JPEG, JPEG và PNG giữ nguyên. Chưa thử trên Etsy thật, chưa chắc đây là nguyên nhân lỗi 500.
+
 ### Dán variations: tắt "Link photos to this variation" (v10.3)
 
 Etsy bật sẵn công tắc "Link photos to this variation" trong hộp thoại Custom variation. Khi dán variations, sau khi điền Name script tắt công tắc này đi rồi mới thêm option. Nếu Etsy hỏi lại "Turn off photo linking?" thì script bấm nút xác nhận. Không tắt được thì báo trong danh sách lỗi để bạn tắt tay, các bước còn lại vẫn chạy.
