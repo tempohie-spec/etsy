@@ -829,6 +829,10 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### Tên hiển thị ngắn gọn "Etsy Auto - Listing Tool" (v10.1.1)
+
+Chỉ đổi tên hiển thị, không đổi chức năng. Thêm `@name:vi` và `@name:en` = "Etsy Auto - Listing Tool" nên Violentmonkey hiển thị tên ngắn (trình duyệt tiếng Việt hoặc tiếng Anh). Dòng `@name` gốc giữ nguyên, vì Violentmonkey nhận diện script theo `@name` + `@namespace`: đổi dòng này thì bấm "Cập nhật" sẽ cài thành một script MỚI chạy song song và không mang theo dữ liệu đã lưu (link Sheet, thư viện ảnh bảng size...).
+
 ### Ảnh 2000px bị treo thì chuyển sang bản 1000px, log rõ số byte đã nhận (v10.1)
 
 Theo log thật ở v10.0: có ảnh bản 2000px treo 3 lần liền ("không nhận thêm dữ liệu sau 20s") rồi bị bỏ, vì bản gốc chỉ được dùng khi Etsy báo mã lỗi.
