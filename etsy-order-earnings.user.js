@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      3.38
+// @version      4.0
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -1671,6 +1671,7 @@
 
     setRunningState(true);
     datNutDangChay(withEarnings ? btnScanEarnings : btnScanOnly, true);
+    gdPhatAm('batDau');
 
     try {
       let stopped = false;
@@ -1710,7 +1711,7 @@
         hienThongBao(`⏹ Đã dừng theo yêu cầu. Đã xuất ${newRows.length} dòng (Earnings chưa lấy hết cho tất cả đơn). Đã copy vào clipboard, dán (Ctrl+V) thẳng vào sheet cũng được.${ghiChuLatin}`, '#F59E0B');
       } else {
         const ghiChu = withEarnings ? ' (kèm Earnings)' : '';
-        hienThongBao(`✅ Đã quét ${newRows.length} dòng${ghiChu} và tải file Excel! Đã copy vào clipboard, dán (Ctrl+V) thẳng vào sheet cũng được.${ghiChuLatin}`, '#16A34A');
+        hienThongBao(`✅ Đã quét ${newRows.length} dòng${ghiChu} và tải file Excel!\nĐã copy vào clipboard, dán (Ctrl+V) thẳng vào sheet cũng được.${ghiChuLatin}`, '#16A34A', 'hoanTat');
       }
       console.log('[Etsy Scraper] Scanned rows (đã thay thế toàn bộ dữ liệu cũ):', newRows);
     } catch (err) {
@@ -1742,6 +1743,7 @@
 
     setRunningState(true);
     datNutDangChay(btnEarningsOnly, true);
+    gdPhatAm('batDau');
 
     const results = [];
     // Neu danh sach nhap tay co ma don TRUNG NHAU, chi lay Earnings cho LAN XUAT HIEN DAU
@@ -1804,7 +1806,7 @@
       if (stopped) {
         hienThongBao(`⏹ Đã dừng theo yêu cầu. Đã lấy Earnings cho ${results.length}/${ids.length} mã đơn và tải file Excel! Đã copy vào clipboard, dán (Ctrl+V) thẳng vào sheet cũng được.`, '#F59E0B');
       } else {
-        hienThongBao(`✅ Đã lấy Earnings cho ${ids.length} mã đơn và tải file Excel! Đã copy vào clipboard, dán (Ctrl+V) thẳng vào sheet cũng được.`, '#16A34A');
+        hienThongBao(`✅ Đã lấy Earnings cho ${ids.length} mã đơn và tải file Excel!\nĐã copy vào clipboard, dán (Ctrl+V) thẳng vào sheet cũng được.`, '#16A34A', 'hoanTat');
       }
       hienCacBangEarnings(earningsBatThuong.slice(), dsSaiDinhDang);
     } catch (err) {
@@ -1849,20 +1851,365 @@
     cancelRequested = false;
   }
 
-  // Hien thong bao ngay ben duoi panel, thay cho alert() phai bam OK.
-  function hienThongBao(text, mau = '#374151') {
-    if (!messageBox) return;
-    messageBox.style.background = mau;
-    messageBox.style.display = 'block';
-    messageBox.textContent = text;
-    clearTimeout(messageBox._timer);
-    messageBox._timer = setTimeout(() => {
-      messageBox.style.display = 'none';
-    }, 5000);
+  // v4.0: thong bao dang THE goc duoi ben phai (icon emoji, tieu de, chi tiet, thanh tien do, nut dong) + am thanh.
+  // am (tuy chon): id am thanh (xem GD_DS_AM); false = khong phat; bo trong = tu phat khi loi / canh bao.
+  function hienThongBao(text, mau = '#374151', am) {
+    const kieu = gdKieuTheoMau(mau);
+    gdHienTheThongBao(text, mau, kieu === 'loi' || kieu === 'canh' ? 9000 : 5000, am);
+  }
+
+  // ================== GIAO DIEN CHUNG (v4.0): THONG BAO DANG THE + AM THANH ==================
+  // Dung chung (ban sao) giua Auto Listing va Auto Order. Thong bao giu nguyen emoji cua tung cau: emoji dau cau
+  // duoc dua vao vong tron icon, dong dau la tieu de, cac dong sau la chi tiet. Mau truyen vao quyet dinh kieu
+  // (do = loi, cam = canh bao, xanh la = xong, xanh duong = dang chay, xam = tin thuong).
+  const GD_HG = typeof HEN_GIO !== 'undefined' ? HEN_GIO : window;
+  const GD_ID_BONG = 'eos-mini';
+  const GD_KHOA_AM = 'etsy_order_am_thanh_v1';
+  // [tan so Hz, bat dau (s), do dai (s), dang song, do lon]: am do trinh duyet tu tao, khong tai file nao.
+  const GD_DS_AM = [
+    { id: 'batDau', icon: '▶️', ten: 'Bắt đầu', khi: 'Bấm Quét đơn, Earnings theo mã đơn, Bắt đầu điền tracking', mau: '#57534E', bo: [[1046, 0, 0.07, 'sine', 0.25], [1318, 0.06, 0.09, 'sine', 0.25]] },
+    { id: 'xongBuoc', icon: '📄', ten: 'Đọc xong Sheet', khi: 'Tải xong dữ liệu tracking từ Google Sheet', mau: '#0F766E', bo: [[659, 0, 0.18, 'sine', 0.3], [988, 0.1, 0.35, 'sine', 0.3]] },
+    { id: 'loXong', icon: '🚚', ten: 'Xong 1 lô đơn', khi: 'Hoàn tất xong mỗi lô đơn khi điền tracking', mau: '#2563EB', bo: [[880, 0, 0.06, 'sine', 0.22], [1760, 0, 0.05, 'sine', 0.08]] },
+    { id: 'hoanTat', icon: '🎉', ten: 'Hoàn tất', khi: 'Quét xong + tải file Excel, Earnings xong, điền tracking xong hết', mau: '#15803D', bo: [[523, 0, 0.2, 'sine', 0.28], [659, 0.11, 0.2, 'sine', 0.28], [784, 0.22, 0.2, 'sine', 0.28], [1046, 0.33, 0.6, 'sine', 0.3]] },
+    { id: 'canBan', icon: '👋', ten: 'Cần bạn xem', khi: 'Hiện bảng cần kiểm tra: thiếu dữ liệu, Payment Processing, không có trên Sheet...', mau: '#6D28D9', bo: [[784, 0, 0.5, 'sine', 0.22], [1175, 0, 0.5, 'sine', 0.1]] },
+    { id: 'canhBao', icon: '⚠️', ten: 'Cảnh báo', khi: 'Thông báo màu cam: đã dừng, có bản mới, thiếu mã đơn...', mau: '#B45309', bo: [[880, 0, 0.16, 'triangle', 0.28], [698, 0.16, 0.26, 'triangle', 0.28]] },
+    { id: 'loi', icon: '⛔', ten: 'Lỗi', khi: 'Thông báo màu đỏ, Etsy không nhận lệnh gửi tracking, lỗi khi quét', mau: '#B91C1C', bo: [[196, 0, 0.16, 'square', 0.1], [196, 0.2, 0.22, 'square', 0.1]] },
+  ];
+
+  function gdDocCaiDatAm() {
+    let c = {};
+    try { c = JSON.parse(GM_getValue(GD_KHOA_AM, '{}') || '{}') || {}; } catch (e) { c = {}; }
+    return {
+      bat: c.bat !== false,
+      amLuong: Number.isFinite(c.amLuong) ? Math.min(100, Math.max(0, c.amLuong)) : 50,
+      tat: c.tat && typeof c.tat === 'object' ? c.tat : Object.fromEntries(GD_DS_AM.filter((a) => a.macDinhTat).map((a) => [a.id, true])),
+    };
+  }
+  function gdLuuCaiDatAm(c) {
+    try { GM_setValue(GD_KHOA_AM, JSON.stringify(c)); } catch (e) {}
+  }
+
+  let GD_ngCanhAm = null;
+  const GD_lanPhat = {};
+  // epPhat = true: nghe thu trong bang cai dat (bo qua bat/tat, tab an).
+  function gdPhatAm(id, epPhat = false) {
+    const c = gdDocCaiDatAm();
+    if (!epPhat && (!c.bat || c.tat[id] || document.hidden)) return;
+    const am = GD_DS_AM.find((a) => a.id === id);
+    if (!am) return;
+    const bay = Date.now();
+    if (!epPhat && bay - (GD_lanPhat[id] || 0) < 250) return;
+    GD_lanPhat[id] = bay;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = GD_ngCanhAm || (GD_ngCanhAm = new AC());
+      if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
+      const v = Math.max(0.0002, c.amLuong / 100);
+      am.bo.forEach(([f, t, d, kieu, g]) => {
+        const o = ctx.createOscillator();
+        const gn = ctx.createGain();
+        o.type = kieu;
+        o.frequency.value = f;
+        const s = ctx.currentTime + t;
+        gn.gain.setValueAtTime(0.0001, s);
+        gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, g * v * 1.2), s + 0.012);
+        gn.gain.exponentialRampToValueAtTime(0.0001, s + d);
+        o.connect(gn);
+        gn.connect(ctx.destination);
+        o.start(s);
+        o.stop(s + d + 0.03);
+      });
+    } catch (e) {}
+  }
+
+  // Kieu thong bao theo MAU truyen vao (khong phai sua tung cho goi): tinh sac do (hue) cua ma mau.
+  function gdKieuTheoMau(mau) {
+    const m = String(mau || '').trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (!m) return 'tin';
+    let h = m[1];
+    if (h.length === 3) h = h.split('').map((x) => x + x).join('');
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    if (d < 0.12) return 'tin';
+    let hue = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    hue = (hue * 60 + 360) % 360;
+    if (hue < 18 || hue >= 330) return 'loi';
+    if (hue < 55) return 'canh';
+    if (hue >= 80 && hue < 175) return 'xong';
+    if (hue >= 185 && hue < 250) return 'chay';
+    return 'tin';
+  }
+  const GD_KIEU_TB = {
+    chay: { mau: '#1D4ED8', nen: '#DBEAFE', icon: '⏳' },
+    xong: { mau: '#15803D', nen: '#DCFCE7', icon: '✅' },
+    canh: { mau: '#B45309', nen: '#FEF3C7', icon: '⚠️' },
+    loi: { mau: '#B91C1C', nen: '#FEE2E2', icon: '⛔' },
+    tin: { mau: '#44403C', nen: '#F5F5F4', icon: 'ℹ️' },
+  };
+  const GD_RE_EMOJI_DAU = /^\s*((?:\p{Extended_Pictographic}|[☀-➿])(?:️|‍(?:\p{Extended_Pictographic}|[☀-➿])️?)*)\s*/u;
+
+  function gdChenCssChung() {
+    if (document.getElementById('eos-css-chung')) return;
+    const st = document.createElement('style');
+    st.id = 'eos-css-chung';
+    st.textContent = `
+      #eos-toast{position:fixed;bottom:24px;right:24px;z-index:2147483646;width:340px;max-width:calc(100vw - 32px);box-sizing:border-box;
+        background:#fff;color:#1C1917;border-radius:14px;padding:14px 14px 16px;display:none;gap:12px;align-items:flex-start;overflow:hidden;
+        box-shadow:0 12px 32px rgba(28,25,23,.22),0 0 0 1px rgba(28,25,23,.07);font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer}
+      #eos-toast.eos-hien{display:flex;animation:eos-vao .28s cubic-bezier(.2,.9,.3,1.2)}
+      @keyframes eos-vao{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+      #eos-toast .eos-tb-icon{width:34px;height:34px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;line-height:1}
+      #eos-toast .eos-tb-than{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+      #eos-toast .eos-tb-tieude{font-weight:700;font-size:14px;line-height:1.35;white-space:pre-line;overflow-wrap:anywhere}
+      #eos-toast .eos-tb-chitiet{color:#57534E;white-space:pre-line;overflow-wrap:anywhere;user-select:text;max-height:40vh;overflow-y:auto}
+      #eos-toast .eos-tb-chitiet:empty{display:none}
+      #eos-toast .eos-tb-dong{width:26px;height:26px;flex:none;border:none;border-radius:7px;background:#F5F5F4;color:#57534E;cursor:pointer;font:700 14px/1 system-ui,sans-serif}
+      #eos-toast .eos-tb-dong:hover{background:#E7E5E4}
+      #eos-toast .eos-tb-thanh{position:absolute;left:0;bottom:0;height:4px;width:0;transition:width .35s ease}
+      #eos-toast .eos-tb-thanh.eos-dem{transition-property:width;transition-timing-function:linear}
+      #eos-toast .eos-tb-thanh.eos-cho{width:35%!important;animation:eos-cho 1.2s ease-in-out infinite}
+      @keyframes eos-cho{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+      .eos-vong{position:absolute;inset:-5px;border-radius:50%;pointer-events:none;display:none;
+        -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px))}
+      .eos-am-nen{position:fixed;inset:0;z-index:2147483647;background:rgba(28,25,23,.45);display:flex;align-items:center;justify-content:center;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1C1917}
+      .eos-am-hop{background:#fff;border-radius:16px;width:min(560px,94vw);max-height:88vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 48px rgba(0,0,0,.35)}
+      .eos-am-dau{display:flex;align-items:center;gap:10px;padding:14px 16px;background:#15803D;color:#fff;font-weight:700;font-size:15px}
+      .eos-am-than{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+      .eos-am-dong{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid #F0EEEC}
+      .eos-am-nghe{width:36px;height:36px;border:none;border-radius:50%;color:#fff;cursor:pointer;font-size:13px}
+      .eos-am-nghe:active,.eos-am-nut:active{transform:scale(.95)}
+      .eos-am-nut{height:38px;border:none;border-radius:10px;padding:0 14px;font:600 13px system-ui,sans-serif;cursor:pointer}
+      .eos-am-chan{display:flex;gap:8px;padding:12px 16px;border-top:1px solid #F0EEEC}
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  // ---- Trang thai tren bieu tuong thu nho: vong tien do khi dang chay, xanh khi xong, do khi loi ----
+  function gdDatTrangThaiBong(kieu, tienDo) {
+    const bong = document.getElementById(GD_ID_BONG);
+    if (!bong) return;
+    if (!bong.dataset.nenGoc) bong.dataset.nenGoc = bong.style.background;
+    bong.style.position = 'relative';
+    let vong = bong.querySelector('.eos-vong');
+    if (!vong) {
+      vong = document.createElement('div');
+      vong.className = 'eos-vong';
+      bong.appendChild(vong);
+    }
+    GD_HG.clearTimeout(bong._henTrangThai);
+    if (kieu === 'chay') {
+      const pct = tienDo ? Math.round((tienDo.a / tienDo.b) * 100) : 30;
+      vong.style.background = `conic-gradient(#2563EB ${pct}%, rgba(37,99,235,.18) 0)`;
+      vong.style.display = 'block';
+      bong.style.background = bong.dataset.nenGoc;
+    } else if (kieu === 'xong') {
+      vong.style.display = 'none';
+      bong.style.background = '#15803D';
+      bong._henTrangThai = GD_HG.setTimeout(() => { bong.style.background = bong.dataset.nenGoc; }, 3000);
+    } else if (kieu === 'loi') {
+      vong.style.display = 'none';
+      bong.style.background = '#B91C1C';
+    } else {
+      vong.style.display = 'none';
+      bong.style.background = bong.dataset.nenGoc;
+    }
+  }
+
+  let GD_kieuAmTuDong = '';
+  let GD_lucAmTuDong = 0;
+  // am: id am thanh de phat; false = khong phat; bo trong = tu phat theo kieu (loi / canh bao, khong lap lai lien tuc).
+  function gdHienTheThongBao(text, mau, ms, am) {
+    gdChenCssChung();
+    let box = document.getElementById('eos-toast');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'eos-toast';
+      box.setAttribute('role', 'status');
+      box.title = 'Bấm để ẩn thông báo';
+      box.innerHTML =
+        '<div class="eos-tb-icon"></div><div class="eos-tb-than"><div class="eos-tb-tieude"></div><div class="eos-tb-chitiet"></div></div>' +
+        '<button type="button" class="eos-tb-dong" aria-label="Đóng thông báo">✕</button><div class="eos-tb-thanh"></div>';
+      box.addEventListener('click', () => {
+        GD_HG.clearTimeout(box._timer);
+        box.classList.remove('eos-hien');
+        if (box._kieu === 'loi') gdDatTrangThaiBong('');
+      });
+      document.body.appendChild(box);
+    }
+    const kieu = gdKieuTheoMau(mau);
+    const k = GD_KIEU_TB[kieu];
+    let chu = String(text == null ? '' : text);
+    let icon = k.icon;
+    const mEmoji = chu.match(GD_RE_EMOJI_DAU);
+    if (mEmoji) {
+      icon = mEmoji[1];
+      chu = chu.slice(mEmoji[0].length);
+    }
+    const viTriXuong = chu.indexOf('\n');
+    const tieuDe = viTriXuong >= 0 ? chu.slice(0, viTriXuong) : chu;
+    const chiTiet = viTriXuong >= 0 ? chu.slice(viTriXuong + 1) : '';
+    const oIcon = box.querySelector('.eos-tb-icon');
+    oIcon.textContent = icon;
+    oIcon.style.background = k.nen;
+    oIcon.style.color = k.mau;
+    box.querySelector('.eos-tb-tieude').textContent = tieuDe;
+    box.querySelector('.eos-tb-chitiet').textContent = chiTiet;
+    const moi = !box.classList.contains('eos-hien') || box._kieu !== kieu;
+    box._kieu = kieu;
+    if (moi) {
+      box.classList.remove('eos-hien');
+      void box.offsetWidth; // chay lai hieu ung truot vao
+    }
+    box.classList.add('eos-hien');
+
+    // Thanh duoi the: dang chay co "x/y" -> tien do; dang chay khong co so -> thanh chay qua lai;
+    // co hen gio an -> dem nguoc; con lai an.
+    const thanh = box.querySelector('.eos-tb-thanh');
+    thanh.style.background = k.mau;
+    thanh.classList.remove('eos-dem', 'eos-cho');
+    thanh.style.transitionDuration = '';
+    let tienDo = null;
+    if (kieu === 'chay') {
+      const mSo = String(text).match(/(\d+)\s*\/\s*(\d+)/);
+      if (mSo && +mSo[2] > 0 && +mSo[2] <= 500 && +mSo[1] <= +mSo[2]) tienDo = { a: +mSo[1], b: +mSo[2] };
+    }
+    GD_HG.clearTimeout(box._timer);
+    if (tienDo) {
+      thanh.style.width = `${Math.max(3, (tienDo.a / tienDo.b) * 100)}%`;
+    } else if (kieu === 'chay') {
+      thanh.classList.add('eos-cho');
+    } else if (ms > 0) {
+      thanh.style.transitionDuration = '0s';
+      thanh.style.width = '100%';
+      void thanh.offsetWidth;
+      thanh.classList.add('eos-dem');
+      thanh.style.transitionDuration = `${ms}ms`;
+      thanh.style.width = '0%';
+    } else {
+      thanh.style.width = '0%';
+    }
+    if (ms > 0) {
+      box._timer = GD_HG.setTimeout(() => box.classList.remove('eos-hien'), ms);
+    }
+    gdDatTrangThaiBong(kieu, tienDo);
+
+    if (typeof am === 'string') {
+      gdPhatAm(am);
+    } else if (am !== false && (kieu === 'loi' || kieu === 'canh')) {
+      const bay = Date.now();
+      if (kieu !== GD_kieuAmTuDong || bay - GD_lucAmTuDong > 4000) gdPhatAm(kieu === 'loi' ? 'loi' : 'canhBao');
+      GD_kieuAmTuDong = kieu;
+      GD_lucAmTuDong = bay;
+    } else {
+      GD_kieuAmTuDong = kieu;
+      GD_lucAmTuDong = Date.now();
+    }
+  }
+
+  // ---- Bang cai dat am thanh (nut 🎵 tren thanh tieu de panel) ----
+  function gdMoCaiDatAmThanh() {
+    gdChenCssChung();
+    const cu = document.getElementById('eos-am-caidat');
+    if (cu) cu.remove();
+    const c = gdDocCaiDatAm();
+    const nen = document.createElement('div');
+    nen.id = 'eos-am-caidat';
+    nen.className = 'eos-am-nen';
+    const dong = GD_DS_AM.map((a) => `
+      <div class="eos-am-dong">
+        <button type="button" class="eos-am-nghe" data-nghe="${a.id}" style="background:${a.mau}" aria-label="Nghe thử ${a.ten}">▶</button>
+        <div><div style="font-weight:700">${a.icon} ${a.ten}</div><div style="font-size:12px;color:#57534E">${a.khi}</div></div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#57534E;cursor:pointer">Bật
+          <input type="checkbox" data-bat="${a.id}" ${c.tat[a.id] ? '' : 'checked'} style="width:18px;height:18px;accent-color:#15803D"></label>
+      </div>`).join('');
+    nen.innerHTML = `
+      <div class="eos-am-hop" role="dialog" aria-modal="true" aria-label="Cài đặt âm thanh">
+        <div class="eos-am-dau"><span style="font-size:18px">🎵</span><span style="flex:1">Âm thanh · Order Scraper</span>
+          <button type="button" data-dong style="width:30px;height:30px;border:none;border-radius:8px;background:rgba(255,255,255,.22);color:#fff;cursor:pointer;font:700 15px system-ui">✕</button></div>
+        <div class="eos-am-than">
+          <label style="display:flex;align-items:center;justify-content:space-between;font-weight:600;cursor:pointer">🔊 Bật âm thanh
+            <input type="checkbox" data-tong ${c.bat ? 'checked' : ''} style="width:20px;height:20px;accent-color:#15803D"></label>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <label for="eos-am-luong" style="display:flex;justify-content:space-between;font-weight:600">🔉 Âm lượng <span data-so>${c.amLuong}%</span></label>
+            <input id="eos-am-luong" type="range" min="0" max="100" step="5" value="${c.amLuong}" style="width:100%;accent-color:#15803D">
+          </div>
+          <div style="font-size:12px;color:#57534E">Âm không phát khi tab đang ẩn. Bấm ▶ để nghe thử (kể cả khi đang tắt).</div>
+          <div>${dong}</div>
+        </div>
+        <div class="eos-am-chan">
+          <button type="button" class="eos-am-nut" data-tatca style="background:#F5F5F4;color:#1C1917">✅ Bật tất cả</button>
+          <button type="button" class="eos-am-nut" data-ngehet style="background:#F5F5F4;color:#1C1917">▶ Nghe lần lượt</button>
+          <span style="flex:1"></span>
+          <button type="button" class="eos-am-nut" data-dong style="background:#15803D;color:#fff">Xong</button>
+        </div>
+      </div>`;
+    const luu = (doi) => { const moi = gdDocCaiDatAm(); doi(moi); gdLuuCaiDatAm(moi); gdCapNhatNutLoa(); };
+    nen.addEventListener('click', (e) => {
+      const t = e.target;
+      if (t === nen || (t.closest && t.closest('[data-dong]'))) { nen.remove(); return; }
+      const nghe = t.closest && t.closest('[data-nghe]');
+      if (nghe) { gdPhatAm(nghe.dataset.nghe, true); return; }
+      if (t.closest && t.closest('[data-ngehet]')) {
+        GD_DS_AM.forEach((a, i) => GD_HG.setTimeout(() => gdPhatAm(a.id, true), i * 1100));
+        return;
+      }
+      if (t.closest && t.closest('[data-tatca]')) {
+        luu((m) => { m.tat = {}; m.bat = true; });
+        nen.querySelectorAll('[data-bat]').forEach((o) => { o.checked = true; });
+        nen.querySelector('[data-tong]').checked = true;
+      }
+    });
+    nen.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.dataset.bat) luu((m) => { if (t.checked) delete m.tat[t.dataset.bat]; else m.tat[t.dataset.bat] = true; });
+      if (t.hasAttribute('data-tong')) luu((m) => { m.bat = t.checked; });
+    });
+    const truot = nen.querySelector('input[type="range"]');
+    truot.addEventListener('input', () => {
+      nen.querySelector('[data-so]').textContent = `${truot.value}%`;
+      luu((m) => { m.amLuong = Number(truot.value); });
+    });
+    truot.addEventListener('change', () => gdPhatAm('xongBuoc', true));
+    document.body.appendChild(nen);
+  }
+
+  // Nut 🔊/🔇 tren thanh tieu de: bam de bat/tat nhanh toan bo am thanh.
+  function gdCapNhatNutLoa() {
+    const nut = document.getElementById('eos-btn-loa');
+    if (!nut) return;
+    const bat = gdDocCaiDatAm().bat;
+    nut.textContent = bat ? '🔊' : '🔇';
+    nut.title = bat ? 'Âm thanh đang bật — bấm để tắt' : 'Âm thanh đang tắt — bấm để bật';
+  }
+  function gdGanNutAmThanh() {
+    const loa = document.getElementById('eos-btn-loa');
+    const caiDat = document.getElementById('eos-btn-am');
+    [loa, caiDat].forEach((n) => n && n.addEventListener('mousedown', (e) => e.stopPropagation()));
+    if (loa) {
+      loa.onclick = (e) => {
+        e.stopPropagation();
+        const c = gdDocCaiDatAm();
+        c.bat = !c.bat;
+        gdLuuCaiDatAm(c);
+        gdCapNhatNutLoa();
+        if (c.bat) gdPhatAm('xongBuoc');
+      };
+    }
+    if (caiDat) {
+      caiDat.onclick = (e) => {
+        e.stopPropagation();
+        gdMoCaiDatAmThanh();
+      };
+    }
+    gdCapNhatNutLoa();
   }
 
   // Bang thong bao chung (tieu de + goi y + cac dong chu, co nut Copy danh sach / Dong). Tra ve Promise xong khi dong bang.
   function hienBangDong({ id, tieuDe, mauDau, goiY, dong }) {
+    gdPhatAm('canBan');
     return new Promise((resolve) => {
       const cu = document.getElementById(id);
       if (cu) cu.remove();
@@ -2147,6 +2494,11 @@
       text = text.replace(/\s+/g, ' ').trim();
       if (text.length > 90) text = text.slice(0, 87) + '...';
       uiLog(text);
+      // v4.0: am thanh theo cac moc chinh cua Auto Tracking
+      if (/^✓ Đã hoàn tất \d+ đơn/.test(text)) gdPhatAm('loXong');
+      else if (text === 'Xong hết.') gdPhatAm('hoanTat');
+      else if (/^Đã tải \d+ đơn/.test(text)) gdPhatAm('xongBuoc');
+      else if (/^(⛔|✗)/.test(text)) gdPhatAm('loi');
     }
 
     // Bam Stop phai dung NGAY, khong doi het thoi gian cho (toi 8s/buoc) cua buoc dang ket:
@@ -2794,6 +3146,7 @@
 
     // Bang thong bao cac don chua tim thay tren Sheet sau khi chay xong toan bo.
     function hienBangKhongCoTrenSheet(ds) {
+      gdPhatAm('canBan');
       const cu = document.getElementById('eos-at-modal');
       if (cu) cu.remove();
       const nen = document.createElement('div');
@@ -3592,6 +3945,7 @@
         if (ngonNguGd) log('⚠️ ' + ngonNguGd);
         dangKhoiDong = true;
         capNhatTrangThaiNut();
+        gdPhatAm('batDau');
         try {
           if (!(await loadSheetsFromUrls(urlsText))) {
             return;
@@ -3637,10 +3991,14 @@
     st.textContent = `
       #etsy-order-scraper-panel, #etsy-order-scraper-panel * { box-sizing:border-box; }
       #etsy-order-scraper-panel .eos-btn {
-        position:relative; overflow:hidden; padding:7px 8px; color:#fff; border:none; border-radius:6px;
-        font:600 12px/1.3 sans-serif; cursor:pointer; transition:filter .15s, box-shadow .15s; white-space:nowrap;
+        position:relative; overflow:hidden; padding:10px 10px; color:#fff; border:none; border-radius:10px;
+        font:600 13px/1.3 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; cursor:pointer; transition:filter .15s, box-shadow .15s, transform .12s; white-space:nowrap;
       }
-      #etsy-order-scraper-panel .eos-btn:hover:not(:disabled) { filter:brightness(1.08); }
+      #etsy-order-scraper-panel .eos-btn:hover:not(:disabled) { filter:brightness(1.07); box-shadow:0 2px 8px rgba(28,25,23,.16); }
+      #etsy-order-scraper-panel .eos-btn:active:not(:disabled) { transform:scale(.97); }
+      #etsy-order-scraper-panel .eos-dau-nut { width:30px; height:30px; flex:none; border:none; border-radius:8px; background:rgba(255,255,255,.2); color:#fff; cursor:pointer; font-size:14px; line-height:1; white-space:nowrap; }
+      #etsy-order-scraper-panel .eos-dau-nut:hover { background:rgba(255,255,255,.32); }
+      #etsy-order-scraper-panel .eos-dau-nut:active { transform:scale(.95); }
       #etsy-order-scraper-panel .eos-btn:disabled { opacity:.5; cursor:not-allowed; }
       #etsy-order-scraper-panel .eos-btn.eos-busy:disabled { opacity:1; cursor:progress; }
       #etsy-order-scraper-panel .eos-btn.eos-busy { box-shadow:0 0 0 2px rgba(255,255,255,.9), 0 0 0 4px currentColor; }
@@ -3651,15 +4009,15 @@
       }
       @keyframes eos-sheen { to { transform:translateX(100%); } }
       #etsy-order-scraper-panel .eos-input {
-        width:100%; font:12px/1.4 sans-serif; border:1px solid #D1D5DB; border-radius:6px; padding:5px 6px;
+        width:100%; font:12px/1.4 system-ui,sans-serif; border:1px solid #D6D3D1; border-radius:9px; padding:7px 8px;
         resize:vertical; user-select:text; color:#111;
       }
       #etsy-order-scraper-panel .eos-input:focus { outline:none; border-color:#1a7f37; box-shadow:0 0 0 2px rgba(26,127,55,.2); }
       #etsy-order-scraper-panel .eos-hint { color:#6B7280; font-size:11px; line-height:1.4; }
-      #etsy-order-scraper-panel .eos-title { font:700 12px sans-serif; color:#111; }
+      #etsy-order-scraper-panel .eos-title { font:700 11px system-ui,sans-serif; letter-spacing:.06em; text-transform:uppercase; color:#78716C; }
       #etsy-order-scraper-panel .eos-hint:empty, #etsy-order-scraper-panel .eos-log:empty { display:none; }
       #etsy-order-scraper-panel .eos-log {
-        max-height:96px; overflow-y:auto; background:#111827; border-radius:6px; padding:5px 6px;
+        max-height:96px; overflow-y:auto; background:#1C1917; border-radius:9px; padding:6px 8px;
         font:11px/1.4 ui-monospace, monospace; color:#D1D5DB; user-select:text;
       }
     `;
@@ -3696,9 +4054,9 @@
     bieuTuongThuNho.style.cssText = `
       display:flex; align-items:center; justify-content:center;
       width:64px; height:64px; border-radius:50%;
-      background:linear-gradient(135deg,#1a7f37,#22a745);
-      color:#fff; box-shadow:0 4px 14px rgba(0,0,0,.3);
-      cursor:grab; flex-direction:column; text-align:center;
+      background:#15803D; position:relative;
+      color:#fff; box-shadow:0 6px 16px rgba(21,128,61,.35);
+      cursor:grab; flex-direction:column; text-align:center; transition:background .25s;
     `;
     bieuTuongThuNho.innerHTML = `
       <div style="font-size:20px; line-height:1;">📦</div>
@@ -3711,37 +4069,37 @@
     const khungMoRong = document.createElement('div');
     khungMoRong.id = 'eos-expanded';
     khungMoRong.style.cssText = `
-      display:flex; flex-direction:column; width:260px;
-      background:#fff; border-radius:10px; overflow:hidden;
-      box-shadow:0 6px 20px rgba(0,0,0,.25);
+      display:flex; flex-direction:column; width:306px;
+      background:#fff; border-radius:14px; overflow:hidden;
+      box-shadow:0 12px 32px rgba(28,25,23,.2), 0 0 0 1px rgba(28,25,23,.06);
     `;
 
     const thanhTieuDe = document.createElement('div');
     thanhTieuDe.id = 'eos-header';
     thanhTieuDe.style.cssText = `
-      display:flex; align-items:center; justify-content:space-between;
-      background:linear-gradient(135deg,#1a7f37,#22a745); color:#fff;
-      padding:8px 10px; cursor:grab; font-weight:bold; font-size:13px;
+      display:flex; align-items:center; gap:8px;
+      background:#15803D; color:#fff;
+      padding:9px 10px 9px 12px; cursor:grab;
     `;
     thanhTieuDe.innerHTML = `
-      <span style="display:flex; align-items:center; gap:5px; min-width:0;">
-        <span style="white-space:nowrap;">📦 Order Scraper <small style="font-weight:normal; opacity:.8;">v${SCRIPT_VERSION}</small></span>
-        <button id="eos-btn-update" title="Mở link cài đặt để cập nhật lên bản mới nhất trên GitHub" style="
-          background:rgba(255,255,255,.25); border:none; color:#fff; white-space:nowrap;
-          padding:2px 6px; border-radius:6px; cursor:pointer;
-          font-weight:bold; line-height:1.3; font-size:10px;
-        ">⟳ Cập nhật</button>
+      <span style="width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none;">📦</span>
+      <span style="flex:1;min-width:0;line-height:1.2;overflow:hidden;">
+        <span style="display:block;font:700 14px system-ui,-apple-system,'Segoe UI',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Order Scraper</span>
+        <span style="display:block;font-size:11px;opacity:.85;">v${SCRIPT_VERSION}</span>
       </span>
-      <button id="eos-btn-minimize" title="Thu nhỏ" style="
-        background:rgba(255,255,255,.25); border:none; color:#fff;
-        width:22px; height:22px; border-radius:6px; cursor:pointer;
-        font-weight:bold; line-height:1; font-size:14px; flex:none;
-      ">–</button>
+      <button id="eos-btn-loa" class="eos-dau-nut" title="Bật/tắt âm thanh">🔊</button>
+      <button id="eos-btn-am" class="eos-dau-nut" title="Cài đặt âm thanh: bật/tắt từng âm, âm lượng, nghe thử">🎵</button>
+      <button id="eos-btn-update" class="eos-dau-nut" title="Cập nhật: mở link cài đặt bản mới nhất trên GitHub" style="width:auto;min-width:30px;padding:0 6px;font-size:15px;font-weight:700;">⟳</button>
+      <button id="eos-btn-minimize" class="eos-dau-nut" title="Thu nhỏ" style="font-weight:700;">–</button>
     `;
     khungMoRong.appendChild(thanhTieuDe);
 
     const vungNoiDung = document.createElement('div');
-    vungNoiDung.style.cssText = 'padding:10px; display:flex; flex-direction:column; gap:7px; max-height:70vh; overflow-y:auto;';
+    vungNoiDung.style.cssText = 'padding:12px; display:flex; flex-direction:column; gap:8px; max-height:70vh; overflow-y:auto;';
+    const nhanQuet = document.createElement('div');
+    nhanQuet.className = 'eos-title';
+    nhanQuet.textContent = '📦 Quét đơn → Excel';
+    vungNoiDung.appendChild(nhanQuet);
 
     // Tao 1 dong gom [checkbox Bat/Tat] + [nut bam], de nguoi dung tu chan bot nut khong
     // muon dung tren account nay - tat thi nut xam di va khong bam duoc, trang thai duoc
@@ -3816,13 +4174,6 @@
       vungNoiDung.appendChild(AutoTracking.buildSection());
     }
 
-    messageBox = document.createElement('div');
-    messageBox.id = 'eos-message';
-    messageBox.style.cssText = `
-      display:none; color:#fff; font-size:12px; padding:6px 8px;
-      border-radius:6px; line-height:1.4; user-select:text;
-    `;
-    vungNoiDung.appendChild(messageBox);
 
     // Panel co the dai hon 70% chieu cao man hinh (them khoi Auto Tracking) -> cho cuon doc,
     // dong thoi khong de cac muc ben trong (vd o nhap ma don) bi ep xep lai.
@@ -3863,6 +4214,8 @@
     // Keo tha: bieu tuong thu nho keo+bam de mo rong; thanh tieu de khi mo rong chi de keo
     ganKeoTha(bieuTuongThuNho, khung, hienThiMoRong);
     ganKeoTha(thanhTieuDe, khung, null);
+
+    gdGanNutAmThanh();
 
     document.getElementById('eos-btn-minimize').onclick = (e) => {
       e.stopPropagation();
