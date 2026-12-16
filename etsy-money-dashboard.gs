@@ -1,6 +1,6 @@
 /**
  * Dashboard tiền Etsy - Google Apps Script
- * @version 2.0.1
+ * @version 2.1
  *
  * Dán toàn bộ file này vào Extensions > Apps Script của file Google Sheet ff (file có các tab account),
  * Lưu, rồi tải lại Sheet. Menu "Dashboard tiền" xuất hiện trên thanh menu.
@@ -16,7 +16,7 @@
  * "_DuLieuDashboard" (số liệu đã gộp theo tháng + account để Dashboard tính bằng công thức).
  */
 
-const PHIEN_BAN = '2.0.1';
+const PHIEN_BAN = '2.1';
 // File HTML giao diện (etsy-money-dashboard-ui.html) trong project Apps Script phải đặt tên đúng như sau.
 const TEN_FILE_GIAO_DIEN = 'DashboardUI';
 // Chỉ cần quyền ĐỌC Gmail. Project có appsscript.json khai báo "oauthScopes" thì phải thêm dòng này vào danh sách đó.
@@ -68,7 +68,24 @@ let TZ = 'Asia/Ho_Chi_Minh';
 
 // ===================== MENU =====================
 
-function onOpen() {
+// KHÔNG dùng onOpen: 1 project Apps Script chỉ có 1 hàm onOpen, script khác (vd công cụ link) cũng có onOpen thì
+// 2 bên đè nhau và mất menu. Menu Dashboard chạy bằng trigger "khi mở file" riêng: chạy hàm caiMenuDashboard 1 lần
+// trong trình soạn thảo. Hoặc gọi themMenuDashboard() bên trong hàm onOpen sẵn có của project.
+function caiMenuDashboard() {
+  const ss = SpreadsheetApp.getActive();
+  ScriptApp.getProjectTriggers().forEach((t) => {
+    if (t.getHandlerFunction() === 'menuDashboardKhiMo') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('menuDashboardKhiMo').forSpreadsheet(ss).onOpen().create();
+  themMenuDashboard();
+  Logger.log('Đã cài menu Dashboard tiền: tải lại Sheet là thấy menu.');
+}
+
+function menuDashboardKhiMo() {
+  themMenuDashboard();
+}
+
+function themMenuDashboard() {
   SpreadsheetApp.getUi().createMenu('Dashboard tiền')
     .addItem('Mở giao diện Dashboard', 'moGiaoDien')
     .addSeparator()

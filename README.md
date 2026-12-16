@@ -829,6 +829,86 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### Lấy bằng Alt+G thì Alt+V không upload ảnh sản phẩm (v10.5)
+
+Alt+G đã tải ảnh về máy, nên khi dán (Alt+V) script bỏ qua ảnh sản phẩm để bạn tự upload từ máy. Ảnh bảng size trong thư viện (nút 📐) vẫn được upload như cũ (không tự Publish, không chỉnh thumbnail). Lấy bằng Alt+C thì vẫn tự upload ảnh như trước.
+
+- Gói dữ liệu từ Alt+G có thêm dấu "m" ở mỗi ảnh. Bản cũ chỉ đọc 2 trường đầu nên vẫn dán được như trước. Cần cập nhật cả máy lấy dữ liệu lẫn máy dán.
+- Ảnh bảng size lên trước, ảnh bạn tự upload sẽ nằm sau nó trên lưới.
+- Đã thử trên mô phỏng: gói Alt+G có dấu, gói Alt+C không có, bản cũ đọc gói mới vẫn đúng cờ bảng size. Chưa thử trên Etsy thật.
+
+### Nhận đúng định dạng ảnh thật trước khi upload (v10.4)
+
+Theo log thật ở v10.2/10.3: yêu cầu upload ảnh lên Etsy (`/listings/images`) treo khoảng 78s rồi Etsy trả mã 500, kể cả khi chỉ 1 ảnh/lô. Trước v10.0 ảnh gốc thường trên 1 MB nên luôn được vẽ lại thành JPEG trước khi upload; từ v10.0 ảnh 2000px nhẹ hơn nên dữ liệu tải từ CDN được gửi thẳng, và script đặt định dạng theo đuôi `.jpg` trong URL chứ không kiểm tra.
+
+- Đọc vài byte đầu file để biết định dạng thật (JPEG, PNG, GIF, WebP, AVIF, HEIC, hoặc không phải ảnh) và ghi ra Console: "Ảnh tải về: X KB, định dạng thật: ...".
+- JPEG/PNG/GIF gửi như cũ. Định dạng khác (WebP, AVIF...) thì vẽ lại thành JPEG (chất lượng 0.9) rồi mới upload.
+- Đã thử trên mô phỏng với ảnh JPEG, WebP, PNG thật: WebP được vẽ lại thành JPEG, JPEG và PNG giữ nguyên. Chưa thử trên Etsy thật, chưa chắc đây là nguyên nhân lỗi 500.
+
+### Dán variations: tắt "Link photos to this variation" (v10.3)
+
+Etsy bật sẵn công tắc "Link photos to this variation" trong hộp thoại Custom variation. Khi dán variations, sau khi điền Name script tắt công tắc này đi rồi mới thêm option. Nếu Etsy hỏi lại "Turn off photo linking?" thì script bấm nút xác nhận. Không tắt được thì báo trong danh sách lỗi để bạn tắt tay, các bước còn lại vẫn chạy.
+
+- Đã thử trên mô phỏng: tắt thẳng, và tắt có hộp thoại xác nhận. Chưa thử trên Etsy thật.
+
+### Nhật ký yêu cầu upload ảnh lên Etsy (v10.2)
+
+Theo log thật: lô 1 có đủ ảnh xem trước nhưng vòng xoay chạy 90s không xong, mà không biết kẹt ở đâu. Ảnh xem trước do trình duyệt tự tạo từ file, vòng xoay là lúc Etsy đang gửi ảnh lên máy chủ.
+
+- Trên trang tạo/sửa listing, script ghi lại các yêu cầu XHR/fetch của chính trang Etsy có dữ liệu gửi đi từ 20 KB trở lên (gần như chắc chắn là ảnh): địa chỉ (bỏ phần `?...`), số KB, số KB đã gửi (với yêu cầu cùng trang), mã trả về, lỗi mạng/hết giờ/bị huỷ, thời gian. Chỉ đọc, không sửa yêu cầu nào. Cần thêm quyền `@grant unsafeWindow`.
+- Console in một dòng khi mỗi yêu cầu bắt đầu và khi xong hoặc lỗi. Dòng "... đã chờ Xs" mỗi 5s có thêm tóm tắt, ví dụ "Upload: 3 yêu cầu, 3 đang chạy (lâu nhất 40s, đã gửi 900/1300 KB)" hoặc "CHƯA thấy yêu cầu gửi ảnh nào lên Etsy".
+- Khi dừng vì hết giờ: Console liệt kê từng yêu cầu, thông báo đỏ có thêm dòng tóm tắt upload.
+- Nếu script không nghe được yêu cầu của trang (Violentmonkey chạy script ở chế độ tách biệt) thì ghi rõ "không nghe được", không báo nhầm là chưa có yêu cầu nào.
+- Đã thử trên mô phỏng: yêu cầu treo hiện "đang chạy", yêu cầu xong hiện mã 200, yêu cầu lỗi hiện "mã 500", yêu cầu nhỏ bị bỏ qua, phần `?token=...` bị bỏ khỏi log. Chưa thử trên Etsy thật.
+
+### Tên hiển thị ngắn gọn "Etsy Auto - Listing Tool" (v10.1.1)
+
+Chỉ đổi tên hiển thị, không đổi chức năng. Thêm `@name:vi` và `@name:en` = "Etsy Auto - Listing Tool" nên Violentmonkey hiển thị tên ngắn (trình duyệt tiếng Việt hoặc tiếng Anh). Dòng `@name` gốc giữ nguyên, vì Violentmonkey nhận diện script theo `@name` + `@namespace`: đổi dòng này thì bấm "Cập nhật" sẽ cài thành một script MỚI chạy song song và không mang theo dữ liệu đã lưu (link Sheet, thư viện ảnh bảng size...).
+
+### Ảnh 2000px bị treo thì chuyển sang bản 1000px, log rõ số byte đã nhận (v10.1)
+
+Theo log thật ở v10.0: có ảnh bản 2000px treo 3 lần liền ("không nhận thêm dữ liệu sau 20s") rồi bị bỏ, vì bản gốc chỉ được dùng khi Etsy báo mã lỗi.
+
+- Bản 2000px chỉ thử 1 lần. Nếu treo hoặc lỗi mạng, chuyển ngay sang bản 1000px (`il_1000xN`, có thử lại như thường). Nếu Etsy báo mã lỗi (bản 2000 hoặc 1000 không có), tải bản gốc.
+- Chờ byte đầu tiên tối đa 40s (mở kết nối chậm, CDN tạo cỡ ảnh lần đầu); đã bắt đầu nhận mà dừng 20s mới coi là treo.
+- Thông báo treo ghi rõ "chưa nhận byte nào" hay "đã nhận X KB rồi dừng", để phân biệt kết nối không mở được với tải giữa chừng bị đứng.
+- Đã thử trên mô phỏng: bình thường chỉ tải bản 2000; 2000 lỗi 404 thì tải bản gốc; 2000 treo (0 byte hoặc dừng giữa chừng) thì tải bản 1000; 2000 treo và 1000 lỗi 404 thì tải bản gốc; byte đầu đến chậm nhưng dưới ngưỡng thì vẫn tải bình thường. Chưa thử trên Etsy thật, và chưa xác nhận Etsy có phục vụ cỡ `il_1000xN` (nếu không có thì vẫn tự về bản gốc).
+
+### Dán ảnh (Alt+V) tải bản 2000px thay vì bản gốc (v10.0)
+
+- Ảnh để upload giờ tải bản `il_2000xN` (rộng 2000px, cỡ Etsy khuyên dùng) thay vì bản gốc `il_fullxfull` nặng vài MB. Script vốn nén ảnh xuống cỡ này trước khi upload, nên tải bản gốc chỉ tốn băng thông. Người dùng đã thử trên máy ảo: bản 2000 hiện nhanh hơn rõ và đúng rộng 2000px.
+- Etsy báo lỗi cho bản 2000 thì tự tải bản gốc. Lỗi 4xx (trừ 429) không còn thử lại vô ích 3 lần.
+- Tải ảnh xuống máy (Alt+G) vẫn lấy bản gốc.
+- Đã thử trên trang giả lập (tải bản 2000; Etsy trả 404 cho bản 2000 thì tải bản gốc). Chưa thử upload thật trên Etsy.
+
+### Mạng/proxy chậm: ảnh tải dở bị cắt, thử lại vẫn tải 4 ảnh cùng lúc (v9.99)
+
+**Tình huống:** máy ảo mạng chậm, mở 1 ảnh full size trong tab thường mất khoảng 40 giây; Alt+V không tải được ảnh. Script tải 4 ảnh cùng lúc nên mỗi ảnh mất khoảng 160 giây, bị cắt ở trần 120 giây dù vẫn đang nhận dữ liệu. Khi thử lại, cơ chế "tự giảm số ảnh tải cùng lúc" chỉ chặn ảnh MỚI, còn ảnh đang thử lại vẫn chạy đủ 4 cùng lúc nên lại hết giờ.
+
+**Đã sửa:** ảnh thử lại cũng xếp hàng theo số luồng đã giảm (mạng chậm thì thử lại lần lượt từng ảnh); trần tổng thời gian tải 1 ảnh nâng từ 120 lên 300 giây (ảnh treo thật vẫn bị cắt sau 20 giây không nhận thêm dữ liệu như trước). Thử trên mạng giả lập chậm (băng thông dùng chung, thời gian thu nhỏ 20 lần): bản v9.98 chỉ lấy được 4/8 ảnh, bản v9.99 lấy đủ 8/8. Chưa thử trên máy ảo thật. Tải ảnh xuống máy (Alt+G) vốn tải lần lượt từng ảnh nên chỉ được lợi từ trần 300 giây.
+
+### Nhịp thao tác tự nhiên hơn + kiểm tra trang trước khi dán (v9.98)
+
+- Các nhịp nghỉ giữa 2 thao tác trên trang (dán tag, tạo Custom option, dán variations, kéo thumbnail...) giờ ngẫu nhiên quanh đúng mức cũ (±25%) thay vì cố định tới từng ms. Tổng thời gian không đổi.
+- API bị 429 (quá nhanh): thử lại tối đa 3 lần, nghỉ tăng dần khoảng 3s, 6s, 12s (trước: 1 lần 3s).
+- Alt+V: nếu không thấy cả ô Tiêu đề lẫn ô Tag thì dừng ngay, chưa dán gì, báo có thể Etsy đã đổi giao diện (kèm nhắc đổi Etsy sang English nếu đang để ngôn ngữ khác).
+
+### 💲 Variations: điền giá / Copy không nhận ra tên option ở bảng giao diện mới (v9.97)
+
+**Tình huống:** sau v9.96 tạo được variation nhưng **không điền được giá**: thông báo *"Đã điền 0 giá… Không tìm thấy: Comfort Adult Tee S, …"*. Ở giao diện mới, ô `<th scope="row">` của mỗi dòng chỉ còn icon ảnh; **tên option nằm ở một `<td><span>` bên cạnh** nên script đọc ra tên rỗng, không khớp được dòng nào (nút Copy variations cũng đọc không ra option).
+
+**Đã sửa:** nếu `<th scope="row">` không có chữ thì lấy tên ở ô đầu tiên có chữ trong dòng (bỏ qua ô checkbox, ô giá, switch). Bảng kiểu cũ vẫn đọc như trước. Test dựng theo đúng HTML hàng bảng người dùng gửi: điền đúng giá + Visible, Copy đọc đúng tên (bản v9.96 thất bại cả ba).
+
+**Giới hạn:** thử trên trang giả lập, chưa thử Etsy thật. Etsy có thể còn đổi chỗ khác (vd ô báo lỗi giá, switch Visible); nếu vẫn thiếu thì gửi lại thông báo đỏ.
+
+### 🎨 Dán variations: nút "Add variation" mới của Etsy (menu "Create new") (v9.96)
+
+**Tình huống:** một số shop Etsy vừa đổi giao diện. Bấm **🎨 Dán** báo *"Không thấy nút 'Add variation'"*. Hai thay đổi của Etsy: (1) nút "Add variation" giờ là web component `<clg-button>` — nút thật nằm trong shadow DOM nên script không tìm/bấm được; (2) bấm vào nút không còn hiện hộp "Create your own" mà mở **menu "Recently used"** kèm mục **"Create new"** (`data-testid="create-new-variation"`).
+
+**Đã sửa:** script nhận `clg-button` và bấm vào nút thật bên trong shadow DOM; sau khi bấm "Add variation" thì chọn **"Create new"** trong menu. Nếu sau "Create new" Etsy còn hiện thêm hộp có nút "Create your own" thì bấm thêm đúng một lần. Giao diện cũ (nút "Add variation" thường + "Create your own") vẫn chạy như trước.
+
+**Giới hạn:** đã thử trên trang giả lập dựng theo HTML bạn gửi (cả giao diện mới lẫn cũ), chưa thử trên Etsy thật. Nếu shadow DOM của Etsy ở chế độ đóng (closed) thì script không chạm được nút bên trong — khi đó hãy báo lại.
+
 ### 📦 Upload ảnh theo lô nhỏ, số ảnh mỗi lô tự chỉnh được (mặc định 3) (v9.95)
 
 **Tình huống (Console sau bản v9.94):** 7 ảnh nhồi một lần, cả 7 thẻ cùng quay spinner tới ~70s rồi mới xong (80.6s). Người dùng nhận xét: *tự upload tay thì nhanh hơn, nhất là khi chia lô nhỏ*. Đường UPLOAD của máy ảo/proxy chậm nên mọi ảnh trong một lô chia chung băng thông — không ảnh nào xong sớm.
@@ -2843,6 +2923,15 @@ Trong khối Auto Tracking có ô chọn **"Sự kiện nhập ô"**: *Cả hai*
 vẫn mở khoá sau khi điền thì Etsy chỉ cần sự kiện đó và số lần vẽ lại giảm một nửa. Nếu nút không mở khoá, script **dừng an toàn, không bấm gì** và gợi ý đổi lại "Cả hai".
 Sau mỗi lô log ghi `Điền N đơn mất X giây (sự kiện nhập ô: …)` để so sánh các chế độ. Cách cũ từng đơn một luôn dùng cả hai sự kiện.
 
+**v3.32 — lỗi "quá thời gian chờ (nút Update progress (thanh chọn hàng loạt))"** (tích 27 đơn xong nhưng script không tìm được/không bấm được nút `Update progress` trên thanh công cụ): chưa xác định
+chắc nguyên nhân (thanh này đổi giao diện theo độ rộng cửa sổ / số đơn chọn), nên làm 3 việc: (1) tìm nút **rộng hơn** (`clg-chip-button`, `clg-button`, `button`, `role=button` nằm ngoài các dòng đơn, chữ bắt đầu bằng "Update progress");
+(2) chờ **tối đa 15 giây** (trước là 8) để Etsy cập nhật thanh chọn sau khi tích nhiều đơn; (3) nếu vẫn lỗi thì ghi **log chẩn đoán**
+`(Chẩn đoán: thấy N nút "Update progress", M nút bị khoá; đang tích K đơn.)` và **tự bỏ tích hết** các đơn (không để lại 27 đơn đang tích). Nếu còn lỗi, gửi HTML của thanh công cụ lúc đó + dòng chẩn đoán.
+Cũng tìm menu qua `aria-controls` nếu nút không nằm trong `clg-menu`.
+
+**v3.35 sửa lỗi lệch nhầm do ký tự đặc biệt trong tên**: hộp thoại hàng loạt của Etsy hiện tên bị mã hoá 2 lần (vd `O'Brien` thành chữ `O&#39;Brien`) nên so với danh sách (`O'Brien`) báo lệch
+và dừng cả lô (`hannah o&#39;brien` ≠ `hannah o'brien`). Nay khi so sánh tên/địa chỉ script giải mã thực thể HTML (`&#39;`, `&amp;`…) và gộp các dấu nháy cong (`’` `‘`) thành `'` ở cả 2 phía.
+
 Trang không có ô tích chọn (hoặc đặt `HANG_LOAT = false`) thì chạy **cách cũ từng đơn một**. Có độ trễ ngẫu nhiên giữa các thao tác; bấm Dừng/Tạm dừng vẫn hoạt động.
 
 ## Nút Copy mã đơn ở trang danh sách đơn và trang tin nhắn (v3.28)
@@ -2852,6 +2941,32 @@ Trang không có ô tích chọn (hoặc đặt `HANG_LOAT = false`) thì chạy
   (`[Copy] #4271044190 ↗`). Chỉ gắn vào khung thông tin đơn (cùng hàng với tiêu đề "Ordered <ngày>"), không gắn vào link mã đơn nằm trong nội dung tin nhắn.
   Trang tin nhắn chỉ có nút Copy, **không hiện panel Order Scraper**.
 - Bấm = copy **chỉ phần số** của mã đơn (không có dấu `#`), nút đổi thành **✓ Copied** 2 giây rồi trở lại "Copy" (giống nút copy tiêu đề). Tự thêm cho đơn/cuộc trò chuyện mới khi trang đổi.
+
+## Sheet gộp nhiều đơn của cùng khách + báo trùng địa chỉ khi xuất đơn (v3.33)
+
+**Auto Tracking — ô ORDER CODE gộp nhiều mã đơn**: khách đặt tách đơn cùng địa chỉ, trên Sheet gộp thành 1 dòng, ví dụ `4273360170, 4268523697` (thứ tự bất kỳ,
+ngăn cách dấu phẩy/xuống dòng/khoảng trắng). Script tách thành từng mã (mỗi mã ≥ 8 chữ số, có thể kèm 1 chữ cái hậu tố như `12345678901a`) và **mỗi đơn đều
+dùng chung tracking + hãng của dòng đó**. Dòng chỉ có 1 mã vẫn xử lý như cũ. Chế độ hàng loạt: cả 2 đơn nằm trong cùng lô và cùng điền 1 tracking.
+
+**Xuất đơn — cảnh báo trùng địa chỉ**: nếu trong **cùng 1 lần xuất** có từ 2 đơn **khác mã** mà địa chỉ giao giống hệt nhau (địa chỉ 1, 2, thành phố, bang, mã bưu điện, quốc gia;
+không phân biệt hoa/thường và khoảng trắng thừa; **không tính tên**) thì sau khi xuất hiện bảng `N địa chỉ trùng giữa các đơn khác mã`, mỗi dòng dạng
+`mã1 + mã2 — Tên — địa chỉ` (có nút Copy / Đóng). Thứ tự các bảng sau khi xuất: Payment Processing → Ghi chú → Trùng địa chỉ. Một đơn nhiều sản phẩm không bị tính là trùng với chính nó.
+
+## Earnings theo mã đơn: bỏ qua mã sai định dạng + cảnh báo Earnings bất thường (v3.34)
+
+- **Mã sai định dạng**: mã đơn Etsy chỉ gồm chữ số (vd `4273360170`). Mã có **hậu tố chữ cái** (`12345678901a`) hoặc ký tự lạ thì chắc chắn không quét được → **không quét**, điền **Earnings = 0**,
+  rồi hiện bảng `N mã đơn không đúng định dạng` liệt kê các mã đó.
+- **Earnings bất thường**: đơn Etsy thường chỉ có giá trị 0–1000$, nhưng khi có **hoàn tiền (refund)** Etsy có thể trả số **âm** hoặc **rất lớn** (hàng triệu $). Script **vẫn điền** số đó vào file,
+  nhưng nếu Earnings **< 0 hoặc > $1000** (`EARNINGS_TOI_DA`) thì gom lại và hiện bảng `N đơn có Earnings bất thường` (mã đơn — số tiền, có nút Copy) để bạn kiểm tra.
+  Áp dụng cho cả "Earnings theo mã đơn" lẫn "Quét đơn + Earnings". Đúng $1000.00 và 0 không bị coi là bất thường.
+- Thứ tự bảng khi quét đơn: Payment Processing → Ghi chú → Trùng địa chỉ → Earnings bất thường.
+
+## Tải Sheet bị "timeout": thử lại 3 lần, chờ lâu hơn (v3.37)
+
+Lỗi `✗ Tải lỗi: không tải được (timeout)` / `Không tải được Sheet nào` khi bấm Bắt đầu: Google trả file CSV của Sheet quá chậm (Sheet lớn, mạng/proxy chậm), trước đây chỉ chờ 15 giây và thử lại đúng 1 lần.
+Nay thử **tối đa 3 lần**, thời gian chờ tăng dần **30 → 45 → 60 giây**, xen kẽ **có / không gửi cookie Google** (cookie có thể làm Google chuyển hướng chậm khi trình duyệt đăng nhập nhiều tài khoản), giữa các lần log ghi
+`Tải chậm/lỗi (hết thời gian tải), thử lại lần 2/3...`. Vẫn lỗi cả 3 lần thì báo rõ "hết thời gian chờ Google sau 3 lần thử" kèm gợi ý. Lỗi 401/403 vẫn thử không cookie 1 lần; các lỗi 4xx khác (vd 404) không thử lại.
+Nếu vẫn thất bại: mở link xuất CSV của Sheet (`…/spreadsheets/d/<ID>/export?format=csv&gid=<gid>`) trong 1 tab trình duyệt xem mất bao lâu / có bị chặn (proxy, VPN, tường lửa) không.
 
 ## Đóng bảng "Order details" sau mỗi đơn
 
@@ -3159,7 +3274,7 @@ Hộp thoại "Gợi ý đổi kiểu in để tối ưu chi phí" được làm
 
 ## Gợi ý kiểu in DTG / DTF cho đơn Merchize (v1.66)
 
-Khi bấm "3. Gửi đơn" (hoặc Bước 2), các đơn gửi Merchize hợp lệ (cột A là DTG hoặc DTF) cũng được gợi ý kiểu in như đơn ZooTop, chung 1 hộp thoại "Gợi ý đổi kiểu in để tối ưu chi phí" (mỗi dòng ghi `[Merchize]` hoặc `[ZooTop]`, kèm ảnh mockup, mặc định không đổi). Từ v1.71 gợi ý cho mọi đơn có kiểu in còn lại rẻ hơn (không còn ngưỡng 0.5$, và theo cả 2 chiều DTG sang DTF hoặc DTF sang DTG); mỗi dòng ghi số tiền tiết kiệm, và thông báo sau khi gửi có tổng tiền tiết kiệm của các đơn đã đổi. Hai kiểu bằng giá thì không gợi ý. Đơn gửi Merchize có nước nhận ngoài US mặc định in DTG nên không được gợi ý đổi kiểu in (v1.72; đơn ZooTop vẫn gợi ý như cũ). Dưới ô tích luôn có chữ kiểu in: chưa tích thì hiện kiểu in hiện tại (màu xám), tích thì hiện kiểu in đích DTF hoặc DTG (màu xanh) (v1.75). **Nhớ kiểu in theo link mockup (v1.73):** mỗi đơn có ô "Nhớ kiểu in của mockup này". Tích ô này rồi bấm "Chốt và Gửi đơn": đơn được tích đổi thì nhớ kiểu in mới, đơn không tích đổi thì nhớ giữ kiểu hiện tại, gắn với link mockup (cột D). Lần sau đơn có đúng link mockup đó (đơn nhiều link thì tất cả link đều đã nhớ cùng một kiểu) sẽ tự dùng kiểu đã nhớ, không còn hiện trong hộp thoại, thông báo ghi "Tự áp dụng kiểu in đã nhớ" kèm mã đơn. **Đơn nhiều áo (v1.74):** cả đơn dùng chung 1 kiểu in, và DTG thắng: chỉ cần 1 áo bất kỳ có mockup đã nhớ là DTG, hoặc các dòng của đơn đang lẫn DTG và DTF ở cột A, thì cả đơn tự đổi sang DTG (không hỏi, thông báo ghi "Tự áp dụng kiểu in đã nhớ"). Cả đơn tự đổi sang DTF khi mọi link mockup của đơn đều đã nhớ là DTF. Các trường hợp khác vẫn gợi ý theo giá như bình thường. Kiểu đã nhớ chỉ áp dụng khi kiểu đó có giá (Merchize) hoặc có SKU (ZooTop). Dưới hộp thoại có liên kết "Danh sách các mockup đã nhớ kiểu in (N)" (v1.76) mở bảng gồm kiểu in (chọn lại DTG hoặc DTF), ảnh mockup, link, và nút Xóa từng mockup; thay đổi lưu ngay và áp dụng từ lần gửi sau; dữ liệu nhớ lưu trong Violentmonkey của từng máy (GM "mz_nho_kieu_in"). Giá lấy từ file `merchize-gia.json` trên GitHub (tạo từ 7 file "SKU information" của Merchize: Bella 3001, Youth 3001Y, Comfort 1717, Youth 9018, Gildan 18000, Gildan 18500, Toddler 3321; Tier 1, 0 đến 999 sản phẩm), script tự tải và nhớ 6 giờ.
+Khi bấm "3. Gửi đơn" (hoặc Bước 2), các đơn gửi Merchize hợp lệ (cột A là DTG hoặc DTF) cũng được gợi ý kiểu in như đơn ZooTop, chung 1 hộp thoại "Gợi ý đổi kiểu in để tối ưu chi phí" (mỗi dòng ghi `[Merchize]` hoặc `[ZooTop]`, kèm ảnh mockup, mặc định không đổi). Từ v1.71 gợi ý cho mọi đơn có kiểu in còn lại rẻ hơn (không còn ngưỡng 0.5$, và theo cả 2 chiều DTG sang DTF hoặc DTF sang DTG); mỗi dòng ghi số tiền tiết kiệm, và thông báo sau khi gửi có tổng tiền tiết kiệm của các đơn đã đổi. Hai kiểu bằng giá thì không gợi ý. Đơn gửi Merchize có nước nhận ngoài US mặc định in DTG nên không được gợi ý đổi kiểu in (v1.72; đơn ZooTop vẫn gợi ý như cũ). Dưới ô tích luôn có chữ kiểu in: chưa tích thì hiện kiểu in hiện tại (màu xám), tích thì hiện kiểu in đích DTF hoặc DTG (màu xanh) (v1.75). **Nhớ kiểu in theo link mockup (v1.73):** mỗi đơn có ô "Nhớ kiểu in của mockup này". Tích ô này rồi bấm "Chốt và Gửi đơn": đơn được tích đổi thì nhớ kiểu in mới, đơn không tích đổi thì nhớ giữ kiểu hiện tại, gắn với link mockup (cột D). Lần sau đơn có đúng link mockup đó (đơn nhiều link thì tất cả link đều đã nhớ cùng một kiểu) sẽ tự dùng kiểu đã nhớ, không còn hiện trong hộp thoại, thông báo ghi "Tự áp dụng kiểu in đã nhớ" kèm mã đơn. **Đơn nhiều áo (v1.74):** cả đơn dùng chung 1 kiểu in, và DTG thắng: chỉ cần 1 áo bất kỳ có mockup đã nhớ là DTG, hoặc các dòng của đơn đang lẫn DTG và DTF ở cột A, thì cả đơn tự đổi sang DTG (không hỏi, thông báo ghi "Tự áp dụng kiểu in đã nhớ"). Cả đơn tự đổi sang DTF khi mọi link mockup của đơn đều đã nhớ là DTF. Các trường hợp khác vẫn gợi ý theo giá như bình thường. Kiểu đã nhớ chỉ áp dụng khi kiểu đó có giá (Merchize) hoặc có SKU (ZooTop). Dưới hộp thoại có liên kết "Danh sách các mockup đã nhớ kiểu in (N)" (v1.76) mở bảng gồm kiểu in (chọn lại DTG hoặc DTF), ảnh mockup, link, và nút Xóa từng mockup; thay đổi lưu ngay và áp dụng từ lần gửi sau; dữ liệu nhớ lưu trong Violentmonkey của từng máy (GM "mz_nho_kieu_in"). Giá lấy từ file `merchize-gia.json` trên GitHub (tạo từ 8 file "SKU information" của Merchize: Bella 3001, Youth 3001Y, Comfort 1717, Youth 9018, Gildan 18000, Gildan 18500, Toddler 3321, Gildan 5000 (thêm ngày 14/12/2026, trước đó đơn Gildan Adult đi Merchize không bao giờ được gợi ý đổi kiểu in); Tier 1, 0 đến 999 sản phẩm), script tự tải và nhớ 6 giờ.
 - Hộp thoại (v1.67, rút gọn ở v1.71): ô "Chọn tất cả" nằm đầu cột tích, chỉ có 1 nút "Chốt và Gửi đơn" (đơn nào không tích thì giữ nguyên kiểu in). Đơn có nhiều link mockup khác nhau (cột D của các dòng) thì hiện ảnh của tất cả, bỏ link trùng, tối đa 8 ảnh (v1.69). Nút ✕ (hoặc phím Esc) ở góc trên để tắt bảng: tắt bảng nghĩa là không gửi đơn nào (v1.68).
 - Chi phí 1 đơn = sản phẩm đầu: base + phí ship sản phẩm đầu; sản phẩm tiếp theo (và mỗi cái thêm khi số lượng lớn hơn 1): base + phí ship thêm. Vùng ship: US, EU (27 nước EU), còn lại là ROW. Phí ship giống nhau giữa DTG và DTF nên chênh lệch chính là chênh base cost.
 - Chưa có giá cho Gildan 5000 (`5000US`, `500BUS`) và 1717 Made in AU (`1717AU`), nên các đơn này không được gợi ý. File chưa có phí mặt thứ 2 (design_back) nên chưa tính. Đơn có dòng cột A không phải DTG/DTF cũng bỏ qua.
@@ -3496,7 +3611,7 @@ Dashboard trên chính file Google Sheet ff, thống kê 3 khoản tiền:
 | Base Cost (tiền fulfill) | Cột Y của các tab account |
 | Funds (tiền thực nhận) | Email trong Gmail của chủ Sheet, ghi vào tab `Funds` |
 
-- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v2.0.1) + [`etsy-money-dashboard-ui.html`](etsy-money-dashboard-ui.html) (giao diện)
+- File code: [`etsy-money-dashboard.gs`](etsy-money-dashboard.gs) (v2.1) + [`etsy-money-dashboard-ui.html`](etsy-money-dashboard-ui.html) (giao diện)
 - Tháng của đơn tính theo cột W (Date Fulfill). Mỗi đơn chỉ lấy 1 Earnings và 1 Base Cost (ô có số đầu tiên của đơn),
   nên đơn nhiều dòng không bị cộng trùng. Funds tính theo ngày nhận email.
 
@@ -3573,7 +3688,7 @@ Từ v1.4, khi không tìm thấy email nào, thông báo in ra câu tìm kiếm
 - Câu tìm kiếm mặc định đổi thành `subject:(funds "on the way")` (bỏ `from:support@etsy.com`) để lấy cả email chuyển tiếp
   `FW: Your funds of ...`. Email FW trùng khoản đã có (cùng account, tiền tệ, số tiền, cách nhau tối đa 3 ngày) tự bỏ qua.
 - Account lấy theo dòng `Your funds for your shop <Tên shop>`. Shop không có tab đơn thì Account là chính tên shop
-  (vd `YourNicknameshop`), không còn ghi `Chưa rõ`.
+  (vd `Shop C`), không còn ghi `Chưa rõ`.
 
 ## Chỉ thống kê đơn có đủ Earnings và Base Cost (v1.6)
 
@@ -3635,3 +3750,25 @@ Lưu, mở lại giao diện và cho phép. Từ v2.0.1 menu tự báo hướng 
 ### Tự điền link design (F, G)
 
 Bấm nút "Tự fill link design (F, G)" (riêng, không chạy khi Kiểm tra/Gửi đơn): dòng nào thiếu link ở cột F hoặc G sẽ được script tự điền từ dòng gần nhất phía trên (cùng tab) có cột D (link mockup) giống hệt từng ký tự, cột H (title), cột I (color) và cột L giống nhau (H, I, L không phân biệt hoa thường). Chỉ điền ô đang trống, không ghi đè ô đã nhập. Ô tự điền được tô vàng nhạt để bạn kiểm tra lại.
+
+**v3.36 điền hàng loạt theo 3 pha**: trong hộp thoại "Complete N orders", script chọn hãng cho tất cả đơn, rồi điền tên hãng cho các đơn "Other", rồi điền tracking cho tất cả; mỗi pha chỉ chờ trang yên 1 lần ở cuối (trước đó chờ sau từng ô). Giữa các đơn trong cùng pha vẫn nghỉ ngắn để không treo tab. Thứ tự trong từng đơn không đổi, bước kiểm tra lại trước khi bấm Complete giữ nguyên. Đơn lẻ (cách cũ) không đổi. Chưa thử trên Etsy thật, chỉ kiểm tra cú pháp.
+
+**v3.38 bền hơn khi Etsy đổi giao diện + nhịp tự nhiên hơn (tốc độ như cũ)**:
+- Nhịp nghỉ ngẫu nhiên quanh đúng mức cũ: giữa các đơn khi lấy Earnings (trung bình 30ms qua API / 100ms khi bấm giao diện), giữa các ô khi điền tracking hàng loạt (trung bình 120ms), các chờ trong hộp thoại Complete order. Khi lấy Earnings qua API, cứ khoảng 40 đến 60 đơn nghỉ thêm khoảng 1 giây (cả lượt chậm hơn khoảng 5%).
+- Etsy báo 429 (gửi quá nhanh) khi lấy Earnings: nghỉ theo Etsy yêu cầu (hoặc 2s, 4s, 8s) rồi lấy lại đúng đơn đó, tối đa 3 lần, thay vì bỏ API và chuyển sang bấm giao diện cả lượt.
+- Kiểm tra giao diện trước khi chạy: Quét đơn dừng trước khi lấy Earnings/xuất file nếu thấy mã đơn mà không thấy khung đơn, hoặc không đọc được địa chỉ/sản phẩm của đơn nào. Auto Tracking kiểm tra khung đơn, ô tích, nút Update progress trước khi tải Sheet. Cả hai báo rõ nếu Etsy đang để ngôn ngữ khác tiếng Anh.
+- Khung đơn dự phòng: nếu cả trang không còn khối `.panel-body-row`, script tự tìm khối bao đúng 1 mã đơn và báo đang dùng cách dự phòng.
+- Bảng mới "đơn thiếu dữ liệu" sau khi quét: liệt kê đơn thiếu tên, địa chỉ, quốc gia, sản phẩm, số lượng, ảnh hoặc Earnings (trước đây để trống mà không báo).
+- Gom các chữ dùng để tìm nút (Complete order, Update progress, Other, Cancel, Close...) vào 1 bảng `CHU_GIAO_DIEN`; gộp hàm trùng `sleep`/`setNativeValue` của phần Tracking.
+- Đã thử trên trang giả lập (đọc đơn, khung dự phòng, kiểm tra giao diện, nhịp), chưa thử trên Etsy thật.
+
+## Mất menu Dashboard khi project có script khác dùng `onOpen` (v2.1)
+
+Một project Apps Script chỉ có **1 hàm `onOpen`**. Script khác trong cùng project (vd công cụ link) cũng có `onOpen` thì
+2 bên đè nhau, một menu biến mất. Từ v2.1 file Dashboard **không còn `onOpen`**, menu chạy bằng trigger riêng:
+
+1. Dán đè code mới → Lưu.
+2. Chọn hàm `caiMenuDashboard` → **Chạy** (1 lần, cho phép nếu được hỏi). Tải lại Sheet là có cả 2 menu.
+
+Cách khác: thêm dòng `themMenuDashboard();` vào trong hàm `onOpen` sẵn có của script kia. Nếu đã dùng cách này thì không cần
+chạy `caiMenuDashboard` (chạy cả 2 sẽ hiện 2 menu Dashboard giống nhau).
