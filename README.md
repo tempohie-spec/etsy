@@ -829,6 +829,16 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### Giao diện mới + âm thanh (v11.0)
+
+Panel và thông báo được làm lại theo bản xem trước, giữ nguyên các emoji trên nút.
+
+- Panel: đầu cam đậm có tên "Listing Tool" + số phiên bản, nút 🔊 (bật/tắt nhanh âm thanh), 🎵 (mở bảng cài đặt âm thanh), ⟳ (cập nhật script), – (thu nhỏ). Nút chia nhóm Lấy dữ liệu, Sửa listing (📝 Dán, 🎨 Variations), Công cụ. Nhóm không dùng được ở trang hiện tại được làm mờ (rê chuột vào vẫn bấm được).
+- Thông báo dạng thẻ ở góc màn hình: biểu tượng, tiêu đề, chi tiết, thanh tiến độ (khi có dạng x/y như "Lô 3/10"), nút ✕ để đóng.
+- Bong bóng thu nhỏ có vòng sáng khi đang chạy, xanh khi xong, đỏ khi lỗi.
+- Âm thanh tạo bằng trình duyệt (không cần file): bắt đầu, xong 1 bước, dán xong, xong 1 lô ảnh, hoàn tất, cần bạn chọn, cảnh báo, lỗi. Bảng 🎵 cho bật/tắt từng âm, chỉnh âm lượng, nghe thử. Cài đặt lưu riêng theo trình duyệt. Tab ẩn thì không kêu.
+- Đã kiểm tra trên trang giả lập (panel, thông báo, bảng âm thanh, lưu cài đặt). Chưa thử trên Etsy thật.
+
 ### Lấy bằng Alt+G thì Alt+V không upload ảnh sản phẩm (v10.5)
 
 Alt+G đã tải ảnh về máy, nên khi dán (Alt+V) script bỏ qua ảnh sản phẩm để bạn tự upload từ máy. Ảnh bảng size trong thư viện (nút 📐) vẫn được upload như cũ (không tự Publish, không chỉnh thumbnail). Lấy bằng Alt+C thì vẫn tự upload ảnh như trước.
@@ -3760,6 +3770,8 @@ Bấm nút "Tự fill link design (F, G)" (riêng, không chạy khi Kiểm tra/
 - Khung đơn dự phòng: nếu cả trang không còn khối `.panel-body-row`, script tự tìm khối bao đúng 1 mã đơn và báo đang dùng cách dự phòng.
 - Bảng mới "đơn thiếu dữ liệu" sau khi quét: liệt kê đơn thiếu tên, địa chỉ, quốc gia, sản phẩm, số lượng, ảnh hoặc Earnings (trước đây để trống mà không báo).
 - Gom các chữ dùng để tìm nút (Complete order, Update progress, Other, Cancel, Close...) vào 1 bảng `CHU_GIAO_DIEN`; gộp hàm trùng `sleep`/`setNativeValue` của phần Tracking.
+
+**v4.0 giao diện mới + âm thanh**: panel làm lại (đầu xanh "Order Scraper" + phiên bản, nút 🔊 bật/tắt nhanh âm thanh, 🎵 mở bảng cài đặt âm thanh, ⟳ cập nhật, – thu nhỏ), giữ nguyên emoji trên nút. Thông báo chuyển thành thẻ ở góc màn hình (có thanh tiến độ khi có dạng "(3/12)", nút ✕), không còn hiện trong panel. Âm thanh cho: bắt đầu, đọc xong Sheet, xong 1 lô đơn, hoàn tất, cần bạn xem (bảng đơn đóng/không có trên Sheet), cảnh báo, lỗi; bảng 🎵 cho bật/tắt từng âm, chỉnh âm lượng, nghe thử. Đã kiểm tra trên trang giả lập, chưa thử trên Etsy thật.
 - Đã thử trên trang giả lập (đọc đơn, khung dự phòng, kiểm tra giao diện, nhịp), chưa thử trên Etsy thật.
 
 ## Mất menu Dashboard khi project có script khác dùng `onOpen` (v2.1)
