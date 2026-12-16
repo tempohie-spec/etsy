@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.86
+// @version      1.87
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -176,6 +176,15 @@
     return m ? m[1] : '';
   }
 
+  // Dien giai loi Merchize tra ve (vd '502 - "error code: 502"' = may chu Merchize/Cloudflare tam thoi loi, don CHUA duoc tao).
+  function moTaLoiMerchize(msg, status) {
+    const t = str(msg).replace(/\s+/g, ' ');
+    const m = t.match(/(?:^|\b)(50[0-4])\b/) || (status >= 500 ? [0, String(status)] : null);
+    if (!m) return t || 'Merchize từ chối';
+    const ten = { 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Timeout' }[m[1]] || '';
+    return `Máy chủ Merchize đang lỗi tạm thời (HTTP ${m[1]}${ten ? ' ' + ten : ''}), đơn chưa được tạo, hãy xóa ô này và gửi lại sau. Chi tiết: ${t}`;
+  }
+
   function merchizeRequest(store, method, path, body) {
     if (!store) return Promise.reject(new Error('Tab này chưa cài store Merchize (Base URL + Access Token).'));
     return new Promise((resolve, reject) => {
@@ -193,7 +202,7 @@
             return;
           }
           if (!json) {
-            reject(new Error(`Merchize trả về ${res.status}, không đọc được nội dung.`));
+            reject(new Error(res.status >= 500 ? moTaLoiMerchize(String(res.responseText || ''), res.status) : `Merchize trả về ${res.status}, không đọc được nội dung.`));
             return;
           }
           resolve({ status: res.status, json });
@@ -1828,7 +1837,7 @@
       let trangThai;
       let maMerchize = '';
       try {
-        const { json } = await merchizeRequest(store, 'POST', '/order/external/orders', d.payload);
+        const { json, status } = await merchizeRequest(store, 'POST', '/order/external/orders', d.payload);
         if (json.success) {
           trangThai = STATUS_SENT;
           // Ma RX-... that se do webhook dien vao cot AD sau (API chi tra ve ID lan import).
@@ -1836,7 +1845,7 @@
           thanhCong++;
           maThanhCong.push(d.orderNumber);
         } else {
-          trangThai = STATUS_ERROR_PREFIX + (json.message || 'Merchize từ chối');
+          trangThai = STATUS_ERROR_PREFIX + moTaLoiMerchize(typeof json === 'string' ? json : json.message, status);
         }
       } catch (e) {
         trangThai = STATUS_ERROR_PREFIX + e.message;
