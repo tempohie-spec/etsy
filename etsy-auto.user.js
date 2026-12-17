@@ -3,7 +3,7 @@
 // @name:vi      Etsy Auto - Listing Tool
 // @name:en      Etsy Auto - Listing Tool
 // @namespace    etsy-auto-local
-// @version      11.0
+// @version      11.1
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -25,7 +25,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '11.0';
+  const PHIEN_BAN = '11.1';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -3126,7 +3126,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
 
     // Dan xong thi tu chay luon buoc upload anh (gop chung vao Alt+V, khong con nut/phim rieng).
     // Doi them 1 chut de tab "Photo & Video" (vua bam o tren, neu co) kip ve xong o upload.
-    // Chon 0 anh trong hop thoai chung = chi dan tieu de + tag + Custom options, khong upload.
+    // Chon 0 anh trong hop thoai chung = khong upload anh san pham (van dan anh bang size neu thu vien co, xem duoi).
     if (danhSachAnh && danhSachAnh.length && !(luaChonSan && luaChonSan.cacAnh.length === 0)) {
       await choNhip(500);
       try {
@@ -3135,8 +3135,9 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         console.error('[Etsy Auto] Lỗi khi upload ảnh:', loi);
         hienThongBao('❌ Lỗi khi upload ảnh: ' + loi.message, '#DC2626');
       }
-    } else if (daTaiXuongMay && docThuVienBangSize().length) {
-      // v10.5: Alt+G -> chi upload anh bang size (thu vien 📐), khong Publish, khong chinh thumbnail
+    } else if ((daTaiXuongMay || (luaChonSan && luaChonSan.cacAnh.length === 0)) && docThuVienBangSize().length) {
+      // v10.5: Alt+G -> chi upload anh bang size (thu vien 📐), khong Publish, khong chinh thumbnail.
+      // v11.1: bam "Bo chon tat ca anh" (0 anh san pham) cung vay.
       await choNhip(500);
       try {
         await tuUploadAnh({ cacAnh: [], hanhDong: 'khong', thumbnail: null, chiBangSize: true, tieuDe });
@@ -4027,6 +4028,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
  <div style="padding:12px 16px;border-top:1px solid #E5E7EB;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-shrink:0;">
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0;">
             <div id="ea-up-dem" style="font-size:12px;font-weight:bold;color:#374151;"></div>
+            <button id="ea-up-bochon" type="button" title="Bỏ chọn hết ảnh sản phẩm để tự upload từ máy. Ảnh bảng size trong thư viện 📐 vẫn được dán." style="padding:4px 10px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;cursor:pointer;font-size:12px;white-space:nowrap;">☐ Bỏ chọn tất cả ảnh</button>
             <label title="Số ảnh mỗi lô upload: nhỏ hơn thì ổn định hơn khi mạng/proxy chậm (đẩy từng lô, đợi Etsy xong mới đẩy lô tiếp); ${KICH_THUOC_LO_TOI_DA} = đẩy hết một lần. Được nhớ lại cho lần sau." style="font-size:12px;color:#374151;cursor:pointer;white-space:nowrap;">Ảnh/lô <input id="ea-up-lo" type="number" min="1" max="${KICH_THUOC_LO_TOI_DA}" value="${docSoAnhMoiLo()}" autocomplete="off" style="width:48px;padding:2px 4px;border:1px solid #D1D5DB;border-radius:6px;"></label>
           </div>
           <div style="display:flex;gap:8px;">
@@ -4050,6 +4052,9 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       const luoi = hop.querySelector('#ea-up-luoi');
       const oDem = hop.querySelector('#ea-up-dem');
       const nutOk = hop.querySelector('#ea-up-ok');
+      // v11.1: 0 anh san pham = chi dan anh bang size (thu vien 📐) neu co, khong Publish/thumbnail
+      const choPhepKhongChon = truocKhiDan || soBangSizeCoDinh > 0;
+      const nutBoChon = hop.querySelector('#ea-up-bochon');
 
       // Phan Tieu de & Tag (neu co)
       let boTdTag = null;
@@ -4077,6 +4082,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         const nghiBangSize = typeof anh.bang === 'boolean' ? anh.bang : laAnhBangSize(anh.alt);
         if (!nghiBangSize) thuTu.push(i);
       });
+      const thuTuMacDinh = [...thuTu];
 
       // Cau hinh thumbnail theo CHI SO ANH (v9.45). Chi ap dung khi listing dich dang trong (anh
       // vua upload moi la anh dau cua Etsy) va chi lay cau hinh cua anh dang dung #1 luc bam upload.
@@ -4226,15 +4232,23 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         ve();
       });
 
+      nutBoChon.onclick = () => {
+        thuTu = thuTu.length ? [] : thuTuMacDinh.length ? [...thuTuMacDinh] : goi.anh.map((_, i) => i);
+        ve();
+      };
       function capNhatDem() {
         const soChon = thuTu.length;
         const quaNhieu = soChon > conLai;
         oDem.textContent = quaNhieu
           ? `Quá 20 ảnh: chọn ${soChon}, chỉ còn chỗ cho ${conLai}`
-          : `Đang chọn ${soChon} ảnh`;
-        oDem.style.color = quaNhieu ? '#DC2626' : soChon === 0 && !truocKhiDan ? '#DC2626' : '#374151';
-        // Mo luc bat dau Alt+V thi cho phep khong chon anh (chi dan tieu de + tag + Custom options)
-        nutOk.disabled = quaNhieu || (soChon === 0 && !truocKhiDan);
+          : soChon === 0 && soBangSizeCoDinh > 0
+            ? `Không dán ảnh sản phẩm, vẫn dán ${soBangSizeCoDinh} ảnh bảng size`
+            : soChon === 0 && truocKhiDan
+              ? 'Không upload ảnh nào'
+              : `Đang chọn ${soChon} ảnh`;
+        oDem.style.color = quaNhieu ? '#DC2626' : soChon === 0 && !choPhepKhongChon ? '#DC2626' : soChon === 0 ? '#1D4ED8' : '#374151';
+        nutBoChon.textContent = soChon ? '☐ Bỏ chọn tất cả ảnh' : '☑ Chọn lại ảnh';
+        nutOk.disabled = quaNhieu || (soChon === 0 && !choPhepKhongChon);
         nutOk.style.opacity = nutOk.disabled ? '.5' : '1';
         nutOk.style.cursor = nutOk.disabled ? 'not-allowed' : 'pointer';
       }
@@ -4253,7 +4267,8 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
           hop.querySelector('#ea-up-custom').open = true; // mo phan Custom options de thay loi
           return;
         }
-        const hanhDong = hop.querySelector('input[name="ea-up-xong"]:checked').value;
+        // Khong chon anh san pham thi khong tu Publish (chi dan anh bang size)
+        const hanhDong = thuTu.length ? hop.querySelector('input[name="ea-up-xong"]:checked').value : 'khong';
         const oLo = hop.querySelector('#ea-up-lo');
         const soLo = oLo ? chuanHoaSoAnhMoiLo(oLo.value) : null;
         if (oLo && !soLo) {
