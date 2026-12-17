@@ -829,6 +829,13 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### Nút "Bỏ chọn tất cả ảnh" khi dán, vẫn dán bảng size (v11.1)
+
+Hộp thoại chọn ảnh khi dán (Alt+V) và khi tự upload có thêm nút "☐ Bỏ chọn tất cả ảnh" (bấm lại thành "☑ Chọn lại ảnh" để chọn lại như mặc định). Khi không chọn ảnh sản phẩm nào, script vẫn upload ảnh bảng size trong thư viện 📐, không tự Publish, không chỉnh thumbnail; dòng đếm ghi "Không dán ảnh sản phẩm, vẫn dán N ảnh bảng size". Thư viện bảng size trống thì như cũ: chỉ dán tiêu đề, tag, Custom options.
+
+- Lưu ý: trước đây bỏ chọn hết ảnh thì không upload gì; giờ vẫn dán bảng size nếu thư viện có ảnh.
+- Đã kiểm tra hộp thoại trên trang giả lập, chưa thử trên Etsy thật.
+
 ### Giao diện mới + âm thanh (v11.0)
 
 Panel và thông báo được làm lại theo bản xem trước, giữ nguyên các emoji trên nút.
