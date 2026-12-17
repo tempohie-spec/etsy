@@ -3,7 +3,7 @@
 // @name:vi      Etsy Auto - Listing Tool
 // @name:en      Etsy Auto - Listing Tool
 // @namespace    etsy-auto-local
-// @version      11.1
+// @version      11.2
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -25,7 +25,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '11.1';
+  const PHIEN_BAN = '11.2';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -7974,7 +7974,10 @@ function doGet(e) {
         <div class="ea-nhan-nhom">Công cụ</div>
         <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">
           <button id="ea-btn-lls" class="ea-o" title="Lấy link ảnh bảng size từ chính trang đang mở (không cần chạy Alt+G/Alt+V)">🔎 Link size</button>
-          <button id="ea-btn-bangsize" class="ea-o" title="Quản lý thư viện ảnh bảng size của bạn (tự thêm vào sau cùng mỗi lần upload)">📐 Bảng size (<span id="ea-bangsize-dem">0</span>)</button>
+          <div id="ea-bangsize-khung" style="display:flex;gap:4px;min-width:0;">
+            <button id="ea-btn-dan-bangsize" class="ea-o" style="flex:1 1 auto;min-width:0;" title="Dán thẳng các ảnh bảng size (thư viện 📐) vào listing đang sửa (thêm vào cuối lưới ảnh, không tự Publish)">📐 Dán (<span id="ea-bangsize-dem">0</span>)</button>
+            <button id="ea-btn-bangsize" class="ea-o" style="flex:0 0 34px;padding:0;" title="Chỉnh sửa thư viện ảnh bảng size (tự thêm vào sau cùng mỗi lần upload)">✏️</button>
+          </div>
           <button id="ea-btn-danhdau" class="ea-o" title="Nhãn góc ảnh: 👁 đã xem · 📋 đã lấy dữ liệu · ✅ đã đăng ở máy nào — đồng bộ qua Google Sheet">🏷️ <span id="ea-danhdau-nhan"></span></button>
           <button id="ea-btn-autostats" class="ea-o" title="Bật/tắt tự hiện thẻ thống kê mỗi khi mở một listing"></button>
         </div>
@@ -8054,13 +8057,38 @@ function doGet(e) {
 
     // Nut mo thu vien anh bang size cua nguoi dung — dem so anh dang co ngay tren nhan nut
     const nhanSoBangSize = document.getElementById('ea-bangsize-dem');
+    // v11.2: thu vien co anh thi chia 2 phan: [📐 Dan size (n)] dan thang + [✏️] chinh sua thu vien;
+    // thu vien trong thi chi con 1 nut "📐 Bảng size (0)" de mo chinh sua.
+    const nutDanBangSize = document.getElementById('ea-btn-dan-bangsize');
+    const nutSuaBangSize = document.getElementById('ea-btn-bangsize');
     const capNhatSoBangSize = () => {
-      nhanSoBangSize.textContent = docThuVienBangSize().length;
+      const n = docThuVienBangSize().length;
+      nhanSoBangSize.textContent = n;
+      nutDanBangSize.style.display = n ? '' : 'none';
+      nutSuaBangSize.textContent = n ? '✏️' : '📐 Bảng size (0)';
+      nutSuaBangSize.style.flex = n ? '0 0 34px' : '1 1 auto';
+      nutSuaBangSize.style.padding = n ? '0' : '0 8px';
     };
     capNhatSoBangSize();
-    document.getElementById('ea-btn-bangsize').onclick = async () => {
+    nutSuaBangSize.onclick = async () => {
       await moQuanLyBangSize();
       capNhatSoBangSize();
+    };
+    let dangDanBangSize = false;
+    nutDanBangSize.onclick = async () => {
+      if (dangDanBangSize) return;
+      dangDanBangSize = true;
+      nutDanBangSize.style.opacity = '.6';
+      try {
+        await tuUploadAnh({ cacAnh: [], hanhDong: 'khong', thumbnail: null, chiBangSize: true, tieuDe: '' });
+      } catch (loi) {
+        console.error('[Etsy Auto] Lỗi khi dán ảnh bảng size:', loi);
+        hienThongBao('❌ Lỗi khi dán ảnh bảng size: ' + loi.message, '#DC2626');
+      } finally {
+        dangDanBangSize = false;
+        nutDanBangSize.style.opacity = '';
+        capNhatSoBangSize();
+      }
     };
 
     // Nut lay nhanh link anh bang size TU CHINH TRANG DANG MO (khong can chay Alt+G/Alt+V)
