@@ -3,7 +3,7 @@
 // @name:vi      Etsy Auto - Listing Tool
 // @name:en      Etsy Auto - Listing Tool
 // @namespace    etsy-auto-local
-// @version      11.2
+// @version      11.3
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -25,7 +25,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '11.2';
+  const PHIEN_BAN = '11.3';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -5948,8 +5948,12 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       return chuan(phan.filter(Boolean).join(' '));
     }
 
-    async function taoVariations(ds) {
+    async function taoVariations(dsDayDu) {
       const loi = [];
+      // v11.3: variation da co bang tren listing thi khong tao lai (vd listing da co Size, chi dan them Color)
+      const daCo = layCacBang().map((b) => chuan(tenBang(b)));
+      const ds = dsDayDu.filter((v) => !daCo.includes(chuan(v.ten)));
+      if (!ds.length) return { ok: true, loi };
       const nutMo = timNut(document.body, /^\+?\s*add variations?$/) || timNut(document.body, /^\+?\s*manage variations?$/);
       if (!nutMo) return { ok: false, loi: ['Không thấy nút "Add variation"'] };
       const laThemMoi = /^\+?\s*add/.test(chuan(nutMo.textContent));
@@ -6234,7 +6238,13 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     // tieuDeCotMau } hoac null neu chuoi khong giong 1 bang copy tu Sheets.
     function tachBangTuSheet(chuoi) {
       const s = String(chuoi || '');
-      if (!s.includes('\t')) return null;
+      // v11.3: nhan ca vung 1 cot (vd chi copy cot Color, khong co Tab): >= 2 dong ngan, khong phai link
+      if (!s.includes('\t')) {
+        const cacDong = s.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+        if (cacDong.length < 2 || cacDong.length > 100) return null;
+        if (cacDong.some((x) => x.length > 40 || /https?:|[{}[\]<>]/.test(x))) return null;
+        if (cacDong.every((x) => chuanGia(x))) return null;
+      }
       const hang = tachTsv(s).filter((d) => d.some(Boolean));
       if (hang.length < 2) return null;
       const soCot = Math.max(...hang.map((d) => d.length));
@@ -6242,7 +6252,9 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       // Dong tieu de: >= 2 o chu (khong phai so) va co tu khoa size/style/type/color. Dong tieu de
       // lon kieu "Tshirt 2D" (o gop) chi co 1 o nen khong bi nham.
       const iTieuDe = hang.findIndex(
-        (d) => d.filter((x) => x && !chuanGia(x)).length >= 2 && /size|style|type|kiểu|colou?r|màu/i.test(d.join(' '))
+        (d) =>
+          d.filter((x) => x && !chuanGia(x)).length >= (soCot === 1 ? 1 : 2) &&
+          (soCot === 1 ? /^(size|style|type|kiểu|colou?rs?|màu( sắc)?)\b/i : /size|style|type|kiểu|colou?r|màu/i).test(d.join(' '))
       );
       const tieuDe = iTieuDe >= 0 ? hang[iTieuDe] : [];
       const duLieu = hang.slice(iTieuDe + 1);
@@ -6262,7 +6274,6 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       if (jTen === undefined) jTen = cotChu[0];
       let jMau = cotChu.find((j) => j !== jTen && /colou?r|màu/i.test(tieuDe[j] || ''));
       if (jMau === undefined) jMau = cotChu.filter((j) => j !== jTen).pop();
-      if (!cotSo.length && jMau === undefined) return null;
 
       const cacTen = duLieu
         .filter((d) => d[jTen])
@@ -6273,6 +6284,10 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         cacCotGia: cotSo.map((j) => ({ j, ten: tenCot(j) })),
         cacMau: jMau === undefined ? [] : giaTriCot(jMau),
         tieuDeCotTen: tenCot(jTen),
+        // Cot ten la cot mau (tieu de Color) hoac chi co 1 cot chu, khong gia, khong tieu de size -> mac dinh ten "Color"
+        cotTenLaMau:
+          /colou?r|màu/i.test(tieuDe[jTen] || '') ||
+          (!cotSo.length && jMau === undefined && !/size|style|type|kiểu/i.test(tieuDe[jTen] || '')),
         tieuDeCotMau: jMau === undefined ? '' : tenCot(jMau),
       };
     }
@@ -6295,7 +6310,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         luaChonTen.push({ ten: r.ten, gia, hien: true });
       }
 
-      const ds = [{ ten: chon.tenBien1.trim(), coGia, luaChon: luaChonTen }];
+      const ds = chon.co1 === false ? [] : [{ ten: chon.tenBien1.trim(), coGia, luaChon: luaChonTen }];
       if (chon.coMau && bang.cacMau.length) {
         ds.push({ ten: chon.tenBien2.trim(), coGia: false, luaChon: bang.cacMau.map((ten) => ({ ten, gia: '', hien: true })) });
       }
@@ -6312,6 +6327,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         }
       }
       if (ds.length > 1 && chuan(ds[0].ten) === chuan(ds[1].ten)) loi.push('2 variation đang trùng tên');
+      if (!ds.length) loi.push('Chưa chọn variation nào để dán');
       return { ds, boQua, loi };
     }
 
@@ -6344,12 +6360,14 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         nen.innerHTML = `
           <div style="background:#fff;border-radius:10px;padding:18px 20px;width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.3)">
             <div style="font-size:16px;font-weight:bold;margin-bottom:10px">📋 Dán variations từ Google Sheets</div>
-            <label style="display:block;font-weight:bold">Variation 1 — ${bang.cacTen.length} dòng từ cột "${escHtml(bang.tieuDeCotTen)}"
-              <input id="ea-sheet-ten1" autocomplete="off" style="${oNhap}" value="${escHtml(tc.tenBien1 || 'Style & Size')}">
-            </label>
+            <div style="font-size:12px;color:#6B7280;margin-bottom:8px">Tick variation nào thì dán variation đó. Variation đã có sẵn trên listing sẽ không tạo lại.</div>
+            <label style="display:block;font-weight:bold;cursor:pointer"><input type="checkbox" id="ea-sheet-co1" checked> Variation 1 — ${bang.cacTen.length} dòng từ cột "${escHtml(bang.tieuDeCotTen)}"</label>
+            <div id="ea-sheet-khung1">
+            <input id="ea-sheet-ten1" autocomplete="off" style="${oNhap}" value="${escHtml(bang.cotTenLaMau && !bang.cacMau.length ? tc.tenBien2 || 'Color' : tc.tenBien1 || 'Style & Size')}">
             <div style="margin:10px 0 4px;font-weight:bold">Giá lấy từ cột</div>
             ${radioGia}
             <label style="display:block;margin:2px 0;cursor:pointer"><input type="radio" name="ea-sheet-gia" value=""${cotGiaMacDinh ? '' : ' checked'}> Không đặt giá theo variation</label>
+            </div>
             ${
               bang.cacMau.length
                 ? `<label style="display:block;margin-top:10px;font-weight:bold;cursor:pointer"><input type="checkbox" id="ea-sheet-comau"${tc.coMau === false ? '' : ' checked'}> Variation 2 — ${bang.cacMau.length} lựa chọn từ cột "${escHtml(bang.tieuDeCotMau)}"</label>
@@ -6368,7 +6386,8 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         const docChon = () => {
           const r = nen.querySelector('input[name="ea-sheet-gia"]:checked');
           return {
-            jGia: r && r.value !== '' ? Number(r.value) : null,
+            jGia: r && r.value !== '' && $('ea-sheet-co1').checked ? Number(r.value) : null,
+            co1: $('ea-sheet-co1').checked,
             tenBien1: $('ea-sheet-ten1').value,
             tenBien2: $('ea-sheet-ten2')?.value || 'Color',
             coMau: !!$('ea-sheet-comau')?.checked,
@@ -6379,13 +6398,17 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         const capNhat = () => {
           const chon = docChon();
           ketQua = taoDsTuSheet(bang, chon);
-          const v1 = ketQua.ds[0];
-          const cacGia = v1.luaChon.map((o) => Number(o.gia)).filter((n) => n > 0);
-          const dong = [
-            `✅ "${v1.ten}": ${v1.luaChon.length} option` +
-              (cacGia.length ? `, giá ${Math.min(...cacGia).toFixed(2)} → ${Math.max(...cacGia).toFixed(2)}` : ''),
-          ];
-          if (ketQua.ds[1]) dong.push(`✅ "${ketQua.ds[1].ten}": ${ketQua.ds[1].luaChon.length} option (không đặt giá)`);
+          const khung1 = $('ea-sheet-khung1');
+          khung1.style.opacity = chon.co1 ? '1' : '.45';
+          khung1.querySelectorAll('input').forEach((o) => (o.disabled = !chon.co1));
+          if ($('ea-sheet-ten2')) $('ea-sheet-ten2').disabled = !chon.coMau;
+          const dong = ketQua.ds.map((v) => {
+            const cacGia = v.luaChon.map((o) => Number(o.gia)).filter((n) => n > 0);
+            return (
+              `✅ "${v.ten}": ${v.luaChon.length} option` +
+              (cacGia.length ? `, giá ${Math.min(...cacGia).toFixed(2)} → ${Math.max(...cacGia).toFixed(2)}` : ' (không đặt giá)')
+            );
+          });
           if (ketQua.boQua.length) {
             dong.push(`⏭ Bỏ qua ${ketQua.boQua.length} dòng không có giá ở cột này: ${ketQua.boQua.slice(0, 4).join(', ')}${ketQua.boQua.length > 4 ? '...' : ''}`);
           }
@@ -6413,7 +6436,13 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
           if (!ketQua || ketQua.loi.length) return;
           const chon = docChon();
           const cot = bang.cacCotGia.find((c) => c.j === chon.jGia);
-          ghiTuyChonSheet({ tenBien1: chon.tenBien1.trim(), tenBien2: chon.tenBien2.trim(), coMau: chon.coMau, tieuDeCotGia: cot ? cot.ten : '' });
+          const tcCu = docTuyChonSheet();
+          ghiTuyChonSheet({
+            tenBien1: chon.co1 && !(bang.cotTenLaMau && !bang.cacMau.length) ? chon.tenBien1.trim() : tcCu.tenBien1 || '',
+            tenBien2: bang.cacMau.length ? chon.tenBien2.trim() : tcCu.tenBien2 || '',
+            coMau: bang.cacMau.length ? chon.coMau : tcCu.coMau,
+            tieuDeCotGia: cot ? cot.ten : tcCu.tieuDeCotGia || '',
+          });
           dong(ketQua.ds);
         };
       });

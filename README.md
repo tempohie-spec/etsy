@@ -829,6 +829,13 @@ Rà soát lại luồng upload tìm ra 3 lỗi (đều chỉ lộ ra khi một l
 - Sửa thêm 1 lỗi khi tab đang hiện: lúc thả chuột, ảnh có thể **trôi thêm theo quán tính** (thư viện tính vận tốc của nhịp kéo cuối) → lệch vị trí đã chọn. Giờ có 1 nhịp dừng trước khi thả nên vận tốc = 0.
 - Giới hạn: không có cách ép trình duyệt chạy hiệu ứng zoom khi tab ẩn, nên bước thumbnail bắt buộc cần tab hiện (các bước upload trước đó vẫn chạy nền như cũ). Listing không chỉnh thumbnail thì không bị ảnh hưởng.
 
+### Dán variations từ Sheet: chọn variation muốn dán (v11.3)
+
+- Hộp thoại "Dán variations từ Google Sheets" có ô tick cho từng variation. Bỏ tick Variation 1 thì chỉ dán Variation 2 (vd chỉ Color).
+- Copy riêng 1 cột (vd chỉ cột Color, có hoặc không có dòng tiêu đề) cũng dán được: script nhận thành 1 variation không đặt giá, tên mặc định "Color" (sửa được).
+- Variation đã có sẵn trên listing (cùng tên) thì không tạo lại, chỉ tạo variation còn thiếu. Vd listing đã có "Style & Size", copy cột Color rồi bấm Dán thì chỉ thêm "Color".
+- Đã kiểm tra hộp thoại và dữ liệu tạo ra trên trang giả lập (1 cột có/không tiêu đề, bỏ tick Variation 1, đủ 2 variation). Chưa thử tạo variation thật trên Etsy.
+
 ### Nút bảng size chia 2 phần: Dán + Chỉnh sửa (v11.2)
 
 Khi thư viện ảnh bảng size có ảnh, nút "📐 Bảng size" trong nhóm Công cụ chia thành 2 phần: "📐 Dán (n)" dán thẳng các ảnh bảng size vào listing đang sửa (thêm vào cuối lưới ảnh, không tự Publish, không chỉnh thumbnail), và "✏️" mở hộp chỉnh sửa thư viện như cũ. Thư viện trống thì chỉ còn 1 nút "📐 Bảng size (0)" để thêm ảnh. Cần mở trang sửa listing (tab Photos & video có ô upload); nếu không thấy ô upload script sẽ báo.
