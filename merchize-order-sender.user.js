@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.87
+// @version      1.88
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -1300,7 +1300,9 @@
         const cotSeg = el('div', 'width:150px;flex:none;text-align:center;');
         cotSeg.appendChild(taoSeg(m));
         h.appendChild(cotSeg);
-        h.appendChild(el('div', `flex:1;font-weight:bold;color:${m.g.tietKiem != null && m.g.tietKiem >= MUC_CAN_NHAC ? '#2e7d32' : '#999'};`, m.g.tietKiem != null ? '-' + m.g.tietKiem.toFixed(2) + '$' : '—'));
+        // Tiet kiem theo lua chon hien tai: dang chon kieu moi = -tietKiem, giu kieu cu = 0.
+        const tkHang = m.g.tietKiem == null ? null : m.chon ? m.g.tietKiem : 0;
+        h.appendChild(el('div', `flex:1;font-weight:bold;color:${tkHang != null && tkHang >= MUC_CAN_NHAC && m.chon ? '#2e7d32' : '#999'};`, tkHang == null ? '—' : tkHang > 0 ? '-' + tkHang.toFixed(2) + '$' : '0.00$'));
         h.appendChild(taoNho(m));
         return h;
       }
@@ -1312,7 +1314,7 @@
         const tich = el('span', `position:absolute;top:8px;left:8px;width:22px;height:22px;border-radius:50%;border:2px solid ${m.chon ? '#2e7d32' : '#bbb'};background:${m.chon ? '#2e7d32' : '#fff'};color:#fff;font-size:13px;text-align:center;line-height:18px;z-index:1;`, m.chon ? '✓' : '');
         t.appendChild(tich);
         if (m.g.tietKiem != null) {
-          t.appendChild(el('span', `position:absolute;top:8px;right:8px;color:#fff;font-weight:bold;border-radius:12px;padding:3px 9px;font-size:12px;z-index:1;background:${m.g.tietKiem >= MUC_CAN_NHAC ? '#2e7d32' : '#9e9e9e'};`, '-' + m.g.tietKiem.toFixed(2) + '$'));
+          t.appendChild(el('span', `position:absolute;top:8px;right:8px;color:#fff;font-weight:bold;border-radius:12px;padding:3px 9px;font-size:12px;z-index:1;background:${m.chon && m.g.tietKiem >= MUC_CAN_NHAC ? '#2e7d32' : '#9e9e9e'};`, m.chon ? '-' + m.g.tietKiem.toFixed(2) + '$' : '0.00$'));
         }
         const anh = el('div', 'height:130px;display:flex;gap:4px;margin-bottom:8px;');
         cacLinkMockup(m.g.don).slice(0, 4).forEach((link) => {
@@ -1408,7 +1410,7 @@
           trai.appendChild(cbNhom);
           trai.appendChild(document.createTextNode(`${moNhom[n] ? '▾' : '▸'} ${tenNhom[n]} (${trongNhom.length} đơn)`));
           dauNhom.appendChild(trai);
-          dauNhom.appendChild(el('span', 'color:#2e7d32;', '+' + lamTron(trongNhom.reduce((t, m) => t + (m.g.tietKiem || 0), 0)).toFixed(2) + '$'));
+          dauNhom.appendChild(el('span', 'color:#2e7d32;', '+' + lamTron(trongNhom.reduce((t, m) => t + (m.chon ? m.g.tietKiem || 0 : 0), 0)).toFixed(2) + '$'));
           dauNhom.addEventListener('click', () => { moNhom[n] = !moNhom[n]; ve(); });
           nhom.appendChild(dauNhom);
           if (moNhom[n]) {
