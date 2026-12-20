@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.88
+// @version      1.89
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -1267,9 +1267,8 @@
         ['DTG', 'DTF'].forEach((pm) => {
           const laHienTai = m.g.hienTai.split('+').includes(pm);
           const laDich = pm === m.g.moi;
-          let css = 'padding:6px 12px;cursor:pointer;background:#fff;color:#777;';
-          if (m.chon && laDich) css = 'padding:6px 12px;cursor:pointer;background:#2e7d32;color:#fff;';
-          else if (!m.chon && laHienTai) css = 'padding:6px 12px;cursor:pointer;background:#e8e8e8;color:#444;';
+          let css = 'padding:6px 12px;cursor:pointer;background:#fff;color:#777;width:38px;text-align:center;';
+          if ((m.chon && laDich) || (!m.chon && laHienTai)) css = 'padding:6px 12px;cursor:pointer;background:#2e7d32;color:#fff;width:38px;text-align:center;';
           const b = el('span', css, pm);
           b.title = laDich ? 'Đổi sang ' + pm : 'Giữ ' + pm;
           b.addEventListener('click', (e) => { e.stopPropagation(); m.chon = laDich; ve(); });
@@ -1291,18 +1290,36 @@
         const cotAnh = el('div', 'width:230px;flex:none;');
         cotAnh.appendChild(taoAnh(m, 72, (link) => W.open(linkAnhLon(link), '_blank', 'noopener')));
         h.appendChild(cotAnh);
+        // Cot link design (F, G) de bam mo nhanh.
+        const cotDs = el('div', 'width:90px;flex:none;font-size:13px;');
+        const dsLink = [];
+        m.g.don.rows.forEach(({ r }) => [['Front', COL.designFront], ['Back', COL.designBack]].forEach(([ten, c]) => {
+          const l = cell(r, c);
+          if (laLink(l) && !dsLink.some((x) => x.l === l)) dsLink.push({ ten, l });
+        }));
+        if (!dsLink.length) cotDs.appendChild(el('span', 'color:#bbb;', '—'));
+        dsLink.forEach((x, i) => {
+          const a2 = el('a', 'display:block;color:#1565c0;text-decoration:underline;cursor:pointer;margin-bottom:2px;', `Design ${x.ten}${dsLink.filter((y) => y.ten === x.ten).length > 1 ? ' ' + (dsLink.slice(0, i).filter((y) => y.ten === x.ten).length + 1) : ''}`);
+          a2.href = x.l; a2.target = '_blank'; a2.rel = 'noopener';
+          a2.addEventListener('click', (e) => e.stopPropagation());
+          cotDs.appendChild(a2);
+        });
+        h.appendChild(cotDs);
         const cotMa = el('div', 'width:150px;flex:none;');
         cotMa.appendChild(el('div', 'font-weight:bold;margin-bottom:3px;', m.g.don.orderNumber));
         cotMa.appendChild(taoNhan(m));
         h.appendChild(cotMa);
-        h.appendChild(el('div', 'width:70px;flex:none;text-align:right;', tien(m.g.giaDtg)));
-        h.appendChild(el('div', 'width:70px;flex:none;text-align:right;', tien(m.g.giaDtf)));
-        const cotSeg = el('div', 'width:150px;flex:none;text-align:center;');
+        // Kieu in: gia tung kieu o tren nut, tiet kiem o duoi.
+        const cotSeg = el('div', 'width:190px;flex:none;text-align:center;');
+        const hangGia = el('div', 'display:flex;justify-content:center;font-size:14px;color:#444;margin-bottom:3px;');
+        [m.g.giaDtg, m.g.giaDtf].forEach((g2) => hangGia.appendChild(el('div', 'width:64px;text-align:center;', tien(g2))));
+        cotSeg.appendChild(hangGia);
         cotSeg.appendChild(taoSeg(m));
-        h.appendChild(cotSeg);
         // Tiet kiem theo lua chon hien tai: dang chon kieu moi = -tietKiem, giu kieu cu = 0.
         const tkHang = m.g.tietKiem == null ? null : m.chon ? m.g.tietKiem : 0;
-        h.appendChild(el('div', `flex:1;font-weight:bold;color:${tkHang != null && tkHang >= MUC_CAN_NHAC && m.chon ? '#2e7d32' : '#999'};`, tkHang == null ? '—' : tkHang > 0 ? '-' + tkHang.toFixed(2) + '$' : '0.00$'));
+        cotSeg.appendChild(el('div', `margin-top:3px;font-weight:bold;font-size:14px;color:${tkHang != null && tkHang >= MUC_CAN_NHAC && m.chon ? '#2e7d32' : '#999'};`, tkHang == null ? '—' : tkHang > 0 ? 'Tiết kiệm -' + tkHang.toFixed(2) + '$' : 'Tiết kiệm 0.00$'));
+        h.appendChild(cotSeg);
+        h.appendChild(el('div', 'flex:1;', ''));
         h.appendChild(taoNho(m));
         return h;
       }
@@ -1387,10 +1404,9 @@
         while (than.firstChild) than.removeChild(than.firstChild);
         if (cheDoXem === 'bang') {
           const tieuDeCot = el('div', 'display:flex;gap:12px;font-size:11px;color:#666;padding:4px 0 4px 13px;');
-          [['Ảnh mockup (bấm để xem ảnh lớn)', 230], ['Đơn', 150], ['DTG', 70], ['DTF', 70], ['Kiểu in (bấm để chọn)', 150]].forEach(([t, w]) => {
-            tieuDeCot.appendChild(el('div', `width:${w}px;flex:none;${t === 'DTG' || t === 'DTF' ? 'text-align:right;' : ''}`, t));
+          [['Ảnh mockup (bấm để xem ảnh lớn)', 230], ['Link design', 90], ['Đơn', 150], ['Kiểu in (giá, bấm để chọn, tiết kiệm)', 190]].forEach(([t, w]) => {
+            tieuDeCot.appendChild(el('div', `width:${w}px;flex:none;`, t));
           });
-          tieuDeCot.appendChild(el('div', 'flex:1;', 'Tiết kiệm'));
           than.appendChild(tieuDeCot);
         }
         [1, 2, 3].forEach((n) => {
