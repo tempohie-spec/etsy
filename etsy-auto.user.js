@@ -3,7 +3,7 @@
 // @name:vi      Etsy Auto - Listing Tool
 // @name:en      Etsy Auto - Listing Tool
 // @namespace    etsy-auto-local
-// @version      10.5
+// @version      11.3
 // @description  Lay tieu de + tag + o ca nhan hoa (Add personalization) (co hoac khong tai anh full size, luu tung file rieng - khong nen zip) tren trang nguon, luu vao Clipboard he thong (dung chung duoc giua nhieu trinh duyet), tu dong tim va dan gop tieu de + tag + tao TAT CA Custom option (Add field > Text box hoac List of options, nhieu truong cung luc) tren trang chinh sua Etsy, sau do tu dong bam vao tab Photo & Video, tu upload anh cua listing nguon (bo tick san anh bang size) va giu lai tieu de trong Clipboard de dan rieng noi khac. Anh duoc lay tu khoi "data-carousel-pagination-list" (dung anh cua listing), doi il_75x75 -> il_fullxfull roi tai tung file. Dua anh len dau luoi KHONG lam duoc tu script (trinh duyet chan moi su kien ban phim/chuot gia lap khi dang keo) nen ban tu keo tay sau khi upload — hoac dat truoc mot thu vien anh bang size cua rieng ban (nut "Ảnh bảng size") de script tu nhoi vao SAU CUNG anh san pham theo dung thu tu da luu, khong can dua len dau khi luoi dich con trong. Tren trang tao/sua listing con co 3 nut Variations: Copy variations (ghi ca Clipboard), Dan variations (tu tao variation + dien gia + Visible), Chi dien gia. Giao dien chi hien tren trang tim kiem, trang listing va trang tao/sua listing; co the thu nho thanh 1 bieu tuong "Listing" va keo tha tu do.
 // @match        https://www.etsy.com/*
 // @grant        GM_setClipboard
@@ -25,7 +25,7 @@
   'use strict';
 
   // Phien ban dang chay — in ra Console luc nap de biet chac trinh duyet dang dung ban nao
-  const PHIEN_BAN = '10.5';
+  const PHIEN_BAN = '11.3';
 
   // Link cai dat ban moi nhat tren GitHub (cung URL voi @updateURL/@downloadURL o dau file).
   // Mo link nay, Violentmonkey tu hien hop thoai Cai dat/Cap nhat kem so phien ban moi.
@@ -238,29 +238,360 @@
   // "ms" (tuy chon): bao lau thi tu an, mac dinh 4s — thong bao quan trong (vd dung upload) de lau hon.
   // ms = 0: hien LIEN TUC (dung cho thong bao tien do upload, cap nhat lien tuc) toi khi co thong bao
   // khac thay the hoac nguoi dung bam vao de tat. Chu "\n" duoc xuong dong.
-  function hienThongBao(text, mau = '#1F2937', ms = 4000) {
-    let box = document.getElementById('etsy-auto-toast');
+  // v11.0: thong bao dang THE (icon emoji, tieu de, chi tiet, thanh tien do, nut dong) + am thanh — xem gdHienTheThongBao.
+  // am (tuy chon): id am thanh (xem GD_DS_AM); false = khong phat; bo trong = tu phat khi loi / canh bao.
+  function hienThongBao(text, mau = '#1F2937', ms = 4000, am) {
+    gdHienTheThongBao(text, mau, ms, am);
+  }
+
+  // ================== GIAO DIEN CHUNG (v11.0): THONG BAO DANG THE + AM THANH ==================
+  // Dung chung (ban sao) giua Auto Listing va Auto Order. Thong bao giu nguyen emoji cua tung cau: emoji dau cau
+  // duoc dua vao vong tron icon, dong dau la tieu de, cac dong sau la chi tiet. Mau truyen vao quyet dinh kieu
+  // (do = loi, cam = canh bao, xanh la = xong, xanh duong = dang chay, xam = tin thuong).
+  const GD_HG = typeof HEN_GIO !== 'undefined' ? HEN_GIO : window;
+  const GD_ID_BONG = 'ea-mini';
+  const GD_KHOA_AM = 'etsy_auto_am_thanh_v1';
+  // [tan so Hz, bat dau (s), do dai (s), dang song, do lon]: am do trinh duyet tu tao, khong tai file nao.
+  const GD_DS_AM = [
+    { id: 'batDau', icon: '▶️', ten: 'Bắt đầu', khi: 'Bấm Alt+G, Alt+C, Alt+V, Claude', mau: '#57534E', bo: [[1046, 0, 0.07, 'sine', 0.25], [1318, 0.06, 0.09, 'sine', 0.25]] },
+    { id: 'xongBuoc', icon: '📋', ten: 'Lấy dữ liệu xong', khi: 'Alt+G / Alt+C đã ghi vào Clipboard, Copy variations xong', mau: '#0F766E', bo: [[659, 0, 0.18, 'sine', 0.3], [988, 0.1, 0.35, 'sine', 0.3]] },
+    { id: 'danXong', icon: '📝', ten: 'Dán xong', khi: 'Dán xong tiêu đề + tag + Custom option, Dán variations, điền giá', mau: '#1D4ED8', bo: [[523, 0, 0.14, 'triangle', 0.3], [659, 0.09, 0.14, 'triangle', 0.3], [784, 0.18, 0.3, 'triangle', 0.3]] },
+    { id: 'loXong', icon: '🖼️', ten: 'Xong 1 lô ảnh', khi: 'Etsy nhận xong mỗi lô ảnh khi upload', mau: '#2563EB', bo: [[880, 0, 0.06, 'sine', 0.22], [1760, 0, 0.05, 'sine', 0.08]] },
+    { id: 'hoanTat', icon: '🎉', ten: 'Hoàn tất', khi: 'Upload xong toàn bộ ảnh (và Publish / Save draft nếu đã chọn)', mau: '#15803D', bo: [[523, 0, 0.2, 'sine', 0.28], [659, 0.11, 0.2, 'sine', 0.28], [784, 0.22, 0.2, 'sine', 0.28], [1046, 0.33, 0.6, 'sine', 0.3]] },
+    { id: 'canBan', icon: '👋', ten: 'Cần bạn thao tác', khi: 'Mở hộp thoại chọn ảnh / Custom options / tiêu đề', mau: '#6D28D9', bo: [[784, 0, 0.5, 'sine', 0.22], [1175, 0, 0.5, 'sine', 0.1]] },
+    { id: 'canhBao', icon: '⚠️', ten: 'Cảnh báo', khi: 'Thông báo màu cam: thiếu tag, mạng chậm, Clipboard trống...', mau: '#B45309', bo: [[880, 0, 0.16, 'triangle', 0.28], [698, 0.16, 0.26, 'triangle', 0.28]] },
+    { id: 'loi', icon: '⛔', ten: 'Lỗi / dừng', khi: 'Thông báo màu đỏ: dừng giữa chừng, Etsy báo lỗi upload...', mau: '#B91C1C', bo: [[196, 0, 0.16, 'square', 0.1], [196, 0.2, 0.22, 'square', 0.1]] },
+  ];
+
+  function gdDocCaiDatAm() {
+    let c = {};
+    try { c = JSON.parse(GM_getValue(GD_KHOA_AM, '{}') || '{}') || {}; } catch (e) { c = {}; }
+    return {
+      bat: c.bat !== false,
+      amLuong: Number.isFinite(c.amLuong) ? Math.min(100, Math.max(0, c.amLuong)) : 50,
+      tat: c.tat && typeof c.tat === 'object' ? c.tat : Object.fromEntries(GD_DS_AM.filter((a) => a.macDinhTat).map((a) => [a.id, true])),
+    };
+  }
+  function gdLuuCaiDatAm(c) {
+    try { GM_setValue(GD_KHOA_AM, JSON.stringify(c)); } catch (e) {}
+  }
+
+  let GD_ngCanhAm = null;
+  const GD_lanPhat = {};
+  // epPhat = true: nghe thu trong bang cai dat (bo qua bat/tat, tab an).
+  function gdPhatAm(id, epPhat = false) {
+    const c = gdDocCaiDatAm();
+    if (!epPhat && (!c.bat || c.tat[id] || document.hidden)) return;
+    const am = GD_DS_AM.find((a) => a.id === id);
+    if (!am) return;
+    const bay = Date.now();
+    if (!epPhat && bay - (GD_lanPhat[id] || 0) < 250) return;
+    GD_lanPhat[id] = bay;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = GD_ngCanhAm || (GD_ngCanhAm = new AC());
+      if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
+      const v = Math.max(0.0002, c.amLuong / 100);
+      am.bo.forEach(([f, t, d, kieu, g]) => {
+        const o = ctx.createOscillator();
+        const gn = ctx.createGain();
+        o.type = kieu;
+        o.frequency.value = f;
+        const s = ctx.currentTime + t;
+        gn.gain.setValueAtTime(0.0001, s);
+        gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, g * v * 1.2), s + 0.012);
+        gn.gain.exponentialRampToValueAtTime(0.0001, s + d);
+        o.connect(gn);
+        gn.connect(ctx.destination);
+        o.start(s);
+        o.stop(s + d + 0.03);
+      });
+    } catch (e) {}
+  }
+
+  // Kieu thong bao theo MAU truyen vao (khong phai sua tung cho goi): tinh sac do (hue) cua ma mau.
+  function gdKieuTheoMau(mau) {
+    const m = String(mau || '').trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (!m) return 'tin';
+    let h = m[1];
+    if (h.length === 3) h = h.split('').map((x) => x + x).join('');
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    if (d < 0.12) return 'tin';
+    let hue = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    hue = (hue * 60 + 360) % 360;
+    if (hue < 18 || hue >= 330) return 'loi';
+    if (hue < 55) return 'canh';
+    if (hue >= 80 && hue < 175) return 'xong';
+    if (hue >= 185 && hue < 250) return 'chay';
+    return 'tin';
+  }
+  const GD_KIEU_TB = {
+    chay: { mau: '#1D4ED8', nen: '#DBEAFE', icon: '⏳' },
+    xong: { mau: '#15803D', nen: '#DCFCE7', icon: '✅' },
+    canh: { mau: '#B45309', nen: '#FEF3C7', icon: '⚠️' },
+    loi: { mau: '#B91C1C', nen: '#FEE2E2', icon: '⛔' },
+    tin: { mau: '#44403C', nen: '#F5F5F4', icon: 'ℹ️' },
+  };
+  const GD_RE_EMOJI_DAU = /^\s*((?:\p{Extended_Pictographic}|[☀-➿])(?:️|‍(?:\p{Extended_Pictographic}|[☀-➿])️?)*)\s*/u;
+
+  function gdChenCssChung() {
+    if (document.getElementById('ea-css-chung')) return;
+    const st = document.createElement('style');
+    st.id = 'ea-css-chung';
+    st.textContent = `
+      #ea-toast{position:fixed;bottom:24px;right:24px;z-index:2147483646;width:340px;max-width:calc(100vw - 32px);box-sizing:border-box;
+        background:#fff;color:#1C1917;border-radius:14px;padding:14px 14px 16px;display:none;gap:12px;align-items:flex-start;overflow:hidden;
+        box-shadow:0 12px 32px rgba(28,25,23,.22),0 0 0 1px rgba(28,25,23,.07);font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer}
+      #ea-toast.ea-hien{display:flex;animation:ea-vao .28s cubic-bezier(.2,.9,.3,1.2)}
+      @keyframes ea-vao{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+      #ea-toast .ea-tb-icon{width:34px;height:34px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;line-height:1}
+      #ea-toast .ea-tb-than{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+      #ea-toast .ea-tb-tieude{font-weight:700;font-size:14px;line-height:1.35;white-space:pre-line;overflow-wrap:anywhere}
+      #ea-toast .ea-tb-chitiet{color:#57534E;white-space:pre-line;overflow-wrap:anywhere;user-select:text;max-height:40vh;overflow-y:auto}
+      #ea-toast .ea-tb-chitiet:empty{display:none}
+      #ea-toast .ea-tb-dong{width:26px;height:26px;flex:none;border:none;border-radius:7px;background:#F5F5F4;color:#57534E;cursor:pointer;font:700 14px/1 system-ui,sans-serif}
+      #ea-toast .ea-tb-dong:hover{background:#E7E5E4}
+      #ea-toast .ea-tb-thanh{position:absolute;left:0;bottom:0;height:4px;width:0;transition:width .35s ease}
+      #ea-toast .ea-tb-thanh.ea-dem{transition-property:width;transition-timing-function:linear}
+      #ea-toast .ea-tb-thanh.ea-cho{width:35%!important;animation:ea-cho 1.2s ease-in-out infinite}
+      @keyframes ea-cho{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+      .ea-vong{position:absolute;inset:-5px;border-radius:50%;pointer-events:none;display:none;
+        -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px))}
+      .ea-am-nen{position:fixed;inset:0;z-index:2147483647;background:rgba(28,25,23,.45);display:flex;align-items:center;justify-content:center;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1C1917}
+      .ea-am-hop{background:#fff;border-radius:16px;width:min(560px,94vw);max-height:88vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 48px rgba(0,0,0,.35)}
+      .ea-am-dau{display:flex;align-items:center;gap:10px;padding:14px 16px;background:#C2410C;color:#fff;font-weight:700;font-size:15px}
+      .ea-am-than{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+      .ea-am-dong{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid #F0EEEC}
+      .ea-am-nghe{width:36px;height:36px;border:none;border-radius:50%;color:#fff;cursor:pointer;font-size:13px}
+      .ea-am-nghe:active,.ea-am-nut:active{transform:scale(.95)}
+      .ea-am-nut{height:38px;border:none;border-radius:10px;padding:0 14px;font:600 13px system-ui,sans-serif;cursor:pointer}
+      .ea-am-chan{display:flex;gap:8px;padding:12px 16px;border-top:1px solid #F0EEEC}
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  // ---- Trang thai tren bieu tuong thu nho: vong tien do khi dang chay, xanh khi xong, do khi loi ----
+  function gdDatTrangThaiBong(kieu, tienDo) {
+    const bong = document.getElementById(GD_ID_BONG);
+    if (!bong) return;
+    if (!bong.dataset.nenGoc) bong.dataset.nenGoc = bong.style.background;
+    bong.style.position = 'relative';
+    let vong = bong.querySelector('.ea-vong');
+    if (!vong) {
+      vong = document.createElement('div');
+      vong.className = 'ea-vong';
+      bong.appendChild(vong);
+    }
+    GD_HG.clearTimeout(bong._henTrangThai);
+    if (kieu === 'chay') {
+      const pct = tienDo ? Math.round((tienDo.a / tienDo.b) * 100) : 30;
+      vong.style.background = `conic-gradient(#2563EB ${pct}%, rgba(37,99,235,.18) 0)`;
+      vong.style.display = 'block';
+      bong.style.background = bong.dataset.nenGoc;
+    } else if (kieu === 'xong') {
+      vong.style.display = 'none';
+      bong.style.background = '#15803D';
+      bong._henTrangThai = GD_HG.setTimeout(() => { bong.style.background = bong.dataset.nenGoc; }, 3000);
+    } else if (kieu === 'loi') {
+      vong.style.display = 'none';
+      bong.style.background = '#B91C1C';
+    } else {
+      vong.style.display = 'none';
+      bong.style.background = bong.dataset.nenGoc;
+    }
+  }
+
+  let GD_kieuAmTuDong = '';
+  let GD_lucAmTuDong = 0;
+  // am: id am thanh de phat; false = khong phat; bo trong = tu phat theo kieu (loi / canh bao, khong lap lai lien tuc).
+  function gdHienTheThongBao(text, mau, ms, am) {
+    gdChenCssChung();
+    let box = document.getElementById('ea-toast');
     if (!box) {
       box = document.createElement('div');
-      box.id = 'etsy-auto-toast';
-      box.style.cssText = `
-        position:fixed; bottom:24px; right:24px; z-index:999999;
-        background:${mau}; color:#fff; padding:10px 16px; border-radius:8px;
-        font-size:14px; font-family:sans-serif; max-width:360px;
-        box-shadow:0 4px 12px rgba(0,0,0,.3); white-space:pre-line; cursor:pointer;
-      `;
+      box.id = 'ea-toast';
+      box.setAttribute('role', 'status');
       box.title = 'Bấm để ẩn thông báo';
+      box.innerHTML =
+        '<div class="ea-tb-icon"></div><div class="ea-tb-than"><div class="ea-tb-tieude"></div><div class="ea-tb-chitiet"></div></div>' +
+        '<button type="button" class="ea-tb-dong" aria-label="Đóng thông báo">✕</button><div class="ea-tb-thanh"></div>';
       box.addEventListener('click', () => {
-        HEN_GIO.clearTimeout(box._timer);
-        box.style.display = 'none';
+        GD_HG.clearTimeout(box._timer);
+        box.classList.remove('ea-hien');
+        if (box._kieu === 'loi') gdDatTrangThaiBong('');
       });
       document.body.appendChild(box);
     }
-    box.style.background = mau;
-    box.textContent = text;
-    box.style.display = 'block';
-    HEN_GIO.clearTimeout(box._timer);
-    if (ms > 0) box._timer = HEN_GIO.setTimeout(() => (box.style.display = 'none'), ms);
+    const kieu = gdKieuTheoMau(mau);
+    const k = GD_KIEU_TB[kieu];
+    let chu = String(text == null ? '' : text);
+    let icon = k.icon;
+    const mEmoji = chu.match(GD_RE_EMOJI_DAU);
+    if (mEmoji) {
+      icon = mEmoji[1];
+      chu = chu.slice(mEmoji[0].length);
+    }
+    const viTriXuong = chu.indexOf('\n');
+    const tieuDe = viTriXuong >= 0 ? chu.slice(0, viTriXuong) : chu;
+    const chiTiet = viTriXuong >= 0 ? chu.slice(viTriXuong + 1) : '';
+    const oIcon = box.querySelector('.ea-tb-icon');
+    oIcon.textContent = icon;
+    oIcon.style.background = k.nen;
+    oIcon.style.color = k.mau;
+    box.querySelector('.ea-tb-tieude').textContent = tieuDe;
+    box.querySelector('.ea-tb-chitiet').textContent = chiTiet;
+    const moi = !box.classList.contains('ea-hien') || box._kieu !== kieu;
+    box._kieu = kieu;
+    if (moi) {
+      box.classList.remove('ea-hien');
+      void box.offsetWidth; // chay lai hieu ung truot vao
+    }
+    box.classList.add('ea-hien');
+
+    // Thanh duoi the: dang chay co "x/y" -> tien do; dang chay khong co so -> thanh chay qua lai;
+    // co hen gio an -> dem nguoc; con lai an.
+    const thanh = box.querySelector('.ea-tb-thanh');
+    thanh.style.background = k.mau;
+    thanh.classList.remove('ea-dem', 'ea-cho');
+    thanh.style.transitionDuration = '';
+    let tienDo = null;
+    if (kieu === 'chay') {
+      const mSo = String(text).match(/(\d+)\s*\/\s*(\d+)/);
+      if (mSo && +mSo[2] > 0 && +mSo[2] <= 500 && +mSo[1] <= +mSo[2]) tienDo = { a: +mSo[1], b: +mSo[2] };
+    }
+    GD_HG.clearTimeout(box._timer);
+    if (tienDo) {
+      thanh.style.width = `${Math.max(3, (tienDo.a / tienDo.b) * 100)}%`;
+    } else if (kieu === 'chay') {
+      thanh.classList.add('ea-cho');
+    } else if (ms > 0) {
+      thanh.style.transitionDuration = '0s';
+      thanh.style.width = '100%';
+      void thanh.offsetWidth;
+      thanh.classList.add('ea-dem');
+      thanh.style.transitionDuration = `${ms}ms`;
+      thanh.style.width = '0%';
+    } else {
+      thanh.style.width = '0%';
+    }
+    if (ms > 0) {
+      box._timer = GD_HG.setTimeout(() => box.classList.remove('ea-hien'), ms);
+    }
+    gdDatTrangThaiBong(kieu, tienDo);
+
+    if (typeof am === 'string') {
+      gdPhatAm(am);
+    } else if (am !== false && (kieu === 'loi' || kieu === 'canh')) {
+      const bay = Date.now();
+      if (kieu !== GD_kieuAmTuDong || bay - GD_lucAmTuDong > 4000) gdPhatAm(kieu === 'loi' ? 'loi' : 'canhBao');
+      GD_kieuAmTuDong = kieu;
+      GD_lucAmTuDong = bay;
+    } else {
+      GD_kieuAmTuDong = kieu;
+      GD_lucAmTuDong = Date.now();
+    }
+  }
+
+  // ---- Bang cai dat am thanh (nut 🎵 tren thanh tieu de panel) ----
+  function gdMoCaiDatAmThanh() {
+    gdChenCssChung();
+    const cu = document.getElementById('ea-am-caidat');
+    if (cu) cu.remove();
+    const c = gdDocCaiDatAm();
+    const nen = document.createElement('div');
+    nen.id = 'ea-am-caidat';
+    nen.className = 'ea-am-nen';
+    const dong = GD_DS_AM.map((a) => `
+      <div class="ea-am-dong">
+        <button type="button" class="ea-am-nghe" data-nghe="${a.id}" style="background:${a.mau}" aria-label="Nghe thử ${a.ten}">▶</button>
+        <div><div style="font-weight:700">${a.icon} ${a.ten}</div><div style="font-size:12px;color:#57534E">${a.khi}</div></div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#57534E;cursor:pointer">Bật
+          <input type="checkbox" data-bat="${a.id}" ${c.tat[a.id] ? '' : 'checked'} style="width:18px;height:18px;accent-color:#C2410C"></label>
+      </div>`).join('');
+    nen.innerHTML = `
+      <div class="ea-am-hop" role="dialog" aria-modal="true" aria-label="Cài đặt âm thanh">
+        <div class="ea-am-dau"><span style="font-size:18px">🎵</span><span style="flex:1">Âm thanh · Listing Tool</span>
+          <button type="button" data-dong style="width:30px;height:30px;border:none;border-radius:8px;background:rgba(255,255,255,.22);color:#fff;cursor:pointer;font:700 15px system-ui">✕</button></div>
+        <div class="ea-am-than">
+          <label style="display:flex;align-items:center;justify-content:space-between;font-weight:600;cursor:pointer">🔊 Bật âm thanh
+            <input type="checkbox" data-tong ${c.bat ? 'checked' : ''} style="width:20px;height:20px;accent-color:#C2410C"></label>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <label for="ea-am-luong" style="display:flex;justify-content:space-between;font-weight:600">🔉 Âm lượng <span data-so>${c.amLuong}%</span></label>
+            <input id="ea-am-luong" type="range" min="0" max="100" step="5" value="${c.amLuong}" style="width:100%;accent-color:#C2410C">
+          </div>
+          <div style="font-size:12px;color:#57534E">Âm không phát khi tab đang ẩn. Bấm ▶ để nghe thử (kể cả khi đang tắt).</div>
+          <div>${dong}</div>
+        </div>
+        <div class="ea-am-chan">
+          <button type="button" class="ea-am-nut" data-tatca style="background:#F5F5F4;color:#1C1917">✅ Bật tất cả</button>
+          <button type="button" class="ea-am-nut" data-ngehet style="background:#F5F5F4;color:#1C1917">▶ Nghe lần lượt</button>
+          <span style="flex:1"></span>
+          <button type="button" class="ea-am-nut" data-dong style="background:#C2410C;color:#fff">Xong</button>
+        </div>
+      </div>`;
+    const luu = (doi) => { const moi = gdDocCaiDatAm(); doi(moi); gdLuuCaiDatAm(moi); gdCapNhatNutLoa(); };
+    nen.addEventListener('click', (e) => {
+      const t = e.target;
+      if (t === nen || (t.closest && t.closest('[data-dong]'))) { nen.remove(); return; }
+      const nghe = t.closest && t.closest('[data-nghe]');
+      if (nghe) { gdPhatAm(nghe.dataset.nghe, true); return; }
+      if (t.closest && t.closest('[data-ngehet]')) {
+        GD_DS_AM.forEach((a, i) => GD_HG.setTimeout(() => gdPhatAm(a.id, true), i * 1100));
+        return;
+      }
+      if (t.closest && t.closest('[data-tatca]')) {
+        luu((m) => { m.tat = {}; m.bat = true; });
+        nen.querySelectorAll('[data-bat]').forEach((o) => { o.checked = true; });
+        nen.querySelector('[data-tong]').checked = true;
+      }
+    });
+    nen.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.dataset.bat) luu((m) => { if (t.checked) delete m.tat[t.dataset.bat]; else m.tat[t.dataset.bat] = true; });
+      if (t.hasAttribute('data-tong')) luu((m) => { m.bat = t.checked; });
+    });
+    const truot = nen.querySelector('input[type="range"]');
+    truot.addEventListener('input', () => {
+      nen.querySelector('[data-so]').textContent = `${truot.value}%`;
+      luu((m) => { m.amLuong = Number(truot.value); });
+    });
+    truot.addEventListener('change', () => gdPhatAm('xongBuoc', true));
+    document.body.appendChild(nen);
+  }
+
+  // Nut 🔊/🔇 tren thanh tieu de: bam de bat/tat nhanh toan bo am thanh.
+  function gdCapNhatNutLoa() {
+    const nut = document.getElementById('ea-btn-loa');
+    if (!nut) return;
+    const bat = gdDocCaiDatAm().bat;
+    nut.textContent = bat ? '🔊' : '🔇';
+    nut.title = bat ? 'Âm thanh đang bật — bấm để tắt' : 'Âm thanh đang tắt — bấm để bật';
+  }
+  function gdGanNutAmThanh() {
+    const loa = document.getElementById('ea-btn-loa');
+    const caiDat = document.getElementById('ea-btn-am');
+    [loa, caiDat].forEach((n) => n && n.addEventListener('mousedown', (e) => e.stopPropagation()));
+    if (loa) {
+      loa.onclick = (e) => {
+        e.stopPropagation();
+        const c = gdDocCaiDatAm();
+        c.bat = !c.bat;
+        gdLuuCaiDatAm(c);
+        gdCapNhatNutLoa();
+        if (c.bat) gdPhatAm('xongBuoc');
+      };
+    }
+    if (caiDat) {
+      caiDat.onclick = (e) => {
+        e.stopPropagation();
+        gdMoCaiDatAmThanh();
+      };
+    }
+    gdCapNhatNutLoa();
   }
 
   // Cho "ms" mili giay. Dung DONG THOI 2 co che de chac chan luon ket thuc:
@@ -1508,6 +1839,7 @@
   // tuyChon.tieuDeClaude (v9.76): tieu de do Claude viet lai — dua vao goi thay tieu de goc (tieu de goc di kem de may dich
   // van chon duoc "Ban goc" va ghi dung ten san pham len Sheet)
   async function layVaLuuDuLieu(coTaiAnh = true, tuyChon = {}) {
+    gdPhatAm('batDau');
     const tieuDeGoc = layTieuDe() || '';
     const khacGoc = !!tuyChon.tieuDeClaude && tuyChon.tieuDeClaude !== tieuDeGoc; // chon lai ban goc = Alt+C thuong
     const tieuDe = khacGoc ? tuyChon.tieuDeClaude : tieuDeGoc;
@@ -1560,7 +1892,7 @@
       (tuyChon.ghiChuThem ? '\n' + tuyChon.ghiChuThem : '');
 
     if (daLuuTieuDe && tagText) {
-      hienThongBao(`✅ Đã lấy tiêu đề + tag${ghiChuNguon}${ghiChuPerso}${ghiChuAnh}${ghiChuClaude}!`, '#16A34A');
+      hienThongBao(`✅ Đã lấy tiêu đề + tag${ghiChuNguon}${ghiChuPerso}${ghiChuAnh}${ghiChuClaude}!`, '#16A34A', 4000, 'xongBuoc');
     } else if (daLuuTieuDe) {
       // Hien DUNG ly do API that bai thay vi doan mo "chua co API key?"
       hienThongBao(
@@ -1766,7 +2098,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       hienThongBao('🤖 Chỉ dùng được ở trang listing nguồn (cần thấy tiêu đề listing).', '#DC2626');
       return;
     }
-    hienThongBao('🤖 Đang chuẩn bị ảnh đầu tiên + prompt cho Claude...', '#2563EB', 0);
+    hienThongBao('🤖 Đang chuẩn bị ảnh đầu tiên + prompt cho Claude...', '#2563EB', 0, 'batDau');
     const urlAnh = layUrlAnhDauChoClaude();
     let daCoAnh = false;
     if (urlAnh) {
@@ -2549,6 +2881,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
   // v9.72: dsBanDau co the rong/null (chi co phan Tieu de) va them tham so lamSach (ket qua lamSachTieuDeListing).
   // Tra ve Promise<{ customOptions, tieuDe } | null>.
   function moHopThoaiCustomOptions(dsBanDau, tieuDe, lamSach = null) {
+    gdPhatAm('canBan');
     const coCo = !!(dsBanDau && dsBanDau.length);
     return new Promise((resolve) => {
       const lop = document.createElement('div');
@@ -2689,7 +3022,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       if (daSua.tieuDe) tieuDe = daSua.tieuDe;
     }
 
-    hienThongBao('⏳ Đang dán tiêu đề + tag...', '#2563EB');
+    hienThongBao('⏳ Đang dán tiêu đề + tag...', '#2563EB', 4000, 'batDau');
     // ✅ Nho listing nguon dang duoc dan o may nay — bam Publish se danh dau "da dang" kem nhan may
     if (idNguon) ghiNguonDangSoan(idNguon, tieuDeGoc);
 
@@ -2779,7 +3112,9 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     if (ketQuaTieuDe.ok && ketQuaTag.ok) {
       hienThongBao(
         `✅ Đã dán tiêu đề + ${ketQuaTag.soLuong} tag${ghiChuPerso}${ghiChuTab}${ghiChuClipboard}${ghiChuAnhNhan}`,
-        persoOn ? '#16A34A' : '#F59E0B'
+        persoOn ? '#16A34A' : '#F59E0B',
+        4000,
+        persoOn ? 'danXong' : undefined
       );
     } else if (ketQuaTieuDe.ok) {
       hienThongBao(`✅ Đã dán tiêu đề${ghiChuPerso}${ghiChuTab}. ${ketQuaTag.ly_do}`, '#DC2626');
@@ -2791,7 +3126,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
 
     // Dan xong thi tu chay luon buoc upload anh (gop chung vao Alt+V, khong con nut/phim rieng).
     // Doi them 1 chut de tab "Photo & Video" (vua bam o tren, neu co) kip ve xong o upload.
-    // Chon 0 anh trong hop thoai chung = chi dan tieu de + tag + Custom options, khong upload.
+    // Chon 0 anh trong hop thoai chung = khong upload anh san pham (van dan anh bang size neu thu vien co, xem duoi).
     if (danhSachAnh && danhSachAnh.length && !(luaChonSan && luaChonSan.cacAnh.length === 0)) {
       await choNhip(500);
       try {
@@ -2800,8 +3135,9 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         console.error('[Etsy Auto] Lỗi khi upload ảnh:', loi);
         hienThongBao('❌ Lỗi khi upload ảnh: ' + loi.message, '#DC2626');
       }
-    } else if (daTaiXuongMay && docThuVienBangSize().length) {
-      // v10.5: Alt+G -> chi upload anh bang size (thu vien 📐), khong Publish, khong chinh thumbnail
+    } else if ((daTaiXuongMay || (luaChonSan && luaChonSan.cacAnh.length === 0)) && docThuVienBangSize().length) {
+      // v10.5: Alt+G -> chi upload anh bang size (thu vien 📐), khong Publish, khong chinh thumbnail.
+      // v11.1: bam "Bo chon tat ca anh" (0 anh san pham) cung vay.
       await choNhip(500);
       try {
         await tuUploadAnh({ cacAnh: [], hanhDong: 'khong', thumbnail: null, chiBangSize: true, tieuDe });
@@ -3629,6 +3965,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
   // { truocKhiDan: true } — hop thoai mo luc BAT DAU Alt+V (chua dan gi) nen cho phep khong chon anh.
   // Ket qua them: customOptions (mang o da sua, neu co dsPerso).
   function moBangChonAnh(goi, soAnhDangCo, conLai, soBangSizeCoDinh = 0, tuyChon = {}) {
+    gdPhatAm('canBan');
     const coCustom = !!(tuyChon.dsPerso && tuyChon.dsPerso.length);
     const coLamSach = !!tuyChon.lamSach; // v9.72: phan "Tieu de" (ket qua lamSachTieuDeListing)
     const truocKhiDan = !!tuyChon.truocKhiDan;
@@ -3691,6 +4028,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
  <div style="padding:12px 16px;border-top:1px solid #E5E7EB;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-shrink:0;">
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0;">
             <div id="ea-up-dem" style="font-size:12px;font-weight:bold;color:#374151;"></div>
+            <button id="ea-up-bochon" type="button" title="Bỏ chọn hết ảnh sản phẩm để tự upload từ máy. Ảnh bảng size trong thư viện 📐 vẫn được dán." style="padding:4px 10px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;cursor:pointer;font-size:12px;white-space:nowrap;">☐ Bỏ chọn tất cả ảnh</button>
             <label title="Số ảnh mỗi lô upload: nhỏ hơn thì ổn định hơn khi mạng/proxy chậm (đẩy từng lô, đợi Etsy xong mới đẩy lô tiếp); ${KICH_THUOC_LO_TOI_DA} = đẩy hết một lần. Được nhớ lại cho lần sau." style="font-size:12px;color:#374151;cursor:pointer;white-space:nowrap;">Ảnh/lô <input id="ea-up-lo" type="number" min="1" max="${KICH_THUOC_LO_TOI_DA}" value="${docSoAnhMoiLo()}" autocomplete="off" style="width:48px;padding:2px 4px;border:1px solid #D1D5DB;border-radius:6px;"></label>
           </div>
           <div style="display:flex;gap:8px;">
@@ -3714,6 +4052,9 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       const luoi = hop.querySelector('#ea-up-luoi');
       const oDem = hop.querySelector('#ea-up-dem');
       const nutOk = hop.querySelector('#ea-up-ok');
+      // v11.1: 0 anh san pham = chi dan anh bang size (thu vien 📐) neu co, khong Publish/thumbnail
+      const choPhepKhongChon = truocKhiDan || soBangSizeCoDinh > 0;
+      const nutBoChon = hop.querySelector('#ea-up-bochon');
 
       // Phan Tieu de & Tag (neu co)
       let boTdTag = null;
@@ -3741,6 +4082,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         const nghiBangSize = typeof anh.bang === 'boolean' ? anh.bang : laAnhBangSize(anh.alt);
         if (!nghiBangSize) thuTu.push(i);
       });
+      const thuTuMacDinh = [...thuTu];
 
       // Cau hinh thumbnail theo CHI SO ANH (v9.45). Chi ap dung khi listing dich dang trong (anh
       // vua upload moi la anh dau cua Etsy) va chi lay cau hinh cua anh dang dung #1 luc bam upload.
@@ -3890,15 +4232,23 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         ve();
       });
 
+      nutBoChon.onclick = () => {
+        thuTu = thuTu.length ? [] : thuTuMacDinh.length ? [...thuTuMacDinh] : goi.anh.map((_, i) => i);
+        ve();
+      };
       function capNhatDem() {
         const soChon = thuTu.length;
         const quaNhieu = soChon > conLai;
         oDem.textContent = quaNhieu
           ? `Quá 20 ảnh: chọn ${soChon}, chỉ còn chỗ cho ${conLai}`
-          : `Đang chọn ${soChon} ảnh`;
-        oDem.style.color = quaNhieu ? '#DC2626' : soChon === 0 && !truocKhiDan ? '#DC2626' : '#374151';
-        // Mo luc bat dau Alt+V thi cho phep khong chon anh (chi dan tieu de + tag + Custom options)
-        nutOk.disabled = quaNhieu || (soChon === 0 && !truocKhiDan);
+          : soChon === 0 && soBangSizeCoDinh > 0
+            ? `Không dán ảnh sản phẩm, vẫn dán ${soBangSizeCoDinh} ảnh bảng size`
+            : soChon === 0 && truocKhiDan
+              ? 'Không upload ảnh nào'
+              : `Đang chọn ${soChon} ảnh`;
+        oDem.style.color = quaNhieu ? '#DC2626' : soChon === 0 && !choPhepKhongChon ? '#DC2626' : soChon === 0 ? '#1D4ED8' : '#374151';
+        nutBoChon.textContent = soChon ? '☐ Bỏ chọn tất cả ảnh' : '☑ Chọn lại ảnh';
+        nutOk.disabled = quaNhieu || (soChon === 0 && !choPhepKhongChon);
         nutOk.style.opacity = nutOk.disabled ? '.5' : '1';
         nutOk.style.cursor = nutOk.disabled ? 'not-allowed' : 'pointer';
       }
@@ -3917,7 +4267,8 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
           hop.querySelector('#ea-up-custom').open = true; // mo phan Custom options de thay loi
           return;
         }
-        const hanhDong = hop.querySelector('input[name="ea-up-xong"]:checked').value;
+        // Khong chon anh san pham thi khong tu Publish (chi dan anh bang size)
+        const hanhDong = thuTu.length ? hop.querySelector('input[name="ea-up-xong"]:checked').value : 'khong';
         const oLo = hop.querySelector('#ea-up-lo');
         const soLo = oLo ? chuanHoaSoAnhMoiLo(oLo.value) : null;
         if (oLo && !soLo) {
@@ -5079,6 +5430,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         break;
       }
       soAnhDaXuLyXong += lo.length;
+      if (chiSoLo < cacLo.length - 1) gdPhatAm('loXong'); // lo cuoi: am "Hoan tat" o thong bao ket thuc
     }
 
     if (dungGiuaChung) {
@@ -5187,7 +5539,8 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         : soAnhCu > 0 || ghiChuKetThuc.includes('⚠️') || ghiChuThumbnail.includes('⚠️') || thieu
           ? '#F59E0B'
           : '#16A34A',
-      khongPublish || ghiChuThumbnail.includes('⚠️') ? 0 : 15000
+      khongPublish || ghiChuThumbnail.includes('⚠️') ? 0 : 15000,
+      !khongPublish && !(soAnhCu > 0 || ghiChuKetThuc.includes('⚠️') || ghiChuThumbnail.includes('⚠️') || thieu) ? 'hoanTat' : undefined
     );
   }
 
@@ -5289,21 +5642,8 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       el.dispatchEvent(new KeyboardEvent('keyup', o));
     }
 
-    function hienThongBao(text, mau = '#1F2937', ms = 4000) {
-      let box = document.getElementById('etsy-var-toast');
-      if (!box) {
-        box = document.createElement('div');
-        box.id = 'etsy-var-toast';
-        box.style.cssText =
-          'position:fixed;bottom:24px;right:24px;z-index:2147483647;color:#fff;padding:10px 16px;' +
-          'border-radius:8px;font:14px sans-serif;max-width:360px;box-shadow:0 4px 12px rgba(0,0,0,.3);white-space:pre-line';
-        document.body.appendChild(box);
-      }
-      box.style.background = mau;
-      box.textContent = text;
-      box.style.display = 'block';
-      clearTimeout(box._hen);
-      if (ms) box._hen = setTimeout(() => (box.style.display = 'none'), ms);
+    function hienThongBao(text, mau = '#1F2937', ms = 4000, am) {
+      gdHienTheThongBao(text, mau, ms, am); // v11.0: dung chung the thong bao + am thanh
     }
     const XANH = '#15803D';
     const DO = '#B91C1C';
@@ -5395,7 +5735,9 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       } else {
         hienThongBao(
           `Đã copy Variations${daGhiClipboard ? ' (cả vào Clipboard)' : ''}\n${tomTat}`,
-          daGhiClipboard ? XANH : VANG
+          daGhiClipboard ? XANH : VANG,
+          4000,
+          daGhiClipboard ? 'xongBuoc' : undefined
         );
       }
     }
@@ -5606,8 +5948,12 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       return chuan(phan.filter(Boolean).join(' '));
     }
 
-    async function taoVariations(ds) {
+    async function taoVariations(dsDayDu) {
       const loi = [];
+      // v11.3: variation da co bang tren listing thi khong tao lai (vd listing da co Size, chi dan them Color)
+      const daCo = layCacBang().map((b) => chuan(tenBang(b)));
+      const ds = dsDayDu.filter((v) => !daCo.includes(chuan(v.ten)));
+      if (!ds.length) return { ok: true, loi };
       const nutMo = timNut(document.body, /^\+?\s*add variations?$/) || timNut(document.body, /^\+?\s*manage variations?$/);
       if (!nutMo) return { ok: false, loi: ['Không thấy nút "Add variation"'] };
       const laThemMoi = /^\+?\s*add/.test(chuan(nutMo.textContent));
@@ -5698,7 +6044,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         msg += `\nKhông tìm thấy: ${kq.thieu.slice(0, 6).join(', ')}${kq.thieu.length > 6 ? '...' : ''}`;
         hienThongBao(msg, VANG, 9000);
       } else {
-        hienThongBao(msg + '\nKiểm tra lại rồi bấm Save/Publish', XANH, 7000);
+        hienThongBao(msg + '\nKiểm tra lại rồi bấm Save/Publish', XANH, 7000, 'danXong');
       }
     }
 
@@ -5892,7 +6238,13 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
     // tieuDeCotMau } hoac null neu chuoi khong giong 1 bang copy tu Sheets.
     function tachBangTuSheet(chuoi) {
       const s = String(chuoi || '');
-      if (!s.includes('\t')) return null;
+      // v11.3: nhan ca vung 1 cot (vd chi copy cot Color, khong co Tab): >= 2 dong ngan, khong phai link
+      if (!s.includes('\t')) {
+        const cacDong = s.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+        if (cacDong.length < 2 || cacDong.length > 100) return null;
+        if (cacDong.some((x) => x.length > 40 || /https?:|[{}[\]<>]/.test(x))) return null;
+        if (cacDong.every((x) => chuanGia(x))) return null;
+      }
       const hang = tachTsv(s).filter((d) => d.some(Boolean));
       if (hang.length < 2) return null;
       const soCot = Math.max(...hang.map((d) => d.length));
@@ -5900,7 +6252,9 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       // Dong tieu de: >= 2 o chu (khong phai so) va co tu khoa size/style/type/color. Dong tieu de
       // lon kieu "Tshirt 2D" (o gop) chi co 1 o nen khong bi nham.
       const iTieuDe = hang.findIndex(
-        (d) => d.filter((x) => x && !chuanGia(x)).length >= 2 && /size|style|type|kiểu|colou?r|màu/i.test(d.join(' '))
+        (d) =>
+          d.filter((x) => x && !chuanGia(x)).length >= (soCot === 1 ? 1 : 2) &&
+          (soCot === 1 ? /^(size|style|type|kiểu|colou?rs?|màu( sắc)?)\b/i : /size|style|type|kiểu|colou?r|màu/i).test(d.join(' '))
       );
       const tieuDe = iTieuDe >= 0 ? hang[iTieuDe] : [];
       const duLieu = hang.slice(iTieuDe + 1);
@@ -5920,7 +6274,6 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
       if (jTen === undefined) jTen = cotChu[0];
       let jMau = cotChu.find((j) => j !== jTen && /colou?r|màu/i.test(tieuDe[j] || ''));
       if (jMau === undefined) jMau = cotChu.filter((j) => j !== jTen).pop();
-      if (!cotSo.length && jMau === undefined) return null;
 
       const cacTen = duLieu
         .filter((d) => d[jTen])
@@ -5931,6 +6284,10 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         cacCotGia: cotSo.map((j) => ({ j, ten: tenCot(j) })),
         cacMau: jMau === undefined ? [] : giaTriCot(jMau),
         tieuDeCotTen: tenCot(jTen),
+        // Cot ten la cot mau (tieu de Color) hoac chi co 1 cot chu, khong gia, khong tieu de size -> mac dinh ten "Color"
+        cotTenLaMau:
+          /colou?r|màu/i.test(tieuDe[jTen] || '') ||
+          (!cotSo.length && jMau === undefined && !/size|style|type|kiểu/i.test(tieuDe[jTen] || '')),
         tieuDeCotMau: jMau === undefined ? '' : tenCot(jMau),
       };
     }
@@ -5953,7 +6310,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         luaChonTen.push({ ten: r.ten, gia, hien: true });
       }
 
-      const ds = [{ ten: chon.tenBien1.trim(), coGia, luaChon: luaChonTen }];
+      const ds = chon.co1 === false ? [] : [{ ten: chon.tenBien1.trim(), coGia, luaChon: luaChonTen }];
       if (chon.coMau && bang.cacMau.length) {
         ds.push({ ten: chon.tenBien2.trim(), coGia: false, luaChon: bang.cacMau.map((ten) => ({ ten, gia: '', hien: true })) });
       }
@@ -5970,6 +6327,7 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         }
       }
       if (ds.length > 1 && chuan(ds[0].ten) === chuan(ds[1].ten)) loi.push('2 variation đang trùng tên');
+      if (!ds.length) loi.push('Chưa chọn variation nào để dán');
       return { ds, boQua, loi };
     }
 
@@ -6002,12 +6360,14 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         nen.innerHTML = `
           <div style="background:#fff;border-radius:10px;padding:18px 20px;width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.3)">
             <div style="font-size:16px;font-weight:bold;margin-bottom:10px">📋 Dán variations từ Google Sheets</div>
-            <label style="display:block;font-weight:bold">Variation 1 — ${bang.cacTen.length} dòng từ cột "${escHtml(bang.tieuDeCotTen)}"
-              <input id="ea-sheet-ten1" autocomplete="off" style="${oNhap}" value="${escHtml(tc.tenBien1 || 'Style & Size')}">
-            </label>
+            <div style="font-size:12px;color:#6B7280;margin-bottom:8px">Tick variation nào thì dán variation đó. Variation đã có sẵn trên listing sẽ không tạo lại.</div>
+            <label style="display:block;font-weight:bold;cursor:pointer"><input type="checkbox" id="ea-sheet-co1" checked> Variation 1 — ${bang.cacTen.length} dòng từ cột "${escHtml(bang.tieuDeCotTen)}"</label>
+            <div id="ea-sheet-khung1">
+            <input id="ea-sheet-ten1" autocomplete="off" style="${oNhap}" value="${escHtml(bang.cotTenLaMau && !bang.cacMau.length ? tc.tenBien2 || 'Color' : tc.tenBien1 || 'Style & Size')}">
             <div style="margin:10px 0 4px;font-weight:bold">Giá lấy từ cột</div>
             ${radioGia}
             <label style="display:block;margin:2px 0;cursor:pointer"><input type="radio" name="ea-sheet-gia" value=""${cotGiaMacDinh ? '' : ' checked'}> Không đặt giá theo variation</label>
+            </div>
             ${
               bang.cacMau.length
                 ? `<label style="display:block;margin-top:10px;font-weight:bold;cursor:pointer"><input type="checkbox" id="ea-sheet-comau"${tc.coMau === false ? '' : ' checked'}> Variation 2 — ${bang.cacMau.length} lựa chọn từ cột "${escHtml(bang.tieuDeCotMau)}"</label>
@@ -6026,7 +6386,8 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         const docChon = () => {
           const r = nen.querySelector('input[name="ea-sheet-gia"]:checked');
           return {
-            jGia: r && r.value !== '' ? Number(r.value) : null,
+            jGia: r && r.value !== '' && $('ea-sheet-co1').checked ? Number(r.value) : null,
+            co1: $('ea-sheet-co1').checked,
             tenBien1: $('ea-sheet-ten1').value,
             tenBien2: $('ea-sheet-ten2')?.value || 'Color',
             coMau: !!$('ea-sheet-comau')?.checked,
@@ -6037,13 +6398,17 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
         const capNhat = () => {
           const chon = docChon();
           ketQua = taoDsTuSheet(bang, chon);
-          const v1 = ketQua.ds[0];
-          const cacGia = v1.luaChon.map((o) => Number(o.gia)).filter((n) => n > 0);
-          const dong = [
-            `✅ "${v1.ten}": ${v1.luaChon.length} option` +
-              (cacGia.length ? `, giá ${Math.min(...cacGia).toFixed(2)} → ${Math.max(...cacGia).toFixed(2)}` : ''),
-          ];
-          if (ketQua.ds[1]) dong.push(`✅ "${ketQua.ds[1].ten}": ${ketQua.ds[1].luaChon.length} option (không đặt giá)`);
+          const khung1 = $('ea-sheet-khung1');
+          khung1.style.opacity = chon.co1 ? '1' : '.45';
+          khung1.querySelectorAll('input').forEach((o) => (o.disabled = !chon.co1));
+          if ($('ea-sheet-ten2')) $('ea-sheet-ten2').disabled = !chon.coMau;
+          const dong = ketQua.ds.map((v) => {
+            const cacGia = v.luaChon.map((o) => Number(o.gia)).filter((n) => n > 0);
+            return (
+              `✅ "${v.ten}": ${v.luaChon.length} option` +
+              (cacGia.length ? `, giá ${Math.min(...cacGia).toFixed(2)} → ${Math.max(...cacGia).toFixed(2)}` : ' (không đặt giá)')
+            );
+          });
           if (ketQua.boQua.length) {
             dong.push(`⏭ Bỏ qua ${ketQua.boQua.length} dòng không có giá ở cột này: ${ketQua.boQua.slice(0, 4).join(', ')}${ketQua.boQua.length > 4 ? '...' : ''}`);
           }
@@ -6071,7 +6436,13 @@ Rules: max 140 chars, under 15 words, product noun once in the first 60 chars, n
           if (!ketQua || ketQua.loi.length) return;
           const chon = docChon();
           const cot = bang.cacCotGia.find((c) => c.j === chon.jGia);
-          ghiTuyChonSheet({ tenBien1: chon.tenBien1.trim(), tenBien2: chon.tenBien2.trim(), coMau: chon.coMau, tieuDeCotGia: cot ? cot.ten : '' });
+          const tcCu = docTuyChonSheet();
+          ghiTuyChonSheet({
+            tenBien1: chon.co1 && !(bang.cotTenLaMau && !bang.cacMau.length) ? chon.tenBien1.trim() : tcCu.tenBien1 || '',
+            tenBien2: bang.cacMau.length ? chon.tenBien2.trim() : tcCu.tenBien2 || '',
+            coMau: bang.cacMau.length ? chon.coMau : tcCu.coMau,
+            tieuDeCotGia: cot ? cot.ten : tcCu.tieuDeCotGia || '',
+          });
           dong(ketQua.ds);
         };
       });
@@ -7534,9 +7905,9 @@ function doGet(e) {
     bieuTuongThuNho.style.cssText = `
       display:flex; align-items:center; justify-content:center; gap:6px;
       width:64px; height:64px; border-radius:50%;
-      background:linear-gradient(135deg,#F56400,#FF8C42);
-      color:#fff; box-shadow:0 4px 14px rgba(0,0,0,.3);
-      cursor:grab; flex-direction:column; text-align:center;
+      background:#C2410C; position:relative;
+      color:#fff; box-shadow:0 6px 16px rgba(194,65,12,.35);
+      cursor:grab; flex-direction:column; text-align:center; transition:background .25s;
     `;
     bieuTuongThuNho.innerHTML = `
       <div style="font-size:20px; line-height:1;">🏷️</div>
@@ -7549,60 +7920,102 @@ function doGet(e) {
     const khungMoRong = document.createElement('div');
     khungMoRong.id = 'ea-expanded';
     khungMoRong.style.cssText = `
-      display:flex; flex-direction:column; width:250px;
-      background:#fff; border-radius:10px; overflow:hidden;
-      box-shadow:0 6px 20px rgba(0,0,0,.25);
+      display:flex; flex-direction:column; width:300px;
+      background:#fff; border-radius:14px; overflow:hidden;
+      box-shadow:0 12px 32px rgba(28,25,23,.2), 0 0 0 1px rgba(28,25,23,.06);
     `;
 
     const thanhTieuDe = document.createElement('div');
     thanhTieuDe.id = 'ea-header';
     thanhTieuDe.style.cssText = `
-      display:flex; align-items:center; justify-content:space-between;
-      background:linear-gradient(135deg,#F56400,#FF8C42); color:#fff;
-      padding:8px 10px; cursor:grab; font-weight:bold; font-size:13px;
+      display:flex; align-items:center; gap:8px;
+      background:#C2410C; color:#fff;
+      padding:9px 10px 9px 12px; cursor:grab;
     `;
     thanhTieuDe.innerHTML = `
-      <span style="display:flex; align-items:center; gap:5px; min-width:0;">
-        <span style="white-space:nowrap;">🏷️ Listing Tools <span style="font-weight:normal;opacity:.8;font-size:11px;">v${PHIEN_BAN}</span></span>
-        <button id="ea-btn-update" title="Mở link cài đặt để cập nhật lên bản mới nhất trên GitHub" style="
-          background:rgba(255,255,255,.25); border:none; color:#fff; white-space:nowrap;
-          padding:2px 6px; border-radius:6px; cursor:pointer;
-          font-weight:bold; line-height:1.3; font-size:10px;
-        ">⟳ Cập nhật</button>
+      <span style="width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none;">🏷️</span>
+      <span style="flex:1;min-width:0;line-height:1.2;overflow:hidden;">
+        <span style="display:block;font:700 14px system-ui,-apple-system,'Segoe UI',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Listing Tool</span>
+        <span style="display:block;font-size:11px;opacity:.85;">v${PHIEN_BAN}</span>
       </span>
-      <button id="ea-btn-minimize" title="Thu nhỏ" style="
-        background:rgba(255,255,255,.25); border:none; color:#fff;
-        width:22px; height:22px; border-radius:6px; cursor:pointer;
-        font-weight:bold; line-height:1; font-size:14px; flex:none;
-      ">–</button>
+      <button id="ea-btn-loa" class="ea-dau-nut" title="Bật/tắt âm thanh">🔊</button>
+      <button id="ea-btn-am" class="ea-dau-nut" title="Cài đặt âm thanh: bật/tắt từng âm, âm lượng, nghe thử">🎵</button>
+      <button id="ea-btn-update" class="ea-dau-nut" title="Cập nhật: mở link cài đặt bản mới nhất trên GitHub" style="width:auto;min-width:30px;padding:0 6px;font-size:15px;font-weight:700;">⟳</button>
+      <button id="ea-btn-minimize" class="ea-dau-nut" title="Thu nhỏ" style="font-weight:700;">–</button>
     `;
     khungMoRong.appendChild(thanhTieuDe);
 
+    // v11.0: chia 3 nhom theo trang (Trang nguon / Trang sua / Cong cu); nhom khong dung duoc o trang dang mo thi mo di.
+    if (!document.getElementById('ea-css-panel')) {
+      const css = document.createElement('style');
+      css.id = 'ea-css-panel';
+      css.textContent = `
+        #etsy-auto-panel, #etsy-auto-panel button { font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; }
+        #etsy-auto-panel .ea-dau-nut { width:30px; height:30px; flex:none; border:none; border-radius:8px; background:rgba(255,255,255,.2); color:#fff; cursor:pointer; font-size:14px; line-height:1; white-space:nowrap; }
+        #etsy-auto-panel .ea-dau-nut:hover { background:rgba(255,255,255,.32); }
+        #etsy-auto-panel .ea-nhom { display:flex; flex-direction:column; gap:7px; padding:11px 12px 3px; transition:opacity .2s; }
+        #etsy-auto-panel .ea-nhom.ea-mo { opacity:.62; }
+        #etsy-auto-panel .ea-nhom.ea-mo:hover { opacity:1; }
+        #etsy-auto-panel .ea-nhan-nhom { font:700 11px system-ui,sans-serif; letter-spacing:.08em; text-transform:uppercase; color:#78716C; }
+        #etsy-auto-panel .ea-nut { display:flex; align-items:center; gap:8px; width:100%; height:40px; border:none; border-radius:10px; padding:0 11px; font-weight:600; font-size:13px; color:#fff; cursor:pointer; text-align:left; transition:transform .12s, filter .12s, box-shadow .12s; }
+        #etsy-auto-panel .ea-nut:hover, #etsy-auto-panel .ea-o:hover { filter:brightness(1.06); box-shadow:0 2px 8px rgba(28,25,23,.16); }
+        #etsy-auto-panel .ea-nut:active, #etsy-auto-panel .ea-o:active, #etsy-auto-panel .ea-dau-nut:active { transform:scale(.96); }
+        #etsy-auto-panel .ea-nut.ea-chinh { height:44px; font-size:14px; }
+        #etsy-auto-panel .ea-chu { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        #etsy-auto-panel kbd { font:600 11px system-ui,sans-serif; background:rgba(255,255,255,.24); padding:3px 6px; border-radius:5px; flex:none; }
+        #etsy-auto-panel .ea-o { height:36px; border:1px solid #E7E5E4; border-radius:9px; background:#FAFAF9; color:#44403C; font-size:12px; font-weight:500; cursor:pointer; padding:0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:transform .12s, filter .12s; }
+        #etsy-auto-panel .ea-tim { background:#EDE9FE; color:#5B21B6; }
+        #etsy-auto-panel .ea-tim kbd { background:#DDD6FE; }
+        #etsy-auto-panel .ea-doan { display:flex; flex:1; border:1px solid #D6D3D1; border-radius:10px; overflow:hidden; }
+        #etsy-auto-panel .ea-doan button { flex:1; height:36px; border:none; background:#fff; font-size:12px; font-weight:600; color:#44403C; cursor:pointer; }
+        #etsy-auto-panel .ea-doan button + button { border-left:1px solid #D6D3D1; }
+        #etsy-auto-panel .ea-doan button:hover { background:#F5F5F4; }
+      `;
+      document.head.appendChild(css);
+    }
+
     const vungNut = document.createElement('div');
-    vungNut.style.cssText = 'display:flex; flex-direction:column; gap:6px; padding:10px;';
+    vungNut.style.cssText = 'display:flex; flex-direction:column;';
     vungNut.innerHTML = `
-      <button id="ea-btn-get" style="padding:8px 12px;background:#F56400;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">📋 Lấy dữ liệu + tải ảnh (Alt+G)</button>
-      <button id="ea-btn-get-notag" style="padding:8px 12px;background:#0D9488;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">📋 Chỉ lấy dữ liệu (Alt+C)</button>
-      <button id="ea-btn-paste" style="padding:8px 12px;background:#2563EB;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">📝 Dán dữ liệu + upload ảnh (Alt+V)</button>
-      <div style="display:flex;gap:6px;">
-        <button id="ea-btn-claude" title="Mở Claude Desktop với prompt + ảnh đầu tiên (Ctrl+V để dán ảnh) để viết lại tiêu đề theo rule Etsy — dùng ở máy chính, trang listing nguồn" style="flex:1;padding:7px 8px;background:#7C3AED;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">🤖 Claude Desktop (Alt+X)</button>
-        <button id="ea-btn-claude-dung" title="Dùng tiêu đề đã copy (Alt+Shift+X): Sau khi bấm Copy tiêu đề ưng ý trong Claude: lấy tiêu đề đó vào dữ liệu listing (như Alt+C)" style="padding:7px 10px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">📥</button>
-        <button id="ea-btn-claude-cai" title="Cài đặt: dùng chung 1 Project / 1 chat Claude cho việc viết tiêu đề" style="padding:7px 10px;background:#EDE9FE;color:#5B21B6;border:1px solid #C4B5FD;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">⚙️</button>
+      <div id="ea-nhom-nguon" class="ea-nhom">
+        <div class="ea-nhan-nhom">Trang nguồn</div>
+        <button id="ea-btn-get" class="ea-nut ea-chinh" style="background:#C2410C;">📋 <span class="ea-chu">Lấy dữ liệu + tải ảnh</span><kbd>Alt G</kbd></button>
+        <button id="ea-btn-get-notag" class="ea-nut" style="background:#F0FDFA;color:#115E59;border:1.5px solid #0F766E;">📋 <span class="ea-chu">Chỉ lấy dữ liệu</span><kbd style="background:#CCFBF1;">Alt C</kbd></button>
+        <div style="display:flex;gap:6px;">
+          <button id="ea-btn-claude" class="ea-nut ea-tim" title="Mở Claude Desktop với prompt + ảnh đầu tiên (Ctrl+V để dán ảnh) để viết lại tiêu đề theo rule Etsy — dùng ở máy chính, trang listing nguồn" style="flex:1;font-size:12px;">🤖 <span class="ea-chu">Claude viết tiêu đề</span><kbd>Alt X</kbd></button>
+          <button id="ea-btn-claude-dung" class="ea-nut ea-tim" title="Dùng tiêu đề đã copy (Alt+Shift+X): Sau khi bấm Copy tiêu đề ưng ý trong Claude: lấy tiêu đề đó vào dữ liệu listing (như Alt+C)" style="width:40px;padding:0;justify-content:center;">📥</button>
+          <button id="ea-btn-claude-cai" class="ea-nut ea-tim" title="Cài đặt: dùng chung 1 Project / 1 chat Claude cho việc viết tiêu đề" style="width:40px;padding:0;justify-content:center;">⚙️</button>
+        </div>
       </div>
-      <div id="ea-bienthe-khung" style="display:flex;gap:6px;">
-        <button id="ea-btn-var-copy" title="Copy variations (tên, option, giá, Visible) của listing nguồn" style="flex:1;padding:6px 4px;background:#7C3AED;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">🎨 Copy</button>
-        <button id="ea-btn-var-paste" title="Dán variations đã Copy, hoặc dán thẳng vùng bảng vừa copy (Ctrl+C) từ Google Sheets" style="flex:1;padding:6px 4px;background:#15803D;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">🎨 Dán</button>
-        <button id="ea-btn-var-price" title="Variations đã có sẵn: chỉ điền lại giá (cũng nhận bảng copy từ Google Sheets — dùng khi đổi giá trên sheet)" style="flex:1;padding:6px 4px;background:#0F766E;color:#fff;border:none;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer;">💲 Giá</button>
+      <div id="ea-nhom-sua" class="ea-nhom">
+        <div class="ea-nhan-nhom">Trang sửa listing</div>
+        <button id="ea-btn-paste" class="ea-nut ea-chinh" style="background:#1D4ED8;">📝 <span class="ea-chu">Dán dữ liệu + upload ảnh</span><kbd>Alt V</kbd></button>
+        <div id="ea-bienthe-khung" style="display:flex;align-items:center;gap:6px;">
+          <span style="font-size:12px;font-weight:600;color:#57534E;white-space:nowrap;">🎨 Variations</span>
+          <div class="ea-doan">
+            <button id="ea-btn-var-copy" title="Copy variations (tên, option, giá, Visible) của listing nguồn">Copy</button>
+            <button id="ea-btn-var-paste" title="Dán variations đã Copy, hoặc dán thẳng vùng bảng vừa copy (Ctrl+C) từ Google Sheets" style="color:#15803D;">Dán</button>
+            <button id="ea-btn-var-price" title="Variations đã có sẵn: chỉ điền lại giá (cũng nhận bảng copy từ Google Sheets — dùng khi đổi giá trên sheet)">💲 Giá</button>
+          </div>
+        </div>
       </div>
-      <div style="display:flex;gap:6px;">
-        <button id="ea-btn-lls" title="Lấy link ảnh bảng size từ chính trang đang mở (không cần chạy Alt+G/Alt+V)" style="flex:1;padding:6px 8px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:12px;cursor:pointer;">🔎 Link size</button>
-        <button id="ea-btn-bangsize" title="Quản lý thư viện ảnh bảng size của bạn (tự thêm vào sau cùng mỗi lần upload)" style="flex:1;padding:6px 8px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:12px;cursor:pointer;">📐 Bảng size (<span id="ea-bangsize-dem">0</span>)</button>
+      <div class="ea-nhom" style="padding-bottom:12px;">
+        <div class="ea-nhan-nhom">Công cụ</div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">
+          <button id="ea-btn-lls" class="ea-o" title="Lấy link ảnh bảng size từ chính trang đang mở (không cần chạy Alt+G/Alt+V)">🔎 Link size</button>
+          <div id="ea-bangsize-khung" style="display:flex;gap:4px;min-width:0;">
+            <button id="ea-btn-dan-bangsize" class="ea-o" style="flex:1 1 auto;min-width:0;" title="Dán thẳng các ảnh bảng size (thư viện 📐) vào listing đang sửa (thêm vào cuối lưới ảnh, không tự Publish)">📐 Dán (<span id="ea-bangsize-dem">0</span>)</button>
+            <button id="ea-btn-bangsize" class="ea-o" style="flex:0 0 34px;padding:0;" title="Chỉnh sửa thư viện ảnh bảng size (tự thêm vào sau cùng mỗi lần upload)">✏️</button>
+          </div>
+          <button id="ea-btn-danhdau" class="ea-o" title="Nhãn góc ảnh: 👁 đã xem · 📋 đã lấy dữ liệu · ✅ đã đăng ở máy nào — đồng bộ qua Google Sheet">🏷️ <span id="ea-danhdau-nhan"></span></button>
+          <button id="ea-btn-autostats" class="ea-o" title="Bật/tắt tự hiện thẻ thống kê mỗi khi mở một listing"></button>
+        </div>
       </div>
-      <div style="display:flex;gap:6px;">
-        <button id="ea-btn-apikey" title="Khoá API Etsy (bấm để nhập) · ⚡ số request đã dùng hôm nay / giới hạn 5.000" style="flex:1;padding:6px 8px;background:#F3F4F6;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;text-align:center;">🔑 <span id="ea-apikey-label"></span><span id="ea-quota-inline">⚡ …</span></button>
-        <button id="ea-btn-autostats" title="Bật/tắt tự hiện thẻ thống kê mỗi khi mở một listing" style="padding:6px 8px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:12px;cursor:pointer;"></button>
-      </div>
-      <button id="ea-btn-danhdau" title="Nhãn góc ảnh: 👁 đã xem · 📋 đã lấy dữ liệu · ✅ đã đăng ở máy nào — đồng bộ qua Google Sheet" style="padding:6px 8px;background:#fff;color:#374151;border:1px solid #D1D5DB;border-radius:6px;font-size:12px;cursor:pointer;">🏷️ Đánh dấu: <span id="ea-danhdau-nhan"></span></button>
+      <button id="ea-btn-apikey" title="Khoá API Etsy (bấm để nhập) · ⚡ số request đã dùng hôm nay / giới hạn 5.000" style="display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border:none;border-top:1px solid #F0EEEC;background:#FAFAF9;color:#57534E;font-size:11px;font-weight:600;cursor:pointer;text-align:left;">
+        <span style="white-space:nowrap;">🔑 <span id="ea-apikey-label"></span>API</span>
+        <span style="flex:1;height:6px;border-radius:3px;background:#E7E5E4;overflow:hidden;"><span id="ea-quota-thanh" style="display:block;height:100%;width:0;background:#C2410C;transition:width .3s;"></span></span>
+        <span id="ea-quota-inline" style="white-space:nowrap;">⚡ …</span>
+      </button>
     `;
     khungMoRong.appendChild(vungNut);
     khung.appendChild(khungMoRong);
@@ -7662,23 +8075,49 @@ function doGet(e) {
     document.getElementById('ea-btn-claude-dung').onclick = dungTieuDeTuClaude;
     document.getElementById('ea-btn-claude-cai').onclick = moCaiDatClaude;
 
-    // Nhom nut Variations chi co y nghia tren trang tao/sua listing
-    document.getElementById('ea-bienthe-khung').style.display = location.pathname.includes('/listing-editor')
-      ? 'flex'
-      : 'none';
+    // v11.0: nhom nut khong dung duoc o trang dang mo thi mo di (van bam duoc, di chuot vao thi ro lai)
+    const laTrangSuaListing = location.pathname.includes('/listing-editor');
+    document.getElementById('ea-nhom-nguon').classList.toggle('ea-mo', laTrangSuaListing);
+    document.getElementById('ea-nhom-sua').classList.toggle('ea-mo', !laTrangSuaListing);
+    gdGanNutAmThanh();
     document.getElementById('ea-btn-var-copy').onclick = BienThe.copy;
     document.getElementById('ea-btn-var-paste').onclick = BienThe.dan;
     document.getElementById('ea-btn-var-price').onclick = BienThe.chiDienGia;
 
     // Nut mo thu vien anh bang size cua nguoi dung — dem so anh dang co ngay tren nhan nut
     const nhanSoBangSize = document.getElementById('ea-bangsize-dem');
+    // v11.2: thu vien co anh thi chia 2 phan: [📐 Dan size (n)] dan thang + [✏️] chinh sua thu vien;
+    // thu vien trong thi chi con 1 nut "📐 Bảng size (0)" de mo chinh sua.
+    const nutDanBangSize = document.getElementById('ea-btn-dan-bangsize');
+    const nutSuaBangSize = document.getElementById('ea-btn-bangsize');
     const capNhatSoBangSize = () => {
-      nhanSoBangSize.textContent = docThuVienBangSize().length;
+      const n = docThuVienBangSize().length;
+      nhanSoBangSize.textContent = n;
+      nutDanBangSize.style.display = n ? '' : 'none';
+      nutSuaBangSize.textContent = n ? '✏️' : '📐 Bảng size (0)';
+      nutSuaBangSize.style.flex = n ? '0 0 34px' : '1 1 auto';
+      nutSuaBangSize.style.padding = n ? '0' : '0 8px';
     };
     capNhatSoBangSize();
-    document.getElementById('ea-btn-bangsize').onclick = async () => {
+    nutSuaBangSize.onclick = async () => {
       await moQuanLyBangSize();
       capNhatSoBangSize();
+    };
+    let dangDanBangSize = false;
+    nutDanBangSize.onclick = async () => {
+      if (dangDanBangSize) return;
+      dangDanBangSize = true;
+      nutDanBangSize.style.opacity = '.6';
+      try {
+        await tuUploadAnh({ cacAnh: [], hanhDong: 'khong', thumbnail: null, chiBangSize: true, tieuDe: '' });
+      } catch (loi) {
+        console.error('[Etsy Auto] Lỗi khi dán ảnh bảng size:', loi);
+        hienThongBao('❌ Lỗi khi dán ảnh bảng size: ' + loi.message, '#DC2626');
+      } finally {
+        dangDanBangSize = false;
+        nutDanBangSize.style.opacity = '';
+        capNhatSoBangSize();
+      }
     };
 
     // Nut lay nhanh link anh bang size TU CHINH TRANG DANG MO (khong can chay Alt+G/Alt+V)
@@ -7701,6 +8140,11 @@ function doGet(e) {
       const conLai = Math.max(0, GIOI_HAN_QPD - so);
       oQuota.textContent = `⚡ ${so.toLocaleString('vi-VN')}/${GIOI_HAN_QPD.toLocaleString('vi-VN')}`;
       oQuota.style.color = conLai === 0 ? '#DC2626' : conLai < 500 ? '#D97706' : 'inherit';
+      const thanhQuota = document.getElementById('ea-quota-thanh');
+      if (thanhQuota) {
+        thanhQuota.style.width = `${Math.min(100, (so / GIOI_HAN_QPD) * 100)}%`;
+        thanhQuota.style.background = conLai === 0 ? '#DC2626' : conLai < 500 ? '#D97706' : '#C2410C';
+      }
       oQuota.title = `Còn ${conLai.toLocaleString('vi-VN')} request cho hôm nay (giới hạn Etsy: ${GIOI_HAN_QPD.toLocaleString('vi-VN')}/ngày, 5 QPS)`;
     };
     capNhatNhanApiKey();
@@ -7718,7 +8162,7 @@ function doGet(e) {
 
     const nutTuHien = document.getElementById('ea-btn-autostats');
     const capNhatNhanTuHien = () => {
-      nutTuHien.textContent = dangBatTuHien() ? '📊 BẬT' : '📊 TẮT';
+      nutTuHien.textContent = dangBatTuHien() ? '📊 Thống kê: BẬT' : '📊 Thống kê: TẮT';
     };
     capNhatNhanTuHien();
     nutTuHien.onclick = () => {
