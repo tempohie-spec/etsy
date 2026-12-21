@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.90
+// @version      1.91
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -1199,8 +1199,6 @@
   const MUC_CAN_NHAC = 0.5; // 0.5$ den duoi 1$: nhom "Can nhac"; duoi 0.5$: "It dang ke" (thu gon)
   async function hoiDoiKieuIn(goiY) {
     return new Promise((resolve) => {
-      let cheDoXem = 'bang';
-      try { cheDoXem = GM_getValue('mz_kieu_xem', 'bang') === 'the' ? 'the' : 'bang'; } catch (e) { cheDoXem = 'bang'; }
       let boLoc = 'tat'; // 'tat' | 'ZooTop' | 'Merchize'
       let nguongChon = MUC_NEN_DOI;
       const moNhom = { 1: true, 2: true, 3: false };
@@ -1324,36 +1322,6 @@
         return h;
       }
 
-      // ---- che do the anh lon (B) ----
-      function theAnh(m) {
-        const t = el('div', `border:2px solid ${m.chon ? '#2e7d32' : '#e0e0e0'};background:${m.chon ? '#f3faf3' : '#fff'};border-radius:10px;padding:10px;position:relative;cursor:pointer;`);
-        t.addEventListener('click', () => { m.chon = !m.chon; ve(); });
-        const tich = el('span', `position:absolute;top:8px;left:8px;width:22px;height:22px;border-radius:50%;border:2px solid ${m.chon ? '#2e7d32' : '#bbb'};background:${m.chon ? '#2e7d32' : '#fff'};color:#fff;font-size:13px;text-align:center;line-height:18px;z-index:1;`, m.chon ? '✓' : '');
-        t.appendChild(tich);
-        if (m.g.tietKiem != null) {
-          t.appendChild(el('span', `position:absolute;top:8px;right:8px;color:#fff;font-weight:bold;border-radius:12px;padding:3px 9px;font-size:12px;z-index:1;background:${m.chon ? '#2e7d32' : '#9e9e9e'};`, '-' + m.g.tietKiem.toFixed(2) + '$'));
-        }
-        const anh = el('div', 'height:130px;display:flex;gap:4px;margin-bottom:8px;');
-        cacLinkMockup(m.g.don).slice(0, 4).forEach((link) => {
-          const i = document.createElement('img');
-          i.src = link;
-          i.alt = 'mockup';
-          i.style.cssText = 'flex:1;min-width:0;height:130px;object-fit:contain;border:1px solid #ddd;border-radius:6px;background:#fafafa;';
-          anh.appendChild(i);
-        });
-        t.appendChild(anh);
-        const dongMa = el('div', 'margin-bottom:3px;');
-        dongMa.appendChild(el('b', '', m.g.don.orderNumber + ' '));
-        dongMa.appendChild(taoNhan(m));
-        t.appendChild(dongMa);
-        t.appendChild(el('div', 'margin:3px 0 6px;', `DTG ${tien(m.g.giaDtg)} → DTF ${tien(m.g.giaDtf)}`));
-        const duoi = el('div', 'display:flex;align-items:center;justify-content:space-between;');
-        duoi.appendChild(taoSeg(m));
-        duoi.appendChild(taoNho(m));
-        t.appendChild(duoi);
-        return t;
-      }
-
       // ---- ve lai toan bo ----
       function ve() {
         const ds = hienThi();
@@ -1390,19 +1358,11 @@
           ve();
         });
         thanhCu.appendChild(nNguong);
-        const cheDo = el('span', 'margin-left:auto;display:inline-flex;border:1px solid #bbb;border-radius:6px;overflow:hidden;font-size:12px;font-weight:bold;');
-        [['bang', 'Bảng'], ['the', 'Thẻ ảnh lớn']].forEach(([k, ten]) => {
-          const bat = cheDoXem === k;
-          const b = el('span', `padding:6px 12px;cursor:pointer;background:${bat ? '#1976d2' : '#fff'};color:${bat ? '#fff' : '#555'};`, ten);
-          b.addEventListener('click', () => { cheDoXem = k; try { GM_setValue('mz_kieu_xem', k); } catch (e) { /* bo qua */ } ve(); });
-          cheDo.appendChild(b);
-        });
-        thanhCu.appendChild(cheDo);
 
         // than: cac nhom
         const cuon = than.scrollTop;
         while (than.firstChild) than.removeChild(than.firstChild);
-        if (cheDoXem === 'bang') {
+        {
           const tieuDeCot = el('div', 'display:flex;gap:12px;font-size:11px;color:#666;padding:4px 0 4px 13px;');
           [['Ảnh mockup (bấm để xem ảnh lớn)', 230], ['Link design', 90], ['Đơn', 150], ['Kiểu in (giá, bấm để chọn, tiết kiệm)', 190]].forEach(([t, w]) => {
             tieuDeCot.appendChild(el('div', `width:${w}px;flex:none;`, t));
@@ -1430,8 +1390,8 @@
           dauNhom.addEventListener('click', () => { moNhom[n] = !moNhom[n]; ve(); });
           nhom.appendChild(dauNhom);
           if (moNhom[n]) {
-            const nd = el('div', cheDoXem === 'the' ? 'display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:12px;' : 'padding:0 12px;');
-            trongNhom.forEach((m) => nd.appendChild(cheDoXem === 'the' ? theAnh(m) : hangBang(m)));
+            const nd = el('div', 'padding:0 12px;');
+            trongNhom.forEach((m) => nd.appendChild(hangBang(m)));
             nhom.appendChild(nd);
           }
           than.appendChild(nhom);

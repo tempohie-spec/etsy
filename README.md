@@ -3295,7 +3295,7 @@ Cột A (Printing method) ghi `#DTF` hoặc `#DTG` (không phân biệt hoa thư
 
 Hộp thoại "Gợi ý đổi kiểu in để tối ưu chi phí" được làm lại:
 - **Chia nhóm theo mức tiết kiệm:** "Nên đổi" (từ 1$, mặc định đã tích), "Cân nhắc" (0.5$ đến dưới 1$) và "Ít đáng kể" (dưới 0.5$, thu gọn, bấm tiêu đề nhóm để mở). Mỗi nhóm có ô tích cả nhóm và tổng tiết kiệm của nhóm.
-- **Hai chế độ xem:** "Bảng" (mỗi đơn 1 hàng: ảnh mockup, mã đơn kèm nhãn ZooTop / Merchize, giá DTG, giá DTF, nút chọn `DTG | DTF`, số tiền tiết kiệm, nút Nhớ) và "Thẻ ảnh lớn" (thẻ có ảnh lớn, bấm vào thẻ để chọn, nhãn tiết kiệm ở góc). Chế độ xem được nhớ cho lần sau.
+- **Giao diện bảng:** mỗi đơn 1 hàng gồm ảnh mockup, link design (F, G), mã đơn kèm nhãn ZooTop / Merchize, giá DTG và DTF trên từng nút, nút chọn `DTG | DTF` (kiểu đang chọn màu xanh), số tiền tiết kiệm (xám khi chưa đổi, xanh khi đổi) và nút Nhớ.
 - **Nút chọn kiểu in `DTG | DTF`:** kiểu in hiện tại màu xám, bấm kiểu in đích (xanh) để đổi, bấm lại kiểu hiện tại để giữ nguyên.
 - **Thanh công cụ:** lọc Tất cả / ZooTop / Merchize, "Chọn tất cả" / "Bỏ chọn tất cả", "Chọn đơn tiết kiệm từ X$ trở lên".
 - **Thanh dưới cố định:** "Đã chọn k/N đơn, tiết kiệm X$", liên kết "Danh sách các mockup đã nhớ kiểu in", nút "Chốt và Gửi đơn". ✕ hoặc Esc để tắt bảng (không gửi đơn nào).
