@@ -531,6 +531,7 @@ function moTaLoiMerchize(e) {
   else if (ma === '400' || ma === '422') nguyenNhan = 'Merchize báo yêu cầu không hợp lệ';
   else if (ma === '429') nguyenNhan = 'Merchize giới hạn tần suất gọi API (quá nhiều request), lần sau sẽ thử lại';
   else if (/^5\d\d$/.test(ma || '')) nguyenNhan = 'Lỗi phía máy chủ Merchize, thường tự hết, thử lại sau';
+  else if (/order not found/i.test(goc)) nguyenNhan = 'Merchize không tìm thấy 1 mã đơn trong lô (mã RX ở cột AD sai hoặc thuộc shop khác)';
   else if (/too many subrequests/i.test(goc)) nguyenNhan = 'Vượt giới hạn số request của Cloudflare trong 1 lần chạy';
   else if (/fetch failed|network|connection|timeout|timed out|dns/i.test(goc)) nguyenNhan = 'Không kết nối được tới Merchize (lỗi mạng)';
   else if (/json|unexpected token/i.test(goc)) nguyenNhan = 'Merchize trả dữ liệu không đọc được';
@@ -732,6 +733,24 @@ const QUERY_CAN_XU_LY = 'artwork_status=&external_number=&fulfillment_created_at
   '&tracking_status=&validate_shipping_address=';
 // 100 don moi nhat cua store (khong loc), de lay ma RX theo ma don Etsy.
 const QUERY_DON_MOI = QUERY_CAN_XU_LY.replace('order_issue_type=issue_request_update', 'order_issue_type=');
+
+// Tra tracking nhieu ma RX 1 request. Merchize bao "Order not found" cho CA lo neu co 1 ma khong ton tai o store nay,
+// nen gap loi do thi chia doi lo de tim ma sai (ghi vao maLoi), cac ma dung van duoc tra binh thuong.
+async function trackingNhieuMa(dem, store, codes, maLoi) {
+  try {
+    return await merchizeFetch(dem, store, 'POST', '/order/external/orders/list-orders-tracking', {
+      orders: codes.map((code) => ({ code, external_number: '', identifier: '' }))
+    });
+  } catch (e) {
+    if (!/not found/i.test(e.message)) throw e;
+    if (codes.length === 1) { maLoi.push(codes[0]); return []; }
+    if (dem.n >= GIOI_HAN_REQUEST - 4) throw e;
+    const h = Math.ceil(codes.length / 2);
+    const a = await trackingNhieuMa(dem, store, codes.slice(0, h), maLoi);
+    const b = await trackingNhieuMa(dem, store, codes.slice(h), maLoi);
+    return a.concat(b);
+  }
+}
 
 async function merchizeFetch(dem, store, method, path, body) {
   const res = await goi(dem, store.baseUrl.replace(/\/+$/, '') + path, {
@@ -1152,10 +1171,13 @@ async function chayLich(env, event, tuyChon = {}) {
         i++;
       }
       try {
-        const goiHang = await merchizeFetch(dem, store, 'POST', '/order/external/orders/list-orders-tracking', {
-          orders: phan.flatMap(({ x: [, dong] }) => maCuaDon(dong).map((code) => ({ code, external_number: '', identifier: '' })))
-        });
+        const maLoi = [];
+        const goiHang = await trackingNhieuMa(dem, store, phan.flatMap(({ x: [, dong] }) => maCuaDon(dong)), maLoi);
         shopOk(tab);
+        if (maLoi.length) {
+          const donSai = phan.filter(({ x: [, dong] }) => maCuaDon(dong).some((c) => maLoi.includes(c))).map(({ x: [ma] }) => ma);
+          shopLoi(tab, new Error(`Merchize không tìm thấy mã ${maLoi.join(', ')} (đơn Etsy ${donSai.join(', ')}): sai mã ở cột AD hoặc mã thuộc shop khác, cần sửa/xóa mã đó`));
+        }
         phan.forEach(({ x: [ma, dong], chiCost }) => {
           const codes = maCuaDon(dong);
           const kq = tomTatApiTracking(codes.flatMap((c) => goiHang.filter((g) => str(g.name).replace(/-F\d+$/i, '') === c)));
