@@ -3806,3 +3806,5 @@ Cách khác: thêm dòng `themMenuDashboard();` vào trong hàm `onOpen` sẵn c
 chạy `caiMenuDashboard` (chạy cả 2 sẽ hiện 2 menu Dashboard giống nhau).
 
 Lỗi 5xx từ máy chủ Merchize (vd 502) được ghi rõ ở cột AC là lỗi tạm thời phía Merchize, đơn chưa được tạo, cần xóa ô và gửi lại sau.
+
+Khi Merchize báo "Order not found" trong lúc tra tracking theo lô, Worker tự chia nhỏ lô để tìm đúng mã RX sai (cột AD sai hoặc thuộc shop khác). Các mã đúng vẫn được cập nhật, tin Telegram ghi rõ mã sai và đơn Etsy tương ứng.
