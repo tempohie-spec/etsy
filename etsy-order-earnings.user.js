@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      4.0.2
+// @version      4.1
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -4399,7 +4399,446 @@
     chenNutCopyMaDon();
   }
 
+  // ================== MAU TRA LOI KHACH (v4.1) ==================
+  // Bang mau tra loi noi tren trang Messages / Orders: bam 1 mau -> chen vao o tin nhan dang soan (khong co o
+  // nao thi copy). DONG BO giua cac may bang 1 Google Sheet cua nguoi dung (cot A = tieu de, cot B = noi dung,
+  // chia se "Bat ky ai co duong lien ket - Nguoi xem"): moi may dan cung 1 link (luu trong kho Violentmonkey,
+  // KHONG ghi vao code). Sua/them/xoa mau tren Sheet; script tu tai lai khi mo bang (qua 5 phut) hoac bam ⟳.
+  // Chua noi Sheet: nhap file mau_tra_loi.json (dinh dang cua ban app may tinh) de dung rieng tren may nay.
+  const MTL_KHOA_LINK = 'eos_mau_tra_loi_link_v1';
+  const MTL_KHOA_DU_LIEU = 'eos_mau_tra_loi_du_lieu_v1'; // { items:[{title,text}], luc, nguon:'sheet'|'file' }
+  const MTL_KHOA_GIAO_DIEN = 'eos_mau_tra_loi_giao_dien_v1'; // { mo, x, y, xemTruoc }
+  const MTL_HAN_TAI_LAI = 5 * 60 * 1000;
+
+  function mtlDoc(khoa, macDinh) {
+    try {
+      const v = GM_getValue(khoa, '');
+      return v ? JSON.parse(v) : macDinh;
+    } catch (e) {
+      return macDinh;
+    }
+  }
+  function mtlGhi(khoa, giaTri) {
+    GM_setValue(khoa, JSON.stringify(giaTri));
+  }
+
+  // Bo dau + chu thuong: go "doi mau" van tim ra "Đổi màu"
+  function mtlKhongDau(s) {
+    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
+  }
+
+  function mtlTachCsv(text) {
+    const hang = [];
+    let dong = [];
+    let o = '';
+    let trongNhay = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (trongNhay) {
+        if (c === '"') {
+          if (text[i + 1] === '"') {
+            o += '"';
+            i++;
+          } else trongNhay = false;
+        } else o += c;
+      } else if (c === '"') trongNhay = true;
+      else if (c === ',') {
+        dong.push(o);
+        o = '';
+      } else if (c === '\n') {
+        dong.push(o);
+        hang.push(dong);
+        dong = [];
+        o = '';
+      } else if (c !== '\r') o += c;
+    }
+    if (o || dong.length) {
+      dong.push(o);
+      hang.push(dong);
+    }
+    return hang;
+  }
+
+  function mtlTaiCsv(url, khongCookie) {
+    return new Promise((ok, loi) => {
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url,
+        anonymous: !!khongCookie,
+        timeout: 30000,
+        onload: (r) => (r.status >= 200 && r.status < 300 ? ok(r.responseText) : loi(new Error('HTTP ' + r.status))),
+        onerror: () => loi(new Error('lỗi mạng')),
+        ontimeout: () => loi(new Error('hết thời gian chờ')),
+      });
+    });
+  }
+
+  // Tai mau tu Sheet. Tra ve mang {title, text}; nem loi de hien cho nguoi dung.
+  async function mtlTaiTuSheet(link) {
+    const id = (String(link).match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/) || [])[1];
+    if (!id) throw new Error('link không đúng dạng Google Sheet (.../spreadsheets/d/...)');
+    const gid = (String(link).match(/[?&#]gid=(\d+)/) || [])[1] || '0';
+    const url = `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`;
+    let text;
+    try {
+      text = await mtlTaiCsv(url, false);
+    } catch (e) {
+      text = await mtlTaiCsv(url, true); // dang nhap nhieu tai khoan Google co the bi 401: thu khong cookie
+    }
+    if (/^\s*<(!DOCTYPE|html)/i.test(text)) throw new Error('Sheet chưa chia sẻ "Bất kỳ ai có đường liên kết"');
+    const hang = mtlTachCsv(text).filter((d) => d.some((x) => String(x).trim()));
+    if (hang.length && /^(tiêu đề|tieu de|title|tên|ten|tiêu đề mẫu)$/i.test(String(hang[0][0] || '').trim())) hang.shift();
+    return hang
+      .map((d) => ({ title: String(d[0] || '').trim(), text: String(d[1] || '').replace(/\s+$/, '') }))
+      .filter((m) => m.title && m.text.trim());
+  }
+
+  // TSV de dan thang vao Sheet (o co xuong dong/Tab/dau " thi boc trong "...", Google Sheets hieu dung)
+  function mtlThanhTsv(items) {
+    const o = (s) => (/[\t\n"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
+    return ['Tiêu đề\tNội dung', ...items.map((m) => o(m.title) + '\t' + o(m.text))].join('\n');
+  }
+
+  // o soan tin cuoi cung nguoi dung bam vao (bam vao bang mau se lam o mat focus nen phai nho lai)
+  let mtlOSoanCuoi = null;
+  function mtlLaOSoan(el) {
+    if (!el || !el.isConnected || el.closest('#eos-mtl, #etsy-order-scraper-panel')) return false;
+    if (el.tagName === 'TEXTAREA') return !el.disabled && !el.readOnly;
+    return el.isContentEditable;
+  }
+  function mtlTimOSoan() {
+    const hien = (el) => el.offsetParent !== null && el.getBoundingClientRect().width > 50;
+    if (mtlLaOSoan(mtlOSoanCuoi) && hien(mtlOSoanCuoi)) return mtlOSoanCuoi;
+    const ds = [...document.querySelectorAll('textarea, [contenteditable="true"]')].filter((el) => mtlLaOSoan(el) && hien(el));
+    return ds.length ? ds[ds.length - 1] : null;
+  }
+
+  // Chen vao o soan tai vi tri con tro (thay phan dang boi den). Tra ve true neu chen duoc.
+  function mtlChenVaoOSoan(text) {
+    const o = mtlTimOSoan();
+    if (!o) return false;
+    o.focus();
+    if (o.tagName === 'TEXTAREA') {
+      const dau = o.selectionStart ?? o.value.length;
+      const cuoi = o.selectionEnd ?? o.value.length;
+      const moi = o.value.slice(0, dau) + text + o.value.slice(cuoi);
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(o, moi);
+      o.dispatchEvent(new Event('input', { bubbles: true }));
+      o.selectionStart = o.selectionEnd = dau + text.length;
+    } else {
+      document.execCommand('insertText', false, text);
+    }
+    return true;
+  }
+
+  function mtlCopy(text) {
+    try {
+      GM_setClipboard(text, 'text');
+      return true;
+    } catch (e) {
+      navigator.clipboard && navigator.clipboard.writeText(text).catch(() => {});
+      return true;
+    }
+  }
+
+  function khoiDongMauTraLoi() {
+    if (document.getElementById('eos-mtl-nut')) return;
+    document.addEventListener('focusin', (e) => {
+      if (mtlLaOSoan(e.target)) mtlOSoanCuoi = e.target;
+    }, true);
+
+    const css = document.createElement('style');
+    css.id = 'eos-mtl-css';
+    css.textContent = `
+      #eos-mtl-nut{position:fixed;left:16px;bottom:16px;z-index:2147483000;width:44px;height:44px;border-radius:50%;border:none;
+        background:#15803D;color:#fff;font-size:20px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);transition:transform .12s}
+      #eos-mtl-nut:hover{transform:scale(1.08)}
+      #eos-mtl{position:fixed;z-index:2147483001;width:290px;height:440px;min-width:230px;min-height:200px;max-height:calc(100vh - 16px);
+        display:none;flex-direction:column;background:#F5F5F4;border-radius:14px;overflow:hidden;resize:both;
+        box-shadow:0 12px 36px rgba(0,0,0,.28);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1C1917}
+      #eos-mtl.eos-mtl-mo{display:flex}
+      #eos-mtl .mtl-dau{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 12px;background:#15803D;color:#fff;cursor:move;user-select:none}
+      #eos-mtl .mtl-dau b{flex:1;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #eos-mtl .mtl-dau button{width:28px;height:28px;border:none;border-radius:8px;background:rgba(255,255,255,.18);color:#fff;cursor:pointer;font-size:14px}
+      #eos-mtl .mtl-dau button:hover{background:rgba(255,255,255,.3)}
+      #eos-mtl .mtl-tim{display:flex;gap:6px;align-items:center;padding:8px 10px 4px}
+      #eos-mtl .mtl-tim input[type=text]{flex:1;min-width:0;padding:6px 9px;border:1px solid #D6D3D1;border-radius:8px;font-size:13px;background:#fff}
+      #eos-mtl .mtl-tim label{font-size:11px;color:#57534E;white-space:nowrap;cursor:pointer}
+      #eos-mtl .mtl-ds{flex:1;overflow-y:auto;padding:4px 10px 6px}
+      #eos-mtl .mtl-the{position:relative;background:#fff;border:1px solid #E7E5E4;border-radius:10px;padding:8px 10px;margin-bottom:6px;cursor:pointer}
+      #eos-mtl .mtl-the:hover{background:#ECFDF5;border-color:#86EFAC}
+      #eos-mtl .mtl-the .t{font-weight:700;font-size:13px}
+      #eos-mtl .mtl-the .n{color:#57534E;font-size:12px;margin-top:2px;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+      #eos-mtl .mtl-the .dau-xong{position:absolute;right:8px;top:8px;background:#DCFCE7;color:#14532D;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px}
+      #eos-mtl .mtl-chan{padding:6px 10px 8px;font-size:11px;color:#78716C;border-top:1px solid #E7E5E4;background:#FAFAF9}
+      #eos-mtl .mtl-rong{padding:18px 6px;text-align:center;color:#78716C;font-size:12px;line-height:1.6}
+      #eos-mtl .mtl-cd{flex:1;overflow-y:auto;padding:10px 12px;font-size:12px;color:#44403C;line-height:1.55}
+      #eos-mtl .mtl-cd input[type=text]{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #D6D3D1;border-radius:8px;margin:4px 0 6px;font-size:12px}
+      #eos-mtl .mtl-cd button{display:block;width:100%;margin:5px 0;padding:7px 8px;border:1px solid #D6D3D1;border-radius:8px;background:#fff;cursor:pointer;font-size:12px;text-align:left}
+      #eos-mtl .mtl-cd button.chinh{background:#15803D;color:#fff;border-color:#15803D;font-weight:700;text-align:center}
+      #eos-mtl .mtl-cd .goi-y{background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:7px 9px;margin:6px 0}
+    `;
+    document.head.appendChild(css);
+
+    const nut = document.createElement('button');
+    nut.id = 'eos-mtl-nut';
+    nut.title = 'Mẫu trả lời khách (Ctrl+Alt+M)';
+    nut.textContent = '💬';
+    document.body.appendChild(nut);
+
+    const khung = document.createElement('div');
+    khung.id = 'eos-mtl';
+    khung.innerHTML = `
+      <div class="mtl-dau"><b>💬 Mẫu trả lời</b>
+        <button data-l="tai" title="Tải lại mẫu từ Google Sheet">⟳</button>
+        <button data-l="cd" title="Cài đặt: nối Google Sheet để đồng bộ, nhập file JSON">⚙️</button>
+        <button data-l="dong" title="Đóng (Ctrl+Alt+M)">–</button></div>
+      <div class="mtl-tim"><input type="text" placeholder="Tìm mẫu (không cần dấu)..." autocomplete="off">
+        <label><input type="checkbox" data-l="xt"> Nội dung</label></div>
+      <div class="mtl-ds"></div>
+      <div class="mtl-cd" style="display:none"></div>
+      <div class="mtl-chan"></div>`;
+    document.body.appendChild(khung);
+
+    const oTim = khung.querySelector('.mtl-tim input[type=text]');
+    const oXemTruoc = khung.querySelector('[data-l="xt"]');
+    const vungDs = khung.querySelector('.mtl-ds');
+    const vungCd = khung.querySelector('.mtl-cd');
+    const chan = khung.querySelector('.mtl-chan');
+    let gd = mtlDoc(MTL_KHOA_GIAO_DIEN, { mo: false, xemTruoc: true });
+    let dangTai = false;
+    oXemTruoc.checked = gd.xemTruoc !== false;
+
+    const luuGd = () => {
+      const r = khung.getBoundingClientRect();
+      gd = { ...gd, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+      mtlGhi(MTL_KHOA_GIAO_DIEN, gd);
+    };
+    const datViTri = () => {
+      const w = Math.max(230, gd.w || 290);
+      const h = Math.min(window.innerHeight - 16, Math.max(200, gd.h || 440));
+      const x = Math.min(Math.max(8, gd.x ?? 70), window.innerWidth - w - 8);
+      const y = Math.min(Math.max(8, gd.y ?? window.innerHeight - h - 16), window.innerHeight - h - 8);
+      Object.assign(khung.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+    };
+
+    const veChan = () => {
+      const dl = mtlDoc(MTL_KHOA_DU_LIEU, null);
+      const link = GM_getValue(MTL_KHOA_LINK, '');
+      if (dangTai) chan.textContent = '⏳ Đang tải mẫu từ Google Sheet...';
+      else if (link && dl && dl.nguon === 'sheet') {
+        const gio = new Date(dl.luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        chan.textContent = `🔄 Đồng bộ từ Sheet lúc ${gio} · ${dl.items.length} mẫu · Bấm: chèn vào ô tin nhắn, chuột phải: copy`;
+      } else if (dl && dl.items.length) chan.textContent = `📁 ${dl.items.length} mẫu chỉ ở máy này (chưa nối Sheet) · Bấm: chèn, chuột phải: copy`;
+      else chan.textContent = 'Chưa có mẫu. Bấm ⚙️ để nối Google Sheet.';
+    };
+
+    const veDs = () => {
+      const dl = mtlDoc(MTL_KHOA_DU_LIEU, null);
+      const items = (dl && dl.items) || [];
+      const q = mtlKhongDau(oTim.value.trim());
+      const ds = items.map((m, i) => ({ m, i })).filter(({ m }) => !q || mtlKhongDau(m.title + ' ' + m.text).includes(q));
+      vungDs.innerHTML = '';
+      if (!items.length) {
+        vungDs.innerHTML = '<div class="mtl-rong">Chưa có mẫu nào.<br>Bấm ⚙️ để nối Google Sheet (đồng bộ mọi máy) hoặc nhập file mau_tra_loi.json.</div>';
+      } else if (!ds.length) {
+        vungDs.innerHTML = '<div class="mtl-rong">Không có mẫu nào khớp.</div>';
+      }
+      for (const { m } of ds) {
+        const the = document.createElement('div');
+        the.className = 'mtl-the';
+        the.title = m.text;
+        const t = document.createElement('div');
+        t.className = 't';
+        t.textContent = m.title;
+        the.appendChild(t);
+        if (oXemTruoc.checked) {
+          const n = document.createElement('div');
+          n.className = 'n';
+          n.textContent = m.text;
+          the.appendChild(n);
+        }
+        const daXong = (chu) => {
+          the.querySelector('.dau-xong')?.remove();
+          const b = document.createElement('span');
+          b.className = 'dau-xong';
+          b.textContent = chu;
+          the.appendChild(b);
+          setTimeout(() => b.remove(), 1500);
+        };
+        the.addEventListener('mousedown', (e) => e.preventDefault()); // giu focus/con tro o o soan tin
+        the.addEventListener('click', () => {
+          if (mtlChenVaoOSoan(m.text)) daXong('Đã chèn');
+          else {
+            mtlCopy(m.text);
+            daXong('Copied');
+          }
+        });
+        the.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          mtlCopy(m.text);
+          daXong('Copied');
+        });
+        vungDs.appendChild(the);
+      }
+      veChan();
+    };
+
+    const taiLai = async (baoKetQua) => {
+      const link = GM_getValue(MTL_KHOA_LINK, '');
+      if (!link || dangTai) return;
+      dangTai = true;
+      veChan();
+      try {
+        const items = await mtlTaiTuSheet(link);
+        mtlGhi(MTL_KHOA_DU_LIEU, { items, luc: Date.now(), nguon: 'sheet' });
+        if (baoKetQua) hienThongBao(`✅ Đã tải ${items.length} mẫu trả lời từ Google Sheet`, '#16A34A', false);
+      } catch (e) {
+        hienThongBao(`❌ Không tải được mẫu trả lời từ Sheet\n${e.message}. Đang dùng bản đã lưu trên máy.`, '#DC2626');
+      } finally {
+        dangTai = false;
+        veDs();
+      }
+    };
+
+    const moCaiDat = (mo) => {
+      vungCd.style.display = mo ? '' : 'none';
+      vungDs.style.display = mo ? 'none' : '';
+      khung.querySelector('.mtl-tim').style.display = mo ? 'none' : '';
+      if (!mo) return veDs();
+      const link = GM_getValue(MTL_KHOA_LINK, '');
+      vungCd.innerHTML = `
+        <b>🔄 Đồng bộ bằng Google Sheet</b>
+        <div>Tạo 1 Google Sheet: cột A tiêu đề, cột B nội dung (dòng 1 có thể là tiêu đề cột). Chia sẻ "Bất kỳ ai có đường liên kết, Người xem". Dán cùng 1 link ở mọi máy, sửa mẫu trên Sheet là mọi máy nhận.</div>
+        <input type="text" data-l="link" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="off">
+        <button class="chinh" data-l="luu">Lưu link và tải mẫu</button>
+        ${link ? '<button data-l="mosheet">✏️ Mở Sheet để thêm/sửa mẫu</button><button data-l="bo">Bỏ nối Sheet (giữ bản đã tải trên máy)</button>' : ''}
+        <div style="margin-top:10px"><b>📁 Chuyển mẫu cũ lên Sheet</b></div>
+        <button data-l="nhap">📥 Nhập file mau_tra_loi.json (app máy tính)</button>
+        <button data-l="tsv">📋 Copy toàn bộ mẫu dạng bảng để dán vào Sheet (ô A1)</button>
+        <div class="goi-y">Cách chuyển: nhập file JSON, bấm Copy dạng bảng, mở Sheet trống, bấm ô A1 rồi Ctrl+V. Sau đó dán link Sheet ở trên.</div>
+        <button class="chinh" data-l="xong">Xong</button>
+        <input type="file" data-l="file" accept=".json,application/json" style="display:none">`;
+      vungCd.querySelector('[data-l="link"]').value = link;
+      chan.textContent = 'Link Sheet chỉ lưu trong Violentmonkey của máy này, không ghi vào code.';
+    };
+
+    vungCd.addEventListener('click', async (e) => {
+      const l = e.target.closest('[data-l]')?.dataset.l;
+      if (l === 'luu') {
+        const link = vungCd.querySelector('[data-l="link"]').value.trim();
+        if (!/\/spreadsheets\/d\/[a-zA-Z0-9-_]+/.test(link)) {
+          hienThongBao('⚠️ Link chưa đúng dạng Google Sheet (.../spreadsheets/d/...)', '#F59E0B');
+          return;
+        }
+        GM_setValue(MTL_KHOA_LINK, link);
+        moCaiDat(false);
+        await taiLai(true);
+      } else if (l === 'mosheet') {
+        window.open(GM_getValue(MTL_KHOA_LINK, ''), '_blank', 'noopener');
+      } else if (l === 'bo') {
+        GM_setValue(MTL_KHOA_LINK, '');
+        const dl = mtlDoc(MTL_KHOA_DU_LIEU, null);
+        if (dl) mtlGhi(MTL_KHOA_DU_LIEU, { ...dl, nguon: 'file' });
+        moCaiDat(true);
+      } else if (l === 'nhap') {
+        vungCd.querySelector('[data-l="file"]').click();
+      } else if (l === 'tsv') {
+        const dl = mtlDoc(MTL_KHOA_DU_LIEU, null);
+        if (!dl || !dl.items.length) return hienThongBao('⚠️ Chưa có mẫu nào để copy. Hãy nhập file JSON trước.', '#F59E0B');
+        mtlCopy(mtlThanhTsv(dl.items));
+        hienThongBao(`📋 Đã copy ${dl.items.length} mẫu dạng bảng\nMở Sheet, bấm ô A1 rồi Ctrl+V.`, '#16A34A', false);
+      } else if (l === 'xong') moCaiDat(false);
+    });
+    vungCd.addEventListener('change', async (e) => {
+      if (e.target.dataset.l !== 'file' || !e.target.files[0]) return;
+      try {
+        const d = JSON.parse(await e.target.files[0].text());
+        const items = (Array.isArray(d) ? d : d.items || [])
+          .map((m) => ({ title: String(m.title || '').trim(), text: String(m.text || '') }))
+          .filter((m) => m.title && m.text.trim());
+        if (!items.length) throw new Error('file không có mẫu nào (cần dạng {"items":[{"title","text"}]})');
+        const coSheet = !!GM_getValue(MTL_KHOA_LINK, '');
+        if (!coSheet) mtlGhi(MTL_KHOA_DU_LIEU, { items, luc: Date.now(), nguon: 'file' });
+        mtlCopy(mtlThanhTsv(items));
+        hienThongBao(
+          `✅ Đã nhập ${items.length} mẫu${coSheet ? ' (đang nối Sheet nên danh sách vẫn lấy từ Sheet)' : ''}\nĐã copy sẵn dạng bảng: mở Sheet, bấm ô A1 rồi Ctrl+V để đồng bộ mọi máy.`,
+          '#16A34A',
+          false
+        );
+      } catch (loi) {
+        hienThongBao('❌ Không đọc được file mẫu\n' + loi.message, '#DC2626');
+      }
+      e.target.value = '';
+    });
+
+    const moBang = (mo) => {
+      khung.classList.toggle('eos-mtl-mo', mo);
+      gd = { ...gd, mo };
+      mtlGhi(MTL_KHOA_GIAO_DIEN, gd);
+      if (!mo) return;
+      datViTri();
+      moCaiDat(false);
+      const dl = mtlDoc(MTL_KHOA_DU_LIEU, null);
+      if (GM_getValue(MTL_KHOA_LINK, '') && (!dl || dl.nguon !== 'sheet' || Date.now() - dl.luc > MTL_HAN_TAI_LAI)) taiLai(false);
+      oTim.focus({ preventScroll: true });
+    };
+
+    nut.addEventListener('mousedown', (e) => e.preventDefault());
+    nut.addEventListener('click', () => moBang(!khung.classList.contains('eos-mtl-mo')));
+    khung.querySelector('.mtl-dau').addEventListener('click', (e) => {
+      const l = e.target.closest('button')?.dataset.l;
+      if (l === 'dong') moBang(false);
+      else if (l === 'tai') {
+        if (!GM_getValue(MTL_KHOA_LINK, '')) moCaiDat(true);
+        else taiLai(true);
+      } else if (l === 'cd') moCaiDat(vungCd.style.display === 'none');
+    });
+    oTim.addEventListener('input', veDs);
+    oXemTruoc.addEventListener('change', () => {
+      gd = { ...gd, xemTruoc: oXemTruoc.checked };
+      mtlGhi(MTL_KHOA_GIAO_DIEN, gd);
+      veDs();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && e.altKey && (e.key === 'm' || e.key === 'M')) {
+        e.preventDefault();
+        moBang(!khung.classList.contains('eos-mtl-mo'));
+      }
+    }, true);
+
+    // Keo tha bang tieu de; doi kich thuoc bang goc duoi phai (resize) -> nho lai
+    khung.querySelector('.mtl-dau').addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      const r = khung.getBoundingClientRect();
+      const dx = e.clientX - r.left;
+      const dy = e.clientY - r.top;
+      const keo = (ev) => {
+        khung.style.left = Math.min(Math.max(0, ev.clientX - dx), window.innerWidth - 60) + 'px';
+        khung.style.top = Math.min(Math.max(0, ev.clientY - dy), window.innerHeight - 40) + 'px';
+      };
+      const tha = () => {
+        document.removeEventListener('pointermove', keo);
+        document.removeEventListener('pointerup', tha);
+        luuGd();
+      };
+      document.addEventListener('pointermove', keo);
+      document.addEventListener('pointerup', tha);
+    });
+    new ResizeObserver(() => {
+      if (khung.classList.contains('eos-mtl-mo')) {
+        clearTimeout(khung._henLuu);
+        khung._henLuu = setTimeout(luuGd, 400);
+      }
+    }).observe(khung);
+
+    veDs();
+    if (gd.mo) moBang(true);
+  }
+
   if (dangOTrangDonHang()) buildPanel();
+  if (dangOTrangDonHang() || laTrangTinNhan()) khoiDongMauTraLoi();
   if (dangOTrangDonHang() || laTrangTinNhan()) {
     chenCacNutCopy();
     // Danh sach don / cuoc tro chuyen doi (loc, doi trang, chuyen tin nhan...) -> chen tiep cho phan tu moi (gop nhieu thay doi lien tiep).
