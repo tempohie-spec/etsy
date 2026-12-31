@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Etsy Order Scraper + Earnings -> Excel
 // @namespace    etsy-order-scraper
-// @version      4.1
+// @version      4.2
 // @description  Quet don hang Etsy + Earnings tung don + xuat Excel, VA tu dong dien tracking/hang van chuyen tu Google Sheet cho cac don tren trang /your/orders/sold (gop tu script "Etsy Auto Tracking"). Giao dien co the thu nho thanh 1 bieu tuong "Order" va keo tha tu do.
 // @match        https://www.etsy.com/your/orders*
 // @match        https://www.etsy.com/messages*
@@ -4069,7 +4069,7 @@
     const khungMoRong = document.createElement('div');
     khungMoRong.id = 'eos-expanded';
     khungMoRong.style.cssText = `
-      display:flex; flex-direction:column; width:306px;
+      display:flex; flex-direction:column; width:360px;
       background:#fff; border-radius:14px; overflow:hidden;
       box-shadow:0 12px 32px rgba(28,25,23,.2), 0 0 0 1px rgba(28,25,23,.06);
     `;
@@ -4077,7 +4077,7 @@
     const thanhTieuDe = document.createElement('div');
     thanhTieuDe.id = 'eos-header';
     thanhTieuDe.style.cssText = `
-      display:flex; align-items:center; gap:8px;
+      display:flex; align-items:center; gap:6px;
       background:#15803D; color:#fff;
       padding:9px 10px 9px 12px; cursor:grab;
     `;
@@ -4087,12 +4087,18 @@
         <span style="display:block;font:700 14px system-ui,-apple-system,'Segoe UI',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Order Scraper</span>
         <span style="display:block;font-size:11px;opacity:.85;">v${SCRIPT_VERSION}</span>
       </span>
+      <button id="eos-btn-mau" class="eos-dau-nut" title="Mẫu trả lời khách (Ctrl+Alt+M)">💬</button>
       <button id="eos-btn-loa" class="eos-dau-nut" title="Bật/tắt âm thanh">🔊</button>
       <button id="eos-btn-am" class="eos-dau-nut" title="Cài đặt âm thanh: bật/tắt từng âm, âm lượng, nghe thử">🎵</button>
       <button id="eos-btn-update" class="eos-dau-nut" title="Cập nhật: mở link cài đặt bản mới nhất trên GitHub" style="width:auto;min-width:30px;padding:0 6px;font-size:15px;font-weight:700;">⟳</button>
       <button id="eos-btn-minimize" class="eos-dau-nut" title="Thu nhỏ" style="font-weight:700;">–</button>
     `;
     khungMoRong.appendChild(thanhTieuDe);
+    // v4.2: nut mo bang Mau tra loi ngay tren tieu de panel
+    thanhTieuDe.querySelector('#eos-btn-mau').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (mtlBatTatBang) mtlBatTatBang();
+    });
 
     const vungNoiDung = document.createElement('div');
     vungNoiDung.style.cssText = 'padding:12px; display:flex; flex-direction:column; gap:8px; max-height:70vh; overflow-y:auto;';
@@ -4501,6 +4507,7 @@
 
   // o soan tin cuoi cung nguoi dung bam vao (bam vao bang mau se lam o mat focus nen phai nho lai)
   let mtlOSoanCuoi = null;
+  let mtlBatTatBang = null; // gan trong khoiDongMauTraLoi, nut 💬 tren panel goi vao
   function mtlLaOSoan(el) {
     if (!el || !el.isConnected || el.closest('#eos-mtl, #etsy-order-scraper-panel')) return false;
     if (el.tagName === 'TEXTAREA') return !el.disabled && !el.readOnly;
@@ -4581,10 +4588,12 @@
     `;
     document.head.appendChild(css);
 
+    // Nut tron noi chi o trang Messages; trang Orders da co nut 💬 tren tieu de panel
     const nut = document.createElement('button');
     nut.id = 'eos-mtl-nut';
     nut.title = 'Mẫu trả lời khách (Ctrl+Alt+M)';
     nut.textContent = '💬';
+    if (!laTrangTinNhan()) nut.style.display = 'none';
     document.body.appendChild(nut);
 
     const khung = document.createElement('div');
@@ -4785,6 +4794,7 @@
       oTim.focus({ preventScroll: true });
     };
 
+    mtlBatTatBang = () => moBang(!khung.classList.contains('eos-mtl-mo'));
     nut.addEventListener('mousedown', (e) => e.preventDefault());
     nut.addEventListener('click', () => moBang(!khung.classList.contains('eos-mtl-mo')));
     khung.querySelector('.mtl-dau').addEventListener('click', (e) => {
