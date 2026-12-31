@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Sheets - Gui don len Merchize
 // @namespace    gsheet-merchize-order-sender
-// @version      1.91
+// @version      1.92
 // @description  Doc don hang tren trang tinh Google Sheets dang mo, tu tra Merchize SKU theo loai ao + mau + size (tu catalog Merchize), gop cac dong cung orderNumber thanh 1 don roi gui len Merchize qua API /order/external/orders. Ghi ket qua vao cot AB (Merchize SKU), AC (Trang thai), AD (Ma don Merchize).
 // @match        https://docs.google.com/spreadsheets/*
 // @grant        GM_xmlhttpRequest
@@ -1726,14 +1726,27 @@
     const dongBaoCao = [];
     if (zooTarget) {
       dongBaoCao.unshift(`${dsZoo.length} đơn đi ZooTop` + (dsZoo.length ? `: ${dsZoo.map((d) => d.orderNumber).join(', ')}` : '.'));
-      // Don co dong khong tim thay SKU ZooTop (de doi chieu voi file SKU ZooTop).
-      const thieuZoo = tatCa.filter((d) => !d.zooSkus && !d.chiDinh && !d.loiChiDinh).slice(0, 10).map((d) => {
-        const r = (d.rows.find(({ r: x }) => !zootopSkuDong(x, bangZoo, d.rows[0].r)) || d.rows[0]).r;
-        return `• ${d.orderNumber}: ${lyDoKhongCoZooTop(r, bangZoo, d.rows[0].r)}`;
+      // Don di Merchize (khong di ZooTop) kem ly do tung don.
+      const diMerchize = tatCa.filter((d) => !d.zooSkus && !d.loiChiDinh);
+      let coThieuSku = false;
+      const dongLyDo = diMerchize.slice(0, 15).map((d) => {
+        const r0 = d.rows[0].r;
+        const qg = maQuocGia(cell(r0, COL.country));
+        let ly;
+        if (qg && qg !== 'US') ly = `${cell(r0, COL.country)}: ngoài US nên chỉ đi Merchize`;
+        else if (d.chiDinh === 'Merchize') ly = 'đã chỉ định Merchize (#Merchize hoặc SKU Merchize tự điền ở cột AB/AC)';
+        else {
+          const r = (d.rows.find(({ r: x }) => !zootopSkuDong(x, bangZoo, r0)) || d.rows[0]).r;
+          ly = lyDoKhongCoZooTop(r, bangZoo, r0);
+          coThieuSku = true;
+        }
+        return `• ${d.orderNumber}: ${ly}`;
       });
-      if (thieuZoo.length) dongBaoCao.splice(1, 0, 'Không có SKU ZooTop (đi Merchize):', ...thieuZoo);
-      const soSku = (bangZoo.chanDoan || {}).soSku || {};
-      dongBaoCao.splice(1, 0, `File SKU ZooTop: ${Object.entries(soSku).map(([t, n]) => `"${t}" ${n} SKU`).join(', ')}`);
+      if (dongLyDo.length) dongBaoCao.push('Đơn đi Merchize, không đi ZooTop:', ...dongLyDo, ...(diMerchize.length > 15 ? [`... và ${diMerchize.length - 15} đơn khác`] : []));
+      if (coThieuSku) {
+        const soSku = (bangZoo.chanDoan || {}).soSku || {};
+        dongBaoCao.push(`File SKU ZooTop đang đọc: ${Object.entries(soSku).map(([t, n]) => `"${t}" ${n} SKU`).join(', ')}`);
+      }
     }
 
     const hopLe = donList.filter((d) => d.loi.length === 0);
